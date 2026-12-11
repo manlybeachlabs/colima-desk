@@ -3,6 +3,7 @@
 //! reducer live in `desk_state::volumes`; this folder draws them.
 
 mod view;
+pub(crate) use view::VolumesView;
 
 use crate::PageEnv;
 use gpui::{AnyView, App, AppContext as _, Window};

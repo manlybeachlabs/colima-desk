@@ -13,6 +13,7 @@
 //! and any name the page lists in its own `STATES`, goes to the page.
 
 mod keys;
+pub mod page_menu;
 mod sidebar;
 mod slots;
 mod switcher;
@@ -156,6 +157,10 @@ pub struct Shell {
     /// Text a picture's named state types into the field once there is a window to do it in.
     pending_filter: Option<String>,
     _subs: Vec<gpui::Subscription>,
+    /// The commands of the Machine and Container menus the window handles now (see `page_menu`), and the watch on the page that keeps
+    /// them current: the shell is drawn again only when this set changes, not on every change of the page.
+    menu_on: Vec<page_menu::PageCommand>,
+    page_watch: Option<gpui::Subscription>,
 }
 
 /// What a page view is built for; the shell builds it again when this changes (see [`PageId::follows_target`]): the page, the target
@@ -327,7 +332,10 @@ impl Shell {
             switcher_was_open: false,
             pending_filter: None,
             _subs: subs,
+            menu_on: vec![],
+            page_watch: None,
         };
+        this.watch_page(cx);
         match this.shell_state.as_deref() {
             // These draw the shell before or without the answer of the targets.
             Some("loading") => {}
@@ -563,6 +571,22 @@ impl Shell {
     /// Every action of the window goes through `root_reducer`; the effects it returns are carried out here and what they send comes
     /// back to this method.
     fn dispatch_root(&mut self, action: RootAction, cx: &mut Context<Self>) {
+        // Settings is a window of its own where the app says so (the Mac): the page on show stays and the window opens or comes forward.
+        if matches!(
+            action,
+            RootAction::Shell(
+                ShellAction::ShowPage(ShellPage::Settings) | ShellAction::Open(ShellPage::Settings)
+            )
+        ) {
+            if let Some(opener) = cx
+                .try_global::<crate::settings::SettingsWindowOpener>()
+                .cloned()
+            {
+                let open = opener.0;
+                cx.defer(move |cx| open(cx));
+                return;
+            }
+        }
         let (loaded, docker_read) = match &action {
             RootAction::Shell(ShellAction::Loaded(_)) => (true, false),
             RootAction::Shell(ShellAction::DockerRead(_)) => (false, true),
@@ -779,6 +803,113 @@ impl Shell {
         }
     }
 
+    /// Whether the page on show can take a command of the Machine or Container menu now (the right page, not behind a notice, a row
+    /// selected that the command fits).
+    pub(crate) fn page_command_enabled(
+        &self,
+        command: page_menu::PageCommand,
+        cx: &gpui::App,
+    ) -> bool {
+        if self.covered() {
+            return false;
+        }
+        let Some(page) = command.page() else {
+            // Copy Docker Context Command: on every page, while the chosen target is a Colima machine.
+            return self.root.shell.picked_machine().is_some();
+        };
+        if self.root.shell.page != page {
+            return false;
+        }
+        let view = self.page_view.clone();
+        match page {
+            ShellPage::Machines => view
+                .downcast::<crate::machines::MachinesView>()
+                .is_ok_and(|v| v.read(cx).menu_enabled(command)),
+            ShellPage::Images => view
+                .downcast::<crate::images::ImagesView>()
+                .is_ok_and(|v| v.read(cx).menu_enabled(command)),
+            ShellPage::Volumes => view
+                .downcast::<crate::volumes::VolumesView>()
+                .is_ok_and(|v| v.read(cx).menu_enabled(command)),
+            ShellPage::Networks => view
+                .downcast::<crate::networks::NetworksView>()
+                .is_ok_and(|v| v.read(cx).menu_enabled(command)),
+            _ => view
+                .downcast::<crate::containers::ContainersView>()
+                .is_ok_and(|v| v.read(cx).menu_enabled(command)),
+        }
+    }
+
+    /// The commands of the page menus the page on show takes now.
+    fn page_commands_on(&self, cx: &gpui::App) -> Vec<page_menu::PageCommand> {
+        page_menu::PageCommand::ALL
+            .into_iter()
+            .filter(|c| self.page_command_enabled(*c, cx))
+            .collect()
+    }
+
+    /// Watches the page just built: when what its menu can do changes (a row selected, a machine started), the window is drawn again so
+    /// its handlers follow.
+    fn watch_page(&mut self, cx: &mut Context<Self>) {
+        self.page_watch = None;
+        let page_view = self.page_view.clone();
+        let check = |this: &mut Self, cx: &mut Context<Self>| {
+            let on = this.page_commands_on(cx);
+            if on != this.menu_on {
+                cx.notify();
+            }
+        };
+        macro_rules! watch {
+            ($view:ty) => {
+                if let Ok(v) = page_view.clone().downcast::<$view>() {
+                    self.page_watch = Some(cx.observe(&v, move |this, _, cx| check(this, cx)));
+                    return;
+                }
+            };
+        }
+        watch!(crate::machines::MachinesView);
+        watch!(crate::images::ImagesView);
+        watch!(crate::volumes::VolumesView);
+        watch!(crate::networks::NetworksView);
+        watch!(crate::containers::ContainersView);
+    }
+
+    /// Does a command of the Machine or Container menu on the page's selected row.
+    pub(crate) fn run_page_command(
+        &mut self,
+        command: page_menu::PageCommand,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.page_command_enabled(command, cx) {
+            return;
+        }
+        let Some(page) = command.page() else {
+            if let Some(machine) = self.root.shell.picked_machine() {
+                let text = format!(
+                    "docker context use {}",
+                    desk_state::settings::context_of_machine(machine)
+                );
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+            }
+            return;
+        };
+        let view = self.page_view.clone();
+        macro_rules! run {
+            ($view:ty) => {
+                if let Ok(v) = view.downcast::<$view>() {
+                    v.update(cx, |v, cx| v.menu_run(command, cx));
+                }
+            };
+        }
+        match page {
+            ShellPage::Machines => run!(crate::machines::MachinesView),
+            ShellPage::Images => run!(crate::images::ImagesView),
+            ShellPage::Volumes => run!(crate::volumes::VolumesView),
+            ShellPage::Networks => run!(crate::networks::NetworksView),
+            _ => run!(crate::containers::ContainersView),
+        }
+    }
+
     /// Whether the window is the Mac's first run: the Swift window has no sidebar and no toolbar, only the title.
     fn bare_first_run(&self) -> bool {
         castle_kit::key_chord::Platform::current().is_mac() && self.page() == PageId::FirstRun
@@ -949,6 +1080,7 @@ impl Render for Shell {
                 cx,
             );
             self.built_for = want;
+            self.watch_page(cx);
             // The page that had the keyboard is gone with its controls (a button of its toolbar, a row of its list). A new page that took
             // the keyboard as it was built (its list, as on Swift) keeps it; otherwise, unless the keyboard is on one of the window's own
             // controls, which stay, the window takes it, so the next chord works (N1).
@@ -1032,7 +1164,12 @@ impl Render for Shell {
         }
         self.switcher_was_open = switcher_open;
         let switcher_popover = switcher::popover(self, window, cx);
-        div()
+        // The Machine and Container menus: a command's handler is on the window only while the page can take it, so the menu item is
+        // greyed otherwise (GPUI asks whether the action is available on the focused path).
+        let on = self.page_commands_on(cx);
+        self.menu_on = on.clone();
+        let mut root = div()
+            .key_context(page_menu::key_context(self.root.shell.page))
             .size_full()
             .relative()
             .flex()
@@ -1067,8 +1204,47 @@ impl Render for Shell {
                             .text(line),
                     )
             }))
-            .children(switcher_popover)
-            .test_id("shell.root")
-            .focus(&self.focus)
+            .children(switcher_popover);
+        macro_rules! take {
+            ($command:expr, $action:ty) => {
+                if on.contains(&$command) {
+                    root =
+                        root.on_action(cx.listener(|this, _: &$action, _, cx| {
+                            this.run_page_command($command, cx)
+                        }));
+                }
+            };
+        }
+        use page_menu::PageCommand as C;
+        take!(C::NewMachine, page_menu::NewMachine);
+        take!(C::StartMachine, page_menu::StartMachine);
+        take!(C::StopMachine, page_menu::StopMachine);
+        take!(C::RestartMachine, page_menu::RestartMachine);
+        take!(C::DeleteMachine, page_menu::DeleteMachine);
+        take!(C::RefreshMachines, page_menu::RefreshMachines);
+        take!(C::NewContainer, page_menu::NewContainer);
+        take!(C::StartContainer, page_menu::StartContainer);
+        take!(C::StopContainer, page_menu::StopContainer);
+        take!(C::RestartContainer, page_menu::RestartContainer);
+        take!(C::PauseContainer, page_menu::PauseContainer);
+        take!(C::ResumeContainer, page_menu::ResumeContainer);
+        take!(C::CopyDockerContext, page_menu::CopyDockerContext);
+        take!(C::StatsTogglePause, page_menu::StatsTogglePause);
+        take!(C::FilesEnclosingFolder, page_menu::FilesEnclosingFolder);
+        take!(C::FilesCopyPath, page_menu::FilesCopyPath);
+        take!(C::FilesDownload, page_menu::FilesDownload);
+        take!(C::LogsFind, page_menu::LogsFind);
+        take!(C::LogsNext, page_menu::LogsNext);
+        take!(C::LogsPrevious, page_menu::LogsPrevious);
+        take!(C::LogsSave, page_menu::LogsSave);
+        take!(C::LogsClear, page_menu::LogsClear);
+        take!(C::PullImage, page_menu::PullImage);
+        take!(C::ImportImage, page_menu::ImportImage);
+        take!(C::PruneImages, page_menu::PruneImages);
+        take!(C::NewVolume, page_menu::NewVolume);
+        take!(C::PruneVolumes, page_menu::PruneVolumes);
+        take!(C::NewNetwork, page_menu::NewNetwork);
+        take!(C::PruneNetworks, page_menu::PruneNetworks);
+        root.test_id("shell.root").focus(&self.focus)
     }
 }

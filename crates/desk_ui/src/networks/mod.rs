@@ -3,6 +3,7 @@
 //! `desk_state::networks`; this folder draws them.
 
 mod view;
+pub(crate) use view::NetworksView;
 
 use crate::PageEnv;
 use gpui::{AnyView, App, AppContext as _, Window};

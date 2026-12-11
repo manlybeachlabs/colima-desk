@@ -210,6 +210,56 @@ fn picker_label(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
     Some(el.test_id("toolbar.engine").text(text).into_any_element())
 }
 
+/// The page's count line cut at its `·` separators from the end until `fits` says it does; the first part always stays.
+pub(crate) fn fit_count(words: &str, fits: impl Fn(&str) -> bool) -> String {
+    let mut parts: Vec<&str> = words.split(" · ").collect();
+    while parts.len() > 1 && !fits(&parts.join(" · ")) {
+        parts.pop();
+    }
+    parts.join(" · ")
+}
+
+/// Which pieces of the subtitle line fit in `room`: the connection's name, the engine label and the docker chip (each `None` when the
+/// line has none), with the page's count (`count_w`, never cut) and the separator between two pieces. The connection part goes first:
+/// the chip, then the connection's name, then the engine label (the Swift line is the label, the chip and the count); the count stays.
+pub(crate) fn subtitle_parts(
+    room: f32,
+    count_w: f32,
+    sep_w: f32,
+    name: Option<f32>,
+    label: Option<f32>,
+    chip: Option<f32>,
+) -> (bool, bool, bool) {
+    let width = |n: bool, l: bool, c: bool| {
+        let mut parts = 0;
+        let mut w = 0.0;
+        for (on, v) in [(n, name), (l, label), (c, chip)] {
+            if let (true, Some(v)) = (on, v) {
+                parts += 1;
+                w += v;
+            }
+        }
+        if count_w > 0.0 {
+            parts += 1;
+            w += count_w;
+        }
+        w + sep_w * (parts.max(1) - 1) as f32 + if c && chip.is_some() { 6.0 } else { 0.0 }
+    };
+    let have = (name.is_some(), label.is_some(), chip.is_some());
+    for (n, l, c) in [
+        (have.0, have.1, have.2),
+        (have.0, have.1, false),
+        (false, have.1, false),
+        (false, false, false),
+    ] {
+        if width(n, l, c) <= room {
+            return (n, l, c);
+        }
+    }
+    // Not even the count fits whole with nothing else: the connection part is gone anyway.
+    (false, false, false)
+}
+
 pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     let theme = cx.theme();
     let page = shell.page();
@@ -317,10 +367,74 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         .gap(px(6.0))
         .h(px(16.0))
         .overflow_hidden();
-    if follows_target {
-        let name = shell.root.shell.current_row().name;
-        let picker = picker_label(shell, window, cx);
-        subtitle = subtitle.child(
+    // The line is `connection · engine · docker chip · count`. The count is whole or absent, never cut; when the line has no room the
+    // connection part goes first, piece by piece (the chip, then the connection's name, then the engine), so "12 images" always reads.
+    let count = shell.slots.subtitle().filter(|_| !on_notice).map(|words| {
+        // The block is narrow when the sidebar is folded (the compact switcher stands before the title): the page's line gives up its
+        // trailing parts ("12 images · 3.5 GB" is "12 images") before it is cut.
+        let room = title_w;
+        let words = words.to_string();
+        gpui::SharedString::from(fit_count(&words, |w| {
+            text_width(window, w, TextStyle::Caption) + 2.0 <= room
+        }))
+    });
+    let name = shell.root.shell.current_row().name;
+    let picker = if follows_target {
+        picker_label(shell, window, cx)
+    } else {
+        None
+    };
+    let chip = if follows_target && picker.is_some() {
+        docker_chip_view(shell, window, cx)
+    } else {
+        None
+    };
+    let sep_w = text_width(window, "·", TextStyle::Caption) + 12.0;
+    let count_w = count
+        .as_ref()
+        .map(|w| text_width(window, w, TextStyle::Caption) + 2.0)
+        .unwrap_or(0.0);
+    let name_w = if follows_target {
+        text_width(window, &name, TextStyle::Caption) + 2.0
+    } else {
+        0.0
+    };
+    let label_w = engine_words(shell)
+        .filter(|_| picker.is_some())
+        .map(|(n, _, note)| {
+            let shown = match note {
+                Some(note) => format!("{n} · {note}"),
+                None => n,
+            };
+            (text_width(window, &shown, TextStyle::Caption) + 30.0).min(120.0)
+        })
+        .unwrap_or(0.0);
+    let chip_w = chip.as_ref().map(|(_, w)| *w).unwrap_or(0.0);
+    let (show_name, show_picker, show_chip) = subtitle_parts(
+        title_w,
+        count_w,
+        sep_w,
+        follows_target.then_some(name_w),
+        picker.is_some().then_some(label_w),
+        chip.is_some().then_some(chip_w),
+    );
+    let mut first = true;
+    let dot = |subtitle: gpui::Div, first: &mut bool| {
+        let subtitle = if *first {
+            subtitle
+        } else {
+            subtitle.child(
+                text_style(div(), TextStyle::Caption)
+                    .flex_none()
+                    .text_color(theme.color(&color::TEXT3))
+                    .child("·"),
+            )
+        };
+        *first = false;
+        subtitle
+    };
+    if show_name {
+        subtitle = dot(subtitle, &mut first).child(
             text_style(div(), TextStyle::Caption)
                 .flex_shrink(1.0)
                 .min_w_0()
@@ -330,53 +444,23 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
                 .test_id("toolbar.connection")
                 .text(name.clone()),
         );
-        if let Some(label) = picker {
-            subtitle = subtitle
-                .child(
-                    text_style(div(), TextStyle::Caption)
-                        .text_color(theme.color(&color::TEXT3))
-                        .child("·"),
-                )
-                .child(label);
-            if let Some((chip, chip_w)) = docker_chip_view(shell, window, cx) {
-                // The chip is never cut: it stays whole when the name, the label (up to 90), the chip and the whole count fit in the
-                // block, else it goes.
-                let label_name = engine_words(shell)
-                    .map(|(name, _, _)| name)
-                    .unwrap_or_default();
-                let label_w =
-                    (text_width(window, &label_name, TextStyle::Caption) + 30.0).min(90.0);
-                let name_w = text_width(window, &name, TextStyle::Caption) + 12.0;
-                let count_w = shell
-                    .slots
-                    .subtitle()
-                    .map(|w| text_width(window, &w, TextStyle::Caption) + 14.0)
-                    .unwrap_or(0.0);
-                if name_w + label_w + 6.0 + chip_w + count_w <= title_w {
-                    subtitle = subtitle.child(chip);
-                }
-            }
+    }
+    if let (true, Some(label)) = (show_picker, picker) {
+        subtitle = dot(subtitle, &mut first).child(label);
+        if let (true, Some((chip, _))) = (show_chip, chip) {
+            subtitle = subtitle.child(chip);
         }
     }
-    if let Some(words) = shell.slots.subtitle().filter(|_| !on_notice) {
-        let text = text_style(div(), TextStyle::Caption)
-            .flex_shrink(1.0)
-            .min_w_0()
-            .truncate()
-            .text_color(theme.color(&color::TEXT3));
-        subtitle = subtitle
-            .when(follows_target, |d| {
-                d.child(
-                    text_style(div(), TextStyle::Caption)
-                        .text_color(theme.color(&color::TEXT3))
-                        .child("·"),
-                )
-            })
-            .child(
-                text.child(words.clone())
-                    .test_id("toolbar.subtitle")
-                    .text(words),
-            );
+    if let Some(words) = count {
+        subtitle = dot(subtitle, &mut first).child(
+            text_style(div(), TextStyle::Caption)
+                .flex_none()
+                .whitespace_nowrap()
+                .text_color(theme.color(&color::TEXT3))
+                .child(words.clone())
+                .test_id("toolbar.subtitle")
+                .text(words),
+        );
     }
 
     let show_title = shell.root.shell.page != ShellPage::Settings;
@@ -996,5 +1080,48 @@ impl PanelExt for gpui::Div {
             .flex()
             .flex_col()
             .occlude()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{fit_count, subtitle_parts};
+
+    /// The folded sidebar leaves little room: "12 images · 3.5 GB" gives up its size before it is cut, and a short line stays whole.
+    #[test]
+    fn case_mac_07_the_pages_count_gives_up_trailing_parts_before_it_is_cut() {
+        let width = |w: &str| w.chars().count() as f32;
+        assert_eq!(
+            fit_count("12 images · 3.5 GB", |w| width(w) <= 20.0),
+            "12 images · 3.5 GB"
+        );
+        assert_eq!(
+            fit_count("12 images · 3.5 GB", |w| width(w) <= 12.0),
+            "12 images"
+        );
+        assert_eq!(fit_count("12 images", |w| width(w) <= 3.0), "12 images");
+    }
+
+    /// The Images subtitle on the Mac with the 268 sidebar ("This Mac · default ⌄ · >_ docker · 12 images"): the line gives up the
+    /// connection part, piece by piece, and keeps the count whole.
+    #[test]
+    fn case_mac_06_the_subtitle_drops_the_connection_part_first_and_keeps_the_count() {
+        let all = |room| subtitle_parts(room, 60.0, 12.0, Some(52.0), Some(70.0), Some(60.0));
+        assert_eq!(all(400.0), (true, true, true));
+        // Without room for the chip: the chip goes, the name and engine stay.
+        assert_eq!(all(210.0), (true, true, false));
+        // Then the name: the engine label and the count stay (the Swift line).
+        assert_eq!(all(150.0), (false, true, false));
+        // Then the engine label: only the count is left, whole.
+        assert_eq!(all(100.0), (false, false, false));
+        // A host (no engine label, no chip): the name goes before the count is cut.
+        assert_eq!(
+            subtitle_parts(100.0, 60.0, 12.0, Some(52.0), None, None),
+            (false, false, false)
+        );
+        assert_eq!(
+            subtitle_parts(130.0, 60.0, 12.0, Some(52.0), None, None),
+            (true, false, false)
+        );
     }
 }

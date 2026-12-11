@@ -73,6 +73,25 @@ impl LogsTab {
             _ => {}
         })
         .detach();
+        // The Container menu's Find, Next, Previous, Save and Clear act on this view.
+        if let Some(page) = tab.link.page() {
+            cx.subscribe_in(
+                &page,
+                window,
+                |this: &mut Self, _, ev: &super::TabCommand, window, cx| {
+                    use crate::shell::page_menu::PageCommand as C;
+                    this.logs.update(cx, |s, cx| match ev.0 {
+                        C::LogsFind => s.focus_search(window, cx),
+                        C::LogsNext => s.next_match(cx),
+                        C::LogsPrevious => s.previous_match(cx),
+                        C::LogsSave => s.request_save(cx),
+                        C::LogsClear => s.request_clear(cx),
+                        _ => {}
+                    });
+                },
+            )
+            .detach();
+        }
         // The page is drawing now: the first action goes in once it is done.
         match tab.link.picture.clone() {
             Some(name) => super::later(cx, move |this: &mut Self, cx| this.draw_state(&name, cx)),

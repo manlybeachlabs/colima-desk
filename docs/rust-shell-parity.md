@@ -31,7 +31,7 @@ picker, chips, badges, toast.
 | Picker | 380 wide at x 190, header "Show containers of", 32 pt rows, state words, check, "Use for docker", `>_ docker` tag, Not Colima row with [Use], New Machine…, Manage Machines…, failed and empty blocks | same |
 | Docker chip | `>_ docker`; amber dot + `>_ work` / `>_ not Colima` / `>_ waiting`; popover sentence + [Use … for docker commands] / [Start …] | same, words from `spec-docker-target.md` |
 | Toast | pill at the bottom centre, 3 s | same, 3 s by the clock |
-| Shortcuts | the same page per number as `Commands.swift` (1 Containers … 9 Commands), comma Settings, ⌃⌘S fold, ⌘I new window | same on the Mac; `Ctrl+` on Linux (Connections takes 0; fold is Ctrl+B, since Ctrl+S is Save) |
+| Shortcuts | the same page per number as `Commands.swift` (1 Containers … 9 Commands), comma Settings, ⌃⌘S fold, ⌘I new window | same on the Mac; `Ctrl+` on Linux (Connections takes 0; fold is Ctrl+B, since Ctrl+S is Save). On the Mac ⌘, opens Settings in its own window (below) |
 
 ## Difference list, every `shell.*` surface
 
@@ -64,3 +64,17 @@ picker, chips, badges, toast.
   (hexagon grid), Activity Monitor (gauge), Commands (boxed terminal) and Open in New Window (window with a plus: an arrow here) have no kit twin.
   New glyphs belong to the kit.
 - **Fonts**: the text follows the desktop's UI font and size (Linux: GNOME `font-name`, else fontconfig `system-ui`; Ubuntu Sans 11 pt is 14.67 px, so text is drawn 1.13 times the design's 13); Inter, which the app carries, when the desktop names none; the system font (SF Pro) on the Mac, as Swift. Code stays in JetBrains Mono. `desk_platform::font` names the family per system; the headless pictures stay in Inter at the design's size unless `COLIMA_DESK_FONT` and `COLIMA_DESK_TEXT_SCALE` say otherwise.
+
+## The Mac build: Settings window, menus, menu bar item
+
+What the Mac does that Linux does not (cases `CASE-MAC-01` to `CASE-MAC-08`, [test-cases-mac.md](test-cases-mac.md)):
+
+| Surface | Mac | Linux |
+|---|---|---|
+| Settings | a window of its own, fixed 650 x 640, the pane list on the left under the traffic lights; ⌘, (or the sidebar row, or the menu item) opens it or brings it forward, never a second one; the main window keeps its page | a page of the main window (the shell has one window); a run with the test id socket keeps the page on the Mac too, since the socket reads the main window only |
+| Menu bar | Colima Desk, File (New Container…, Pull Image…, Import Image…, Prune Unused Images…, New Volume, Prune Unused Volumes…, New Network, Prune Unused Networks…, Open in New Window, Migrate from Docker Desktop…, Close Window), Edit, View, Machine, Container, Window, Help. A page's item is on when its page shows and the page can take it (a row selected that the command fits), else greyed: the shell puts a handler on its root only while it is on (`desk_ui::shell::page_menu`) | none |
+| Check for Updates… | opens Settings > General > Updates with the check started (the card says what the build can do: a build with no update key says it does not update itself, as the Swift test copy does) | the same card, on the Settings page |
+| Menu bar item | an `NSStatusItem` with the llama (`objc2`, `desk_platform::mac`), its menu rebuilt in place from the same menubar state the Linux tray draws, with the containers before the machines as the Swift app lists them; the llama is fainter when no machine runs. Closing the last window keeps the app running with no Dock icon; Open Colima Desk, or ⌘, / a machine's Open, brings the Dock icon and the window back | the Linux tray (StatusNotifierItem) |
+| Toolbar subtitle (both) | `connection · engine · docker chip · count`: when the line has no room the chip goes first, then the connection's name, then the engine; the page's count stays whole, and when even the count is too wide it gives up its trailing `·` parts ("12 images · 3.5 GB" becomes "12 images") | the same |
+
+Not on the Mac yet: Migrate from Docker Desktop… is in the menu and greyed (the Rust engine has no migration yet: MAC-004); the Swift app's Help items Show Logs and Copy Diagnostics.

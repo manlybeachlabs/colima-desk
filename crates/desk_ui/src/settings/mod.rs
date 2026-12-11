@@ -4,11 +4,15 @@
 //! commands go). Every change applies at once and is saved through the `Settings` client.
 //!
 //! Platform notes (Linux): launch at login writes an autostart entry; the menu bar icon is the tray icon; the Colima install hint stays
-//! Homebrew's (it works on Linux too). Settings draws in the main window's content, as the shell has one window; its own OS window is
-//! the shell's to open (see the report).
+//! Homebrew's (it works on Linux too). Settings draws as a page of the main window where no [`SettingsWindowOpener`] is set (Linux, the
+//! pictures); on the Mac the app sets one and Settings is its own fixed 650 x 640 window ([`open_window`]), as the Swift app's.
 
 pub mod ui;
 mod view;
+mod window;
+
+pub use view::SettingsView;
+pub use window::{open_window, window_title, SettingsWindowOpener, WINDOW_SIZE};
 
 use crate::PageEnv;
 use gpui::{AnyView, App, AppContext as _, Window};

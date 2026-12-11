@@ -4,12 +4,14 @@
 //! `docs/spec-machines-sheet.md`. The state is `desk_state::machines`.
 
 mod detail;
+mod menu;
 mod page;
 mod sample;
 mod sheet;
 mod words;
 
 pub use page::view;
+pub(crate) use page::MachinesView;
 
 /// Every test id the page puts on screen (the registry test checks each one is drawn in the default picture).
 pub const DRIVER_IDS: &[&str] = &[

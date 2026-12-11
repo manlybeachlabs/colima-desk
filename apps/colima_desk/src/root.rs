@@ -109,7 +109,7 @@ pub fn run(args: Args) -> Result<(), String> {
                 .unwrap_or(1.0);
             castle_tokens::set_text_scale(scale);
             let ctl = match mode {
-                Mode::Fake { clients, world } => fake_ctl(&args, clients, world),
+                Mode::Fake { clients, world } => fake_ctl(&args, clients, world, cx),
                 Mode::Live { env, wishes } => live_ctl(&args, env, wishes, cx),
             };
             if let Some(target) = &ids {
@@ -129,6 +129,16 @@ pub fn run(args: Args) -> Result<(), String> {
             }
             // The Mac's menu bar (About, Settings…, Quit, Edit, View, Window); other systems have none to fill.
             crate::menus::install(&ctl, cx);
+            // On the Mac Settings is a window of its own (650 x 640), as the Swift app's; elsewhere it stays a page of the window. A run
+            // with the test id socket keeps it a page too: the socket reads the main window only, and the flows press Settings there.
+            if castle_kit::key_chord::Platform::current().is_mac() && ids.is_none() {
+                let ctl = ctl.clone();
+                cx.set_global(desk_ui::settings::SettingsWindowOpener(Rc::new(
+                    move |cx| {
+                        ctl.open_settings(cx);
+                    },
+                )));
+            }
             ctl.open_main(None, cx);
             if ctl.main.borrow().is_none() {
                 cx.quit();
@@ -137,14 +147,31 @@ pub fn run(args: Args) -> Result<(), String> {
     Ok(())
 }
 
-fn fake_ctl(args: &Args, clients: DeskClients, world: WorldInfo) -> Rc<Ctl> {
+fn fake_ctl(args: &Args, clients: DeskClients, world: WorldInfo, cx: &mut App) -> Rc<Ctl> {
     let env = ShellEnv {
         clients,
         world,
         target: args.target.clone(),
         state: args.state.clone(),
     };
-    Ctl::new(env, args.page, args.size, None)
+    let ctl = Ctl::new(env, args.page, args.size, None);
+    // The Mac's menu bar item shows on the fake world as well (the Swift app's fake world has it): the machines are the world's. Other
+    // systems keep the demo without a tray, so a Linux demo does not register an item with the desktop.
+    if castle_kit::key_chord::Platform::current().is_mac() {
+        let command = {
+            let ctl = ctl.clone();
+            Rc::new(move |c, cx: &mut App| ctl.command(c, cx))
+        };
+        let tray = TrayHost::start(
+            ctl.env.clients.clone(),
+            command,
+            ctl.tray.clone(),
+            false,
+            cx,
+        );
+        ctl.keep.borrow_mut().push(Box::new(tray));
+    }
+    ctl
 }
 
 fn spawner(cx: &App) -> Spawner {

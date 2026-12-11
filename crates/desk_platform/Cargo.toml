@@ -20,5 +20,12 @@ oo7 = { version = "0.6", default-features = false, features = ["async-std", "nat
 futures-lite.workspace = true
 async-io.workspace = true
 
+# macOS: the menu bar item and the Dock presence go through AppKit with objc2 (already in the build through GPUI; MIT), not a Swift bridge:
+# one small module, no second compiler in the build (D-050's bridge is kept for what needs Swift-only APIs).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = "0.3"
+objc2-foundation = "0.3"
+
 [dev-dependencies]
 serde.workspace = true
