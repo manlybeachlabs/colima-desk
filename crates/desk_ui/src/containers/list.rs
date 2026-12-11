@@ -336,7 +336,8 @@ impl ContainersView {
                     .flex_none()
                     .px(px(metrics::S16))
                     .pb(px(metrics::S8))
-                    .child(search),
+                    .child(search)
+                    .test_id("containers.search"),
             )
             .children(jobs)
             .child(div().flex_1().min_h_0().child(body))

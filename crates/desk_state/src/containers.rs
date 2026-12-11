@@ -228,6 +228,9 @@ pub struct ContainersState {
     /// The folder the next Terminal tab starts in (Files: Open in Terminal); used once.
     pub terminal_dir: Option<String>,
     select_after: Option<RowKey>,
+    /// The selection when the last New Container was submitted: the new container is selected when it is made (as after Create in the
+    /// Swift app) unless the person picked other rows meanwhile.
+    selection_at_submit: Option<Selection<RowKey>>,
 }
 
 impl ContainersState {
@@ -256,6 +259,7 @@ impl ContainersState {
             tabs: None,
             terminal_dir: None,
             select_after: None,
+            selection_at_submit: None,
         }
     }
 
@@ -1414,6 +1418,7 @@ fn page_logic(state: &mut ContainersState, action: ContainersAction) -> Fx {
                 };
                 let (target, host_name) = (sheet.target.get(), sheet.host_name.clone());
                 state.new.dismiss();
+                state.selection_at_submit = Some(state.selection.clone());
                 if let Some(target) = target {
                     state.jobs.send(JobsAction::Start {
                         kind: JobKind::NewContainer { form, start },
@@ -1469,7 +1474,9 @@ fn jobs_changed(state: &mut ContainersState, jobs: &JobsState) -> Fx {
         if let crate::jobs::JobPhase::Done(what) = &job.phase {
             fx.push(say(state, what.clone()));
         }
-        if let (true, Some(made)) = (state.selection.is_empty(), job.created.clone()) {
+        let untouched = state.selection.is_empty()
+            || state.selection_at_submit.as_ref() == Some(&state.selection);
+        if let (true, Some(made)) = (untouched, job.created.clone()) {
             state.select_after = Some(RowKey::Container(made));
         }
     }
