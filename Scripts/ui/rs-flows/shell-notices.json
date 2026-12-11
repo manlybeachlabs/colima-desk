@@ -62,21 +62,21 @@
    "press": "sidebar.commands"
   },
   {
-   "waitFor": "commands.notice.no-colima"
+   "waitFor": "commands.notice.ssh-host"
   },
   {
    "expectPage": "commands"
   },
   {
    "expectText": {
-    "id": "commands.notice.no-colima",
-    "text": "This host has no Colima"
+    "id": "commands.notice.ssh-host",
+    "text": "Use prod-1 from your terminal"
    }
   },
   {
    "expectText": {
     "id": "commands.notice.primary",
-    "text": "Install Colima"
+    "text": "Create the Context"
    }
   },
   {
@@ -88,7 +88,7 @@
   {
    "expectText": {
     "id": "commands.notice.secondary",
-    "text": "Switch host"
+    "text": "Copy Commands"
    }
   },
   {
@@ -103,13 +103,13 @@
   {
    "expectText": {
     "id": "pods.notice.no-kubernetes",
-    "text": "Kubernetes is not running on this host"
+    "text": "prod-1 has no Kubernetes"
    }
   },
   {
    "expectText": {
     "id": "pods.notice.primary",
-    "text": "Switch host"
+    "text": "Install Colima on prod-1…"
    }
   },
   {
@@ -130,13 +130,13 @@
   {
    "expectText": {
     "id": "services.notice.no-kubernetes",
-    "text": "Kubernetes is not running on this host"
+    "text": "prod-1 has no Kubernetes"
    }
   },
   {
    "expectText": {
     "id": "services.notice.primary",
-    "text": "Switch host"
+    "text": "Install Colima on prod-1…"
    }
   },
   {
@@ -217,13 +217,13 @@
   {
    "expectText": {
     "id": "images.notice.no-docker",
-    "text": "This cluster has no Docker engine"
+    "text": "kind-dev has no Docker"
    }
   },
   {
    "expectText": {
     "id": "images.notice.primary",
-    "text": "Switch host"
+    "text": "Show Pods"
    }
   },
   {
@@ -251,7 +251,7 @@
    }
   },
   {
-   "press": "containers.notice.primary"
+   "press": "containers.notice.secondary"
   },
   {
    "waitFor": "toolbar.target.menu"

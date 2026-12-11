@@ -5,6 +5,8 @@
 //! form and Test) and the Edit sheet are `Presents` children; the Remove question is a `Presents<AlertState>`. Effects are closures
 //! over `Deps`, cancellable by a typed id. The page tells the shell that the list of connections changed with a delegate action.
 
+pub mod notices;
+
 use crate::app::Page;
 use crate::binding::{BindingAction, BindingReducer};
 use crate::compose::{

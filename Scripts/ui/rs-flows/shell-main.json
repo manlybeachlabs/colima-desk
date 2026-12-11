@@ -74,7 +74,7 @@
   {
    "expectText": {
     "id": "volumes.notice.no-docker",
-    "text": "This cluster has no Docker engine"
+    "text": "kind-dev has no Docker"
    }
   },
   {

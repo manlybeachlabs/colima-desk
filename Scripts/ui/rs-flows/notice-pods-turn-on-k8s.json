@@ -1,0 +1,82 @@
+{
+ "name": "notice-pods-turn-on-k8s",
+ "tags": [
+  "notices",
+  "kube"
+ ],
+ "steps": [
+  {
+   "note": "notices-S04: Pods on a Colima machine with Kubernetes off keeps kubernetes-S16 and gains Switch to a Cluster…; Turn On asks first (S38)"
+  },
+  {
+   "launch": {
+    "world": "busy-20",
+    "page": "pods",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "pods.off"
+  },
+  {
+   "expectText": {
+    "id": "pods.turn-on",
+    "text": "Turn On Kubernetes"
+   }
+  },
+  {
+   "expectText": {
+    "id": "pods.switch-cluster",
+    "text": "Switch to a Cluster…"
+  }
+  },
+  {
+   "tabTo": "pods.turn-on"
+  },
+  {
+   "expectFocused": "pods.turn-on"
+  },
+  {
+   "key": "tab"
+  },
+  {
+   "expectFocused": "pods.switch-cluster"
+  },
+  {
+   "key": "shift+tab"
+  },
+  {
+   "expectFocused": "pods.turn-on"
+  },
+  {
+   "press": "pods.turn-on"
+  },
+  {
+   "waitFor": "pods.turn-dialog.confirm"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectAbsent": "pods.turn-dialog.confirm"
+  },
+  {
+   "note": "the same page on Services: one view, one set of words"
+  },
+  {
+   "press": "sidebar.services"
+  },
+  {
+   "waitFor": "pods.off"
+  },
+  {
+   "expectText": {
+    "id": "pods.switch-cluster",
+    "text": "Switch to a Cluster…"
+   }
+  },
+  {
+   "quit": {}
+  }
+ ]
+}
