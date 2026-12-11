@@ -365,6 +365,11 @@ impl Shell {
     }
 
     /// The window's state: the root's (`desk_state::app`).
+    /// The connection clients (a notice's own buttons read them while the shell draws: the entity cannot be read then).
+    pub fn clients(&self) -> &DeskClients {
+        &self.env.clients
+    }
+
     pub fn root(&self) -> &RootState {
         &self.root
     }
@@ -661,12 +666,13 @@ fn synthetic_machines() -> Vec<ConnectionStatus> {
 /// (`screens::draw` does it); Switch host opens the list of connections.
 fn notice_view(
     n: &desk_state::shell::PageNotice,
+    shell: &Shell,
     window: &mut Window,
     cx: &mut Context<Shell>,
 ) -> gpui::AnyElement {
     let me = cx.entity();
     // A page's own notice (J3's: Pods, Services, Commands, Docker pages on a cluster, with working buttons) wins over the generic one.
-    if let Some(el) = crate::notices::draw_page_notice(n, &me, window, cx) {
+    if let Some(el) = crate::notices::draw_page_notice(n, shell, &me, window, cx) {
         return el;
     }
     let prefix = format!("{}.notice", n.page.id());
@@ -776,7 +782,7 @@ impl Render for Shell {
         // A page the chosen target cannot show: its notice in place of the page (the page behind it is still built, so the target may
         // change under it and the page is there when the person switches host).
         let body: gpui::AnyElement = match self.notice() {
-            Some(n) => notice_view(&n, window, cx),
+            Some(n) => notice_view(&n, &*self, window, cx),
             None => self.page_view.clone().into_any_element(),
         };
         div()
