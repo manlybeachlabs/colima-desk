@@ -188,6 +188,8 @@ pub(crate) fn act_on_enter(
 
 impl Shell {
     pub fn new(env: ShellEnv, page: PageId, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        // The install view drawn inside a notice reads the clients from here (J2's `install::provide`).
+        crate::install::provide(&env.clients, cx);
         // A state the page names itself goes to the page (the Connections page has its own `loading`).
         let shell_state = env
             .state
@@ -663,6 +665,10 @@ fn notice_view(
     cx: &mut Context<Shell>,
 ) -> gpui::AnyElement {
     let me = cx.entity();
+    // A page's own notice (J3's: Pods, Services, Commands, Docker pages on a cluster, with working buttons) wins over the generic one.
+    if let Some(el) = crate::notices::draw_page_notice(n, &me, window, cx) {
+        return el;
+    }
     let prefix = format!("{}.notice", n.page.id());
     let screen = crate::screens::draw(
         crate::screens::notice(n),
