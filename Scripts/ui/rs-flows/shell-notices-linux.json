@@ -1,0 +1,85 @@
+{
+ "name": "shell-notices-linux",
+ "tags": [
+  "shell",
+  "notices"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20-linux",
+    "page": "containers",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "sidebar.containers"
+  },
+  {
+   "expectText": {
+    "id": "toolbar.target",
+    "text": "default"
+   }
+  },
+  {
+   "note": "O4 on a Linux host with Colima: the machine is the target, so every page is a real page and no notice appears"
+  },
+  {
+   "press": "sidebar.machines"
+  },
+  {
+   "waitFor": "page.machines"
+  },
+  {
+   "expectPage": "machines"
+  },
+  {
+   "press": "sidebar.commands"
+  },
+  {
+   "waitFor": "page.commands"
+  },
+  {
+   "expectPage": "commands"
+  },
+  {
+   "press": "sidebar.pods"
+  },
+  {
+   "waitFor": "pods.off"
+  },
+  {
+   "expectPage": "pods"
+  },
+  {
+   "press": "sidebar.services"
+  },
+  {
+   "waitFor": "page.services"
+  },
+  {
+   "expectPage": "services"
+  },
+  {
+   "expectText": {
+    "id": "toolbar.target",
+    "text": "default"
+   }
+  },
+  {
+   "expectAbsent": "pods.notice.no-kubernetes"
+  },
+  {
+   "expectAbsent": "services.notice.no-kubernetes"
+  },
+  {
+   "expectAbsent": "machines.notice.no-colima"
+  },
+  {
+   "expectAbsent": "commands.notice.no-colima"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

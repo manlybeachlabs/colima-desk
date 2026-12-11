@@ -15,10 +15,11 @@ gpui.workspace = true
 async-channel.workspace = true
 chrono.workspace = true
 futures-lite.workspace = true
+# The window icon (launch::window_icon decodes the app icon's PNG for X11) and the pictures example, which saves PNGs (the same crate
+# and features as castle_render).
+image = { version = "0.25", default-features = false, features = ["png"] }
 
 [dev-dependencies]
 desk_fakes = { path = "../desk_fakes" }
 gpui = { workspace = true, features = ["test-support"] }
 gpui_platform = { workspace = true, features = ["test-support"] }
-# The pictures example saves PNGs (the same crate and features as castle_render).
-image = { version = "0.25", default-features = false, features = ["png"] }

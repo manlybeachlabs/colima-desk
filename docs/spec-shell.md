@@ -271,7 +271,7 @@ Feature: Where docker commands go (machine-ux A2, T2, T6, D-037)
 
 ## The Rust window (v0.3 demo): `shell-S60` to `shell-S73`
 
-The Rust app is the same window with two additions the Swift app does not have: the **Connections** group in the sidebar and the **target chip** in the toolbar, which replaces the machine picker (`shell-S05` to `S12`, `S41`). Targets are Colima machines, SSH hosts and Kubernetes clusters (`docs/spec-targets.md`). State: `crates/desk_state/src/shell.rs`; views: `crates/desk_ui/src/shell/`. Cases: `docs/test-cases-shell.md` (`CASE-SHELL-60` to `68`).
+The Rust app is the same window with two additions the Swift app does not have: the **Connections** group in the sidebar and the **target chip** in the toolbar, which replaces the machine picker (`shell-S05` to `S12`, `S41`). Targets are Colima machines, SSH hosts and Kubernetes clusters (`docs/spec-targets.md`). State: `crates/desk_state/src/shell.rs`; views: `crates/desk_ui/src/shell/`. Cases: `docs/test-cases-shell.md` (`CASE-SHELL-60` to `68`, `97`).
 
 ```gherkin
 Feature: Sidebar, shortcuts and fold (Rust)
@@ -283,7 +283,7 @@ Feature: Sidebar, shortcuts and fold (Rust)
     And About sits just above Settings at the foot, the same row height
     And each connection row has a dot in its reachability colour (green answers, orange does not) and the words of why in its text
     And pressing a connection row chooses it as the target and opens Containers (an SSH host) or Pods (a cluster)
-    And a page the chosen target cannot show is dimmed (a host has no Machines, Pods or Services)
+    And every row opens its page: none is dimmed, and a page the chosen target cannot show opens with a notice (shell-S71)
     And every row is a keyboard stop with the focus ring after Tab, and Enter or Space presses it
 
   Scenario: shell-S61 Ctrl+1 to Ctrl+9, Ctrl+0 and Ctrl+, reach the pages
@@ -355,14 +355,24 @@ Feature: The window's reducer and the second review's shell items (Rust)
     And the host's detail has a Use button that chooses it as the target and opens Containers (Pods for a cluster)
     And a removed connection that was the target gives the choice back to the first target that answers
 
-  Scenario: shell-S71 A page the chosen target cannot show is dimmed and does nothing
-    Given an SSH host is the target, so Machines, Commands, Pods and Services are dimmed
-    When the person presses a dimmed row or its chord
-    Then the page and the target stay as they are (the target never switches behind the person's back)
-    And the row's tooltip says why, and a chord shows the same words as a toast, for example
-      "Machines is for Colima machines, and prod-1 is not one. Choose a machine to use it."
-    Note: a jump from the tray or a menu (not the sidebar) opens the page anyway, and the page says it has nothing here
-    Note: the Swift app has no targets, so no dimmed rows; this is the Rust window's own rule (the choice made for review finding N9)
+  Scenario: shell-S71 A page the chosen target cannot show opens with a notice that says why and what to do
+    Given an SSH host is the target, so it has no Colima machines and no cluster
+    When the person presses the Machines, Commands, Pods or Services row, or its chord
+    Then the page opens and a full-page notice takes the place of its body, in the same screen style as "Colima is not installed"
+    And the target stays as it is (opening a page never switches the target)
+    And Machines and Commands say "This host has no Colima" with the main button "Install Colima" and "Switch host" beside it
+    And Pods and Services say "Kubernetes is not running on this host" with the main button "Switch host"
+    And on a cluster the Docker pages (Containers, Images, Volumes, Networks, Activity Monitor) say "This cluster has no Docker engine" with "Switch host"
+    And the toolbar shows no buttons of the page behind the notice, only its title and the target chip
+    And "Install Colima" opens Colima's install page (a later change makes the same button run the install: the seam is
+      `NoticeAction::InstallColima` in `desk_state::shell`) and "Switch host" opens the list of connections, where choosing a Colima
+      machine brings the page itself at once
+    Note: a Colima machine never gets a notice for Pods and Services: they open and say Kubernetes is off for the machine, with Turn On
+      Kubernetes (the Swift app's page)
+    Note: a jump from the tray or a menu opens the page the same way; a window that starts on a page and a target (`--page machines
+      --target prod-1`) keeps the page
+    Note: this reverses the review finding N9 (dimmed rows that do nothing) at the owner's word after his first test of the Linux app
+      ("all tabs should be clickable, just have a notice"); the Swift app has no targets, so it never had dimmed rows
 
   Scenario: shell-S72 When the page goes the window takes the keyboard
     Given a button of the page, a sidebar row or the toggle has the keyboard
@@ -373,4 +383,15 @@ Feature: The window's reducer and the second review's shell items (Rust)
   Scenario: shell-S73 One reducer
     Then the window holds `RootState` and sends every action through `root_reducer` (`desk_state::app`); the tests drive the same reducer
     And no logic of the root is written a second time in the view
+
+  Scenario: shell-S74 The window has a title, and the desktop joins it to the launcher, the icon and the name
+    When the window opens on any page
+    Then its title is "<Page> — Colima Desk" ("Containers — Colima Desk", "Activity Monitor — Colima Desk"; the first run is "Colima Desk")
+    And the title follows the page when the page changes
+    And the window's app id is `cx.castle.colima-desk`: the X11 WM_CLASS, the Wayland app id, the name of the desktop file and its StartupWMClass and Icon
+    And the menu-bar panel and a window opened by Open in New Window carry the same app id
+    Note: the Swift window is "Colima Desk" on a hidden title bar, so nobody reads it there; on GNOME the title shows in the overview and
+      Alt+Tab, so it names the page (the owner asked for "the page or host as GNOME does"), and the app's name ends it
+    Note: the id is one constant (`desk_ui::APP_ID`); a test and `packaging/test/check-app-id.sh` (run by `Scripts/package-linux.sh`) fail when it differs from the desktop file
+
 ```

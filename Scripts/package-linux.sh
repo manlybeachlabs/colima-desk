@@ -32,6 +32,8 @@ done
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || die "the version is not semver (1.2.3 or 1.2.3-beta.1): $VERSION"
 want() { [[ ",$ONLY," == *",$1,"* ]]; }
 for part in ${ONLY//,/ }; do [[ "$part" == deb || "$part" == rpm || "$part" == appimage ]] || die "--only knows deb, rpm and appimage, not $part"; done
+# The window's app id (WM_CLASS, Wayland app_id) in code is the desktop file's StartupWMClass: the dock joins them to the icon and the name.
+packaging/test/check-app-id.sh || die "the app id in code and the desktop file differ"
 want deb && { command -v cargo-deb >/dev/null || die "cargo-deb is missing: cargo install --locked cargo-deb"; }
 want rpm && { command -v cargo-generate-rpm >/dev/null || die "cargo-generate-rpm is missing: cargo install --locked cargo-generate-rpm"; }
 APPIMAGETOOL="${APPIMAGETOOL:-$(command -v appimagetool || true)}"

@@ -1,0 +1,275 @@
+{
+ "name": "shell-notices",
+ "tags": [
+  "shell",
+  "notices"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "remote",
+    "page": "containers",
+    "appearance": "light",
+    "target": "docker/ssh://deploy@prod-1"
+   }
+  },
+  {
+   "waitFor": "sidebar.containers"
+  },
+  {
+   "expectText": {
+    "id": "toolbar.target",
+    "text": "prod-1"
+   }
+  },
+  {
+   "note": "O4: on an SSH host every row opens; a page the host cannot show opens with a notice, and the target stays prod-1"
+  },
+  {
+   "press": "sidebar.machines"
+  },
+  {
+   "waitFor": "machines.notice.no-colima"
+  },
+  {
+   "expectPage": "machines"
+  },
+  {
+   "expectText": {
+    "id": "machines.notice.no-colima",
+    "text": "This host has no Colima"
+   }
+  },
+  {
+   "expectText": {
+    "id": "machines.notice.primary",
+    "text": "Install Colima"
+   }
+  },
+  {
+   "expectText": {
+    "id": "toolbar.target",
+    "text": "prod-1"
+   }
+  },
+  {
+   "expectText": {
+    "id": "machines.notice.secondary",
+    "text": "Switch host"
+   }
+  },
+  {
+   "press": "sidebar.commands"
+  },
+  {
+   "waitFor": "commands.notice.no-colima"
+  },
+  {
+   "expectPage": "commands"
+  },
+  {
+   "expectText": {
+    "id": "commands.notice.no-colima",
+    "text": "This host has no Colima"
+   }
+  },
+  {
+   "expectText": {
+    "id": "commands.notice.primary",
+    "text": "Install Colima"
+   }
+  },
+  {
+   "expectText": {
+    "id": "toolbar.target",
+    "text": "prod-1"
+   }
+  },
+  {
+   "expectText": {
+    "id": "commands.notice.secondary",
+    "text": "Switch host"
+   }
+  },
+  {
+   "press": "sidebar.pods"
+  },
+  {
+   "waitFor": "pods.notice.no-kubernetes"
+  },
+  {
+   "expectPage": "pods"
+  },
+  {
+   "expectText": {
+    "id": "pods.notice.no-kubernetes",
+    "text": "Kubernetes is not running on this host"
+   }
+  },
+  {
+   "expectText": {
+    "id": "pods.notice.primary",
+    "text": "Switch host"
+   }
+  },
+  {
+   "expectText": {
+    "id": "toolbar.target",
+    "text": "prod-1"
+   }
+  },
+  {
+   "press": "sidebar.services"
+  },
+  {
+   "waitFor": "services.notice.no-kubernetes"
+  },
+  {
+   "expectPage": "services"
+  },
+  {
+   "expectText": {
+    "id": "services.notice.no-kubernetes",
+    "text": "Kubernetes is not running on this host"
+   }
+  },
+  {
+   "expectText": {
+    "id": "services.notice.primary",
+    "text": "Switch host"
+   }
+  },
+  {
+   "expectText": {
+    "id": "toolbar.target",
+    "text": "prod-1"
+   }
+  },
+  {
+   "note": "the chords open them the same way (Ctrl+7 is Machines, Ctrl+1 Containers)"
+  },
+  {
+   "key": "cmd+1"
+  },
+  {
+   "waitFor": "page.containers"
+  },
+  {
+   "expectAbsent": "machines.notice.no-colima"
+  },
+  {
+   "key": "cmd+7"
+  },
+  {
+   "waitFor": "machines.notice.no-colima"
+  },
+  {
+   "expectAbsent": "toolbar.actions"
+  },
+  {
+   "note": "Switch host opens the list of connections and the page stays"
+  },
+  {
+   "press": "machines.notice.secondary"
+  },
+  {
+   "waitFor": "toolbar.target.menu"
+  },
+  {
+   "waitFor": "toolbar.target.kind-dev"
+  },
+  {
+   "expectPage": "machines"
+  },
+  {
+   "note": "choosing a cluster while on Machines: the notice is for the cluster now (a cluster has no Colima either)"
+  },
+  {
+   "press": "toolbar.target.kind-dev"
+  },
+  {
+   "expectAbsent": "toolbar.target.menu"
+  },
+  {
+   "expectText": {
+    "id": "toolbar.target",
+    "text": "kind-dev"
+   }
+  },
+  {
+   "press": "shell.conn.kind-dev"
+  },
+  {
+   "waitFor": "page.pods"
+  },
+  {
+   "press": "sidebar.images"
+  },
+  {
+   "waitFor": "images.notice.no-docker"
+  },
+  {
+   "expectPage": "images"
+  },
+  {
+   "expectText": {
+    "id": "images.notice.no-docker",
+    "text": "This cluster has no Docker engine"
+   }
+  },
+  {
+   "expectText": {
+    "id": "images.notice.primary",
+    "text": "Switch host"
+   }
+  },
+  {
+   "press": "sidebar.networks"
+  },
+  {
+   "waitFor": "networks.notice.no-docker"
+  },
+  {
+   "press": "sidebar.monitor"
+  },
+  {
+   "waitFor": "monitor.notice.no-docker"
+  },
+  {
+   "press": "sidebar.containers"
+  },
+  {
+   "waitFor": "containers.notice.no-docker"
+  },
+  {
+   "expectText": {
+    "id": "toolbar.target",
+    "text": "kind-dev"
+   }
+  },
+  {
+   "press": "containers.notice.primary"
+  },
+  {
+   "waitFor": "toolbar.target.menu"
+  },
+  {
+   "press": "toolbar.target.default"
+  },
+  {
+   "expectAbsent": "toolbar.target.menu"
+  },
+  {
+   "note": "a Colima machine brings the real Containers page at once"
+  },
+  {
+   "waitFor": "containers-list"
+  },
+  {
+   "expectAbsent": "containers.notice.no-docker"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

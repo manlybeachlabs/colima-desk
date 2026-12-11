@@ -40,7 +40,7 @@ use desk_state::shell::{
 use desk_state::{Deps, PresentationAction, Reducer};
 use gpui::{
     div, prelude::*, px, size, AnyView, Bounds, Context, EntityId, FocusHandle, IntoElement,
-    KeyDownEvent, Render, Stateful, Window, WindowBounds, WindowOptions,
+    KeyDownEvent, Render, Stateful, Window,
 };
 
 /// The states the shell draws itself.
@@ -137,6 +137,8 @@ pub struct Shell {
     seen_docker: bool,
     /// The sidebar row (by id) to give the keyboard at the next draw, with Tab's navigation on (the `tab-focus` picture).
     pending_focus: Option<&'static str>,
+    /// The title the window has now (set again when the page changes).
+    window_title: String,
 }
 
 /// What a page view is built for; the shell builds it again when this changes (see [`PageId::follows_target`]): the page, the target
@@ -240,6 +242,7 @@ impl Shell {
             seen_targets: false,
             seen_docker: false,
             pending_focus,
+            window_title: page_title(page),
         };
         match this.shell_state.as_deref() {
             // These draw the shell before or without the answer of the targets.
@@ -346,6 +349,11 @@ impl Shell {
         self.page_view.entity_id()
     }
 
+    /// The title the window has now: "Containers — Colima Desk".
+    pub fn window_title(&self) -> &str {
+        &self.window_title
+    }
+
     pub fn page(&self) -> PageId {
         PageId::from_id(self.root.shell.page.id()).unwrap_or(PageId::Containers)
     }
@@ -367,6 +375,16 @@ impl Shell {
 
     pub fn state(&self) -> &ShellState {
         &self.root.shell
+    }
+
+    /// The notice the page on show opens with, when the chosen target cannot show it (shell-S71). It takes the place of the page's
+    /// body and its toolbar buttons.
+    pub(crate) fn notice(&self) -> Option<desk_state::shell::PageNotice> {
+        if self.shell_state.is_some() || self.env.state.is_some() {
+            // A picture of a named state of the page draws that state, not the notice.
+            return None;
+        }
+        self.root.shell.notice()
     }
 
     /// The page on show is a "no machine" screen: no target chip in the toolbar and no counts in the sidebar.
@@ -454,14 +472,7 @@ impl Shell {
         };
         cx.defer(move |cx| {
             let bounds = Bounds::centered(None, size(px(1040.0), px(680.0)), cx);
-            let options = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(
-                    px(crate::MIN_SIZE.0 as f32),
-                    px(crate::MIN_SIZE.1 as f32),
-                )),
-                ..Default::default()
-            };
+            let options = crate::main_window_options(bounds, &page_title(page));
             let _ = cx.open_window(options, move |window, cx| {
                 cx.new(|cx| Shell::new(env, page, window, cx))
             });
@@ -650,10 +661,52 @@ fn synthetic_machines() -> Vec<ConnectionStatus> {
         .collect()
 }
 
+/// The notice of a page the chosen target cannot show, drawn as the shared full-page screen. Install Colima opens the install page
+/// (`screens::draw` does it); Switch host opens the list of connections.
+fn notice_view(
+    n: &desk_state::shell::PageNotice,
+    window: &mut Window,
+    cx: &mut Context<Shell>,
+) -> gpui::AnyElement {
+    let me = cx.entity();
+    let prefix = format!("{}.notice", n.page.id());
+    let screen = crate::screens::draw(
+        crate::screens::notice(n),
+        &prefix,
+        window,
+        cx,
+        &|g| match g {
+            crate::screens::Go::SwitchHost => {
+                let me = me.clone();
+                std::rc::Rc::new(move |_, _, cx| {
+                    me.update(cx, |s, cx| s.act(ShellAction::PickerTapped, cx))
+                })
+            }
+            _ => std::rc::Rc::new(|_, _, _| {}),
+        },
+    );
+    // The page's own id stays (`page.machines`, text: the page title), so a flow that opens a page finds it whether the page or its
+    // notice is on show.
+    div()
+        .size_full()
+        .child(screen)
+        .test_id(format!("page.{}", n.page.id()))
+        .text(n.page.title())
+        .into_any_element()
+}
+
+/// The title of a window on `page`: "Containers — Colima Desk"; the first run is just "Colima Desk".
+fn page_title(page: PageId) -> String {
+    crate::window_title((page != PageId::FirstRun).then(|| page.title()))
+}
+
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let want = self.built_key();
-        if self.built_for != want {
+        // A page the chosen target cannot show is not built: its notice is drawn in its place. (Built behind the notice, the Machines
+        // page would write its own choice into the shared target, and every page would read the target and start work for nothing.)
+        // The page is built when the target changes to one that can show it, because the key then differs from the page last built.
+        if self.notice().is_none() && self.built_for != want {
             let page_state = if self.shell_state.is_some() {
                 None
             } else {
@@ -705,6 +758,12 @@ impl Render for Shell {
             .focus(window, cx);
             castle_kit::keyboard_navigation::note_key(&gpui::Keystroke::parse("tab").unwrap(), cx);
         }
+        // The window's title follows the page (the desktop shows it in the overview and Alt+Tab).
+        let title = page_title(self.page());
+        if title != self.window_title {
+            window.set_window_title(&title);
+            self.window_title = title;
+        }
         let theme = cx.theme();
         let sidebar = self
             .root
@@ -714,6 +773,12 @@ impl Render for Shell {
         let toolbar = toolbar::render(self, window, cx);
         let menu = toolbar::menu(self, window, cx);
         let toast_line = self.root.shell.toast.clone();
+        // A page the chosen target cannot show: its notice in place of the page (the page behind it is still built, so the target may
+        // change under it and the page is there when the person switches host).
+        let body: gpui::AnyElement = match self.notice() {
+            Some(n) => notice_view(&n, window, cx),
+            None => self.page_view.clone().into_any_element(),
+        };
         div()
             .size_full()
             .relative()
@@ -732,7 +797,7 @@ impl Render for Shell {
                     .flex()
                     .flex_col()
                     .child(toolbar)
-                    .child(div().flex_1().min_h_0().child(self.page_view.clone()))
+                    .child(div().flex_1().min_h_0().child(body))
                     .children(menu),
             )
             .children(toast_line.map(|line| {

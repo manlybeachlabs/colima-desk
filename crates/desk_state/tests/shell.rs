@@ -344,20 +344,18 @@ fn case_shell_65_a_connection_row_chooses_the_target_and_its_start_page() {
 }
 
 #[test]
-fn case_shell_66_the_sidebar_folds_and_comes_back_and_dims_what_the_target_cannot_show() {
+fn case_shell_66_the_sidebar_folds_and_comes_back_and_no_row_is_dimmed() {
     let (mut store, _) = opened("remote");
     store.send(ShellAction::ToggleSidebar, |s| s.sidebar_open = false);
     store.send(ShellAction::ToggleSidebar, |s| s.sidebar_open = true);
-    assert!(!store.state().page_dimmed(ShellPage::Containers));
+    assert!(store.state().page_notice(ShellPage::Containers).is_none());
     store.exhaustivity(Exhaustivity::Off);
     store.send(ShellAction::SelectTarget(ssh()), |_| {});
     let s = store.state();
-    assert!(
-        s.page_dimmed(ShellPage::Machines),
-        "a host has no machine life cycle"
-    );
-    assert!(s.page_dimmed(ShellPage::Pods));
-    assert!(!s.page_dimmed(ShellPage::Settings));
+    // A host has no machine life cycle and no cluster: the pages open and say so (shell-S71); the others have nothing to say.
+    assert!(s.page_notice(ShellPage::Machines).is_some());
+    assert!(s.page_notice(ShellPage::Pods).is_some());
+    assert!(s.page_notice(ShellPage::Settings).is_none());
 }
 
 #[test]
@@ -758,35 +756,127 @@ fn case_shell_91_a_connection_removed_gives_the_target_back_to_the_first_choice(
 }
 
 #[test]
-fn case_shell_92_a_dimmed_page_does_nothing_but_say_why() {
-    // N9: Machines on an SSH host. The page stays, the target stays (it never switches behind the person's back), and the words that
-    // the row shows as a tooltip are the toast of a chord.
+fn case_shell_92_every_page_opens_and_one_the_target_cannot_show_opens_with_its_notice() {
+    // O4: Machines on an SSH host. The page opens, the target stays (it never switches behind the person's back), and the notice says
+    // why and what to do. Nothing is dimmed and no toast is shown: the pages say it themselves.
     let (mut store, _) = opened("remote");
     store.exhaustivity(Exhaustivity::Off);
     store.send(ShellAction::SelectTarget(ssh()), |_| {});
     store.skip_received();
-    let page = store.state().page;
-    assert!(store.state().page_dimmed(ShellPage::Machines));
-    let why = store
+    let notice = store
         .state()
-        .dimmed_because(ShellPage::Machines)
-        .expect("dimmed rows say why");
-    assert!(why.contains("Machines") && why.contains("prod-1"), "{why}");
-    assert_eq!(store.state().dimmed_because(ShellPage::Containers), None);
+        .page_notice(ShellPage::Machines)
+        .expect("a host has no Colima machines");
+    assert_eq!(notice.reason, shell::NoticeReason::NoColima);
+    assert_eq!(notice.title(), "This host has no Colima");
+    assert!(notice.line().contains("prod-1"), "{}", notice.line());
+    assert_eq!(notice.primary(), shell::NoticeAction::InstallColima);
+    assert_eq!(notice.primary().label(), "Install Colima");
+    assert_eq!(notice.secondary(), Some(shell::NoticeAction::SwitchHost));
+    assert_eq!(notice.id(), "machines.notice.no-colima");
+    assert!(store.state().page_notice(ShellPage::Containers).is_none());
 
+    let toast = store.state().toast.clone();
     store.exhaustivity(Exhaustivity::On);
     store.send(ShellAction::ShowPage(ShellPage::Machines), |s| {
-        s.toast = Some(why.clone());
+        s.page = ShellPage::Machines;
     });
-    assert_eq!(store.state().page, page);
-    assert_eq!(store.state().target_id(), Some(ssh()));
-    store.advance(Duration::from_secs(3));
-    store.receive(ShellAction::DismissToast, |s| s.toast = None);
-    store.finish();
+    assert_eq!(store.state().notice(), Some(notice));
+    assert_eq!(store.state().target_id(), Some(ssh()), "the target stays");
+    assert_eq!(
+        store.state().toast,
+        toast,
+        "no toast of its own: the page says it"
+    );
+    store.skip_in_flight(); // the toast of the choice of prod-1 above
+}
+
+/// O4: what each page says on each kind of target; a Colima machine's Pods and Services are not notices (they open and offer
+/// Turn On Kubernetes, as the Swift app's do).
+#[test]
+fn case_shell_92_the_notice_of_each_page_on_each_kind_of_target() {
+    use shell::{NoticeAction as A, NoticeReason as R};
+    let (mut store, _) = opened("remote");
+    store.exhaustivity(Exhaustivity::Off);
+    let notice = |store: &Store, page| store.state().page_notice(page);
+
+    // An SSH host: no Colima, no Kubernetes; the Docker pages and the rest are its own.
+    store.send(ShellAction::SelectTarget(ssh()), |_| {});
+    store.skip_received();
+    for page in [ShellPage::Machines, ShellPage::Commands] {
+        let n = notice(&store, page).unwrap();
+        assert_eq!(
+            (n.reason, n.primary(), n.title()),
+            (
+                R::NoColima,
+                A::InstallColima,
+                "This host has no Colima".to_string()
+            )
+        );
+    }
+    for page in [ShellPage::Pods, ShellPage::Services] {
+        let n = notice(&store, page).unwrap();
+        assert_eq!(n.reason, R::NoKubernetes);
+        assert_eq!(n.title(), "Kubernetes is not running on this host");
+        assert_eq!((n.primary(), n.secondary()), (A::SwitchHost, None));
+        assert!(n.id().ends_with(".notice.no-kubernetes"));
+    }
+    for page in [
+        ShellPage::Containers,
+        ShellPage::Images,
+        ShellPage::Volumes,
+        ShellPage::Networks,
+        ShellPage::Monitor,
+        ShellPage::Connections,
+        ShellPage::Settings,
+        ShellPage::About,
+    ] {
+        assert!(notice(&store, page).is_none(), "{page:?}");
+    }
+
+    // A cluster has no Docker engine and no Colima; its own pages are Pods and Services.
+    store.send(ShellAction::SelectTarget(kind_cluster()), |_| {});
+    store.skip_received();
+    let n = notice(&store, ShellPage::Containers).unwrap();
+    assert_eq!(n.reason, R::NoDockerEngine);
+    assert_eq!(n.title(), "This cluster has no Docker engine");
+    assert_eq!(n.primary(), A::SwitchHost);
+    for page in [
+        ShellPage::Images,
+        ShellPage::Volumes,
+        ShellPage::Networks,
+        ShellPage::Monitor,
+    ] {
+        assert_eq!(
+            notice(&store, page).unwrap().reason,
+            R::NoDockerEngine,
+            "{page:?}"
+        );
+    }
+    assert_eq!(
+        notice(&store, ShellPage::Machines).unwrap().title(),
+        "This cluster has no Colima"
+    );
+    assert!(notice(&store, ShellPage::Pods).is_none());
+    assert!(notice(&store, ShellPage::Services).is_none());
+
+    // A Colima machine shows every page, Pods and Services included.
+    let machine = store
+        .state()
+        .in_group(TargetGroup::Machine)
+        .map(|t| t.connection.id())
+        .next();
+    if let Some(machine) = machine {
+        store.send(ShellAction::SelectTarget(machine), |_| {});
+        store.skip_received();
+        for page in ShellPage::NUMBERED {
+            assert!(notice(&store, page).is_none(), "{page:?}");
+        }
+    }
 }
 
 #[test]
-fn case_shell_92_a_jump_from_the_tray_or_a_menu_opens_a_dimmed_page_anyway() {
+fn case_shell_92_a_jump_from_the_tray_or_a_menu_opens_the_page_the_same_way() {
     let (mut store, _) = opened("remote");
     store.exhaustivity(Exhaustivity::Off);
     store.send(ShellAction::SelectTarget(ssh()), |_| {});
@@ -794,6 +884,7 @@ fn case_shell_92_a_jump_from_the_tray_or_a_menu_opens_a_dimmed_page_anyway() {
     store.send(ShellAction::Open(ShellPage::Machines), |_| {});
     assert_eq!(store.state().page, ShellPage::Machines);
     assert_eq!(store.state().target_id(), Some(ssh()));
+    assert!(store.state().notice().is_some());
 }
 
 #[test]
