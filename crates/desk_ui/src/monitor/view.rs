@@ -352,7 +352,7 @@ impl MonitorView {
             div()
                 .absolute()
                 .top(px(-2.0))
-                .left(px(356.0 + 2.0 * 48.0))
+                .left(px(castle_kit::list_detail::list_width() + 4.0 + 2.0 * 48.0))
                 .w(px(0.0))
                 .h(px(0.0))
                 .child(popover)

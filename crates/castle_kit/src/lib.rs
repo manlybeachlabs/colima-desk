@@ -66,7 +66,7 @@ pub mod validation;
 /// The pinned GPUI Kit foundation (`gpui-base` 0.11.0), re-exported so later jobs reach it through this crate.
 pub use gpui_base;
 
-pub use assets::{register_fonts, Assets};
+pub use assets::{register_fonts, use_text_family, Assets};
 pub use badge::{badge_text, toolbar_badge};
 pub use badge::{count_badge, text_badge};
 pub use button::{Button, ButtonRole, ButtonSize};

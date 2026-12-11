@@ -21,7 +21,6 @@ use gpui::{
 };
 use std::rc::Rc;
 
-pub const LIST_WIDTH: f32 = castle_kit::list_detail::LIST_WIDTH;
 pub const ROW_HEIGHT: f32 = 48.0;
 
 /// What a menu row does.
@@ -148,7 +147,7 @@ impl ContainersView {
         div()
             .absolute()
             .top(px(0.0))
-            .left(px(LIST_WIDTH - 190.0))
+            .left(px(castle_kit::list_detail::list_width() - 190.0))
             .w(px(190.0))
             .child(choice_menu(
                 "containers.filter-menu",
@@ -168,7 +167,7 @@ impl ContainersView {
             .list(list)
             .detail(Some(detail))
             .tabs_in_pane(false)
-            .list_width(LIST_WIDTH)
+            .list_width(castle_kit::list_detail::list_width())
             .into_any_element()
     }
 
