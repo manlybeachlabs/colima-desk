@@ -674,8 +674,7 @@ impl ConnectionsView {
         let search = div()
             .w(px(250.0))
             .flex_none()
-            .child(text_field(&filter).icon("search").build(window, cx))
-            .test_id("connections.search");
+            .child(text_field(&filter).icon("search").test_id("connections.search").build(window, cx));
         let narrowed_by_chip = self.state.tag.is_some() || self.state.only_unreachable;
         let mut chips = div().flex().flex_wrap().items_center().gap(px(metrics::S4));
         let all = format!("All {}", self.state.rows.len());

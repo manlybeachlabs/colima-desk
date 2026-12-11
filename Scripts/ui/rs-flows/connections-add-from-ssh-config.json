@@ -1,0 +1,108 @@
+{
+ "name": "connections-add-from-ssh-config",
+ "tags": [
+  "connections",
+  "add",
+  "ssh-config",
+  "o3"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-54-linux",
+    "page": "connections",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "page.connections"
+  },
+  {
+   "press": "connections-add"
+  },
+  {
+   "waitFor": "connections.sheet.host-filter"
+  },
+  {
+   "note": "the config has 31 entries; patterns (*.internal) are shown but cannot be ticked; hosts already added say Added"
+  },
+  {
+   "expectText": {
+    "id": "connections.sheet.add",
+    "text": "Add"
+   }
+  },
+  {
+   "press": "connections.sheet.host-filter"
+  },
+  {
+   "type": "lab-gpu"
+  },
+  {
+   "waitFor": "connections.sheet.host.lab-gpu-5"
+  },
+  {
+   "expectAbsent": "connections.sheet.host.prod-1"
+  },
+  {
+   "press": "connections.sheet.select-all"
+  },
+  {
+   "expectText": {
+    "id": "connections.sheet.add",
+    "contains": "Hosts"
+   }
+  },
+  {
+   "expectText": {
+    "id": "connections.sheet.tag-label",
+    "contains": "Tag the"
+   }
+  },
+  {
+   "press": "connections.sheet.tag"
+  },
+  {
+   "type": "lab, gpu"
+  },
+  {
+   "press": "connections.sheet.test"
+  },
+  {
+   "waitFor": "connections.sheet.result.lab-gpu-5"
+  },
+  {
+   "expectText": {
+    "id": "connections.sheet.result.lab-gpu-5",
+    "contains": "Reachable"
+   }
+  },
+  {
+   "pictures": {
+    "out": "tmp/snaps-flow",
+    "world": "busy-54-linux"
+   }
+  },
+  {
+   "press": "connections.sheet.add"
+  },
+  {
+   "expectAbsent": "connections.sheet.add"
+  },
+  {
+   "note": "the new hosts are in the list, tagged"
+  },
+  {
+   "press": "connections.search"
+  },
+  {
+   "type": "lab-gpu-5"
+  },
+  {
+   "waitFor": "connections-row-lab-gpu-5"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}
