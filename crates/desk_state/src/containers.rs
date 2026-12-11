@@ -3394,7 +3394,11 @@ mod tests {
                         start: false,
                     },
                 ))),
-                |s| s.new.dismiss(),
+                |s| {
+                    s.new.dismiss();
+                    // What was selected when the sheet closed: the new container is picked when made unless this changes.
+                    s.selection_at_submit = Some(s.selection.clone());
+                },
             );
             assert_eq!(store.state().jobs.rows(JobPage::Containers).len(), 1);
             store.skip_in_flight();
