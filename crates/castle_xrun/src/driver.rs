@@ -24,7 +24,7 @@ impl Driver for Channel {
     }
     fn key(&mut self, client: &Client, chord: &str) -> Result<(), String> {
         // The channel is GPUI's own parser, which reads ⌘ as the Super key: off the Mac say the chord as this system has it (as `xdo` does).
-        let c = if cfg!(target_os = "macos") {
+        let c = if std::env::consts::OS == "macos" {
             chord.to_string()
         } else {
             channel_chord(chord)
