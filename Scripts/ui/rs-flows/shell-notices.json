@@ -217,13 +217,13 @@
   {
    "expectText": {
     "id": "images.notice.no-docker",
-    "text": "This cluster has no Docker engine"
+    "text": "kind-dev has no Docker"
    }
   },
   {
    "expectText": {
     "id": "images.notice.primary",
-    "text": "Switch host"
+    "text": "Show Pods"
    }
   },
   {
@@ -251,7 +251,7 @@
    }
   },
   {
-   "press": "containers.notice.primary"
+   "press": "containers.notice.secondary"
   },
   {
    "waitFor": "toolbar.target.menu"
