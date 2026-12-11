@@ -269,22 +269,28 @@ Feature: Where docker commands go (machine-ux A2, T2, T6, D-037)
   Commands: `commands-get-started`, `commands-docker-target`, `commands-docker-in-use`, `commands-docker-use`, `commands-stopped-note`,
   `commands-start`; the shell root `page-shell`. The toast is the CastleDesign `.toast` (no id).
 
-## The Rust window (v0.3 demo): `shell-S60` to `shell-S73`
+## The Rust window (v0.3 demo): `shell-S60` to `shell-S82`
 
-The Rust app is the same window with two additions the Swift app does not have: the **Connections** group in the sidebar and the **target chip** in the toolbar, which replaces the machine picker (`shell-S05` to `S12`, `S41`). Targets are Colima machines, SSH hosts and Kubernetes clusters (`docs/spec-targets.md`). State: `crates/desk_state/src/shell.rs`; views: `crates/desk_ui/src/shell/`. Cases: `docs/test-cases-shell.md` (`CASE-SHELL-60` to `68`, `97`).
+The Rust app is the same window with one addition the Swift app does not have: the **connection switcher** at the top of the sidebar. It
+chooses the *connection* (this computer, an SSH or TLS host, a Kubernetes cluster); everything under it is about that connection. The
+level below, the Colima machine a computer runs docker commands on, stays the Swift app's machine picker (`shell-S05` to `S12`, `S41`),
+now an **engine picker** in the page subtitle. Connections are Colima machines and local engines (all one connection, "This computer"),
+SSH and TLS hosts, and Kubernetes clusters (`docs/spec-targets.md`, `docs/spec-connections.md`). Design: owner round 1 item O1,
+`docs/backlog/v0.3/_work/findings/ux1-design.md` (ops repo). State: `crates/desk_state/src/shell.rs`; views: `crates/desk_ui/src/shell/`
+(`switcher.rs`). Cases: `docs/test-cases-shell.md` (`CASE-SHELL-60` to `CASE-SHELL-97`).
 
 ```gherkin
 Feature: Sidebar, shortcuts and fold (Rust)
 
-  Scenario: shell-S60 The sidebar lists the groups and one row per SSH host and cluster
+  Scenario: shell-S60 The sidebar lists the groups; the connections are not in it
     When the window opens on the remote world
-    Then the sidebar shows Docker (Containers, Volumes, Images, Networks), Kubernetes (Pods, Services), Colima (Machines),
-      Connections (the Connections page, then one row per SSH host and cluster) and General (Activity Monitor, Commands)
-    And About sits just above Settings at the foot, the same row height
-    And each connection row has a dot in its reachability colour (green answers, orange does not) and the words of why in its text
-    And pressing a connection row chooses it as the target and opens Containers (an SSH host) or Pods (a cluster)
-    And every row opens its page: none is dimmed, and a page the chosen target cannot show opens with a notice (shell-S71)
+    Then the sidebar shows, under the switcher (shell-S75), Docker (Containers, Volumes, Images, Networks), Kubernetes (Pods, Services),
+      Colima (Machines) and General (Activity Monitor, Commands), then About just above Settings at the foot, the same row height
+    And there is no Connections group, no Connections row and no row per host or cluster: the Connections page is reached by the switcher's
+      "Manage Connections…" and by Ctrl+0 (⌘0)
+    And every row opens its page: none is dimmed, and a page the chosen connection cannot show opens with a notice (shell-S71)
     And every row is a keyboard stop with the focus ring after Tab, and Enter or Space presses it
+    And the sidebar is 230 wide (the design's mock), so the switcher's two lines read whole
 
   Scenario: shell-S61 Ctrl+1 to Ctrl+9, Ctrl+0 and Ctrl+, reach the pages
     When the person presses Ctrl+1 to Ctrl+9
@@ -302,28 +308,34 @@ Feature: Sidebar, shortcuts and fold (Rust)
     When the person presses it again
     Then the sidebar is back
 
-Feature: The target chip (Rust)
+Feature: The engine picker (Rust)
 
-  Scenario: shell-S62 The chip names the target and opens a menu
-    Given a target is chosen
-    Then the chip at the toolbar's end shows a dot in its reachability colour and its name (id `toolbar.target`, its text is the name)
-    And a target that does not answer adds the reason in orange ("Not answering", "Login expired"); a stopped machine says "Stopped" in grey
-    When the person presses the chip
-    Then a menu opens under it headed "Show pages of" with the line "Each target has its own containers, images, volumes and networks."
-    And it lists Machines, SSH hosts and Clusters (a group with no member is left out), each row with a dot, the name, the state in words and a check on the chosen one
-    And New Machine… shows the Machines page and Manage Connections… shows the Connections page
-    And Esc or a press outside closes it
+  Scenario: shell-S62 The subtitle names the connection and, on this computer, picks the engine
+    Given This computer has the Colima machines default and work
+    Then the page subtitle reads "This computer · default ⌄ · 6 containers": the connection's name, the engine picker (id `toolbar.engine`,
+      its text is the machine's name; a stopped or failing machine adds its state in words) and the page's own count (`toolbar.subtitle`)
+    And there is no target chip at the toolbar's end and no menu of hosts there: the switcher (shell-S75) is the one place that chooses a connection
+    When the person presses the engine picker
+    Then a menu opens under it headed "Docker commands go to" listing only this computer's engines (the Colima machines with their state, and
+      "Docker Engine · Not Colima" when a local engine is not Colima's), a check on the chosen one, "Use for docker" on a running machine
+      docker does not use, then New Machine… (the Machines page) and Manage Machines… (the Machines page)
+    And Esc or a press outside closes it and gives the keyboard back to the picker
+    And on an SSH or TLS host, or a cluster, or a computer with no Colima machine, the subtitle is plain words ("prod-1 · 14 containers"), with no picker
 
-  Scenario: shell-S63 Choosing a target changes what every page shows
-    When the person chooses prod-1 in the menu
-    Then every Docker and Kubernetes page is built again on prod-1 (`PageEnv::target`), the chip names it and the menu closes
-    And a toast says "Showing prod-1"; choosing the target already chosen says nothing
-    And a page the new target cannot show gives way to its start page (Pods for a cluster, Containers for a host)
+  Scenario: shell-S63 Choosing a connection changes what every page shows, and the page stays
+    When the person chooses prod-1 in the switcher (shell-S78)
+    Then every Docker and Kubernetes page is built again on prod-1, the switcher names it and the popover closes
+    And a toast says "Showing prod-1"; choosing the connection already chosen says nothing
+    And the page that was open stays open, whatever the new connection is: a page it cannot show opens with its notice (shell-S71), never
+      the start page of the connection (the rule that moved to Pods or Containers is gone)
+    And choosing an engine in the engine picker (shell-S62) changes the target the same way, with the toast "Showing work"
 
-  Scenario: shell-S64 The chip says so while the targets load, fail or are none
-    Then while the list loads the chip says "Connecting…" with an accent dot
-    And when the list fails it says "Targets unavailable" with an orange dot, and its menu shows the error's sentence and Try Again
-    And with no target at all (Colima not installed, no connections) it says "No target" with a grey dot and does not open
+  Scenario: shell-S64 While connections load, fail or are none the window still says where it is
+    Then while the list loads the switcher reads "This computer" with "Connecting…" and a grey dot, and it opens
+    And when the list cannot be read it reads the name of the last chosen connection with "Connections unavailable" in orange, and its
+      popover shows the plain cause and Try Again above This computer
+    And with no engine at all on this computer it reads "This computer" with "No Docker or Colima" in orange; it opens
+    And the switcher always opens (the chip that did not open with no target is gone)
 
 Feature: Toolbar and toast (Rust)
 
@@ -334,10 +346,12 @@ Feature: Toolbar and toast (Rust)
   Scenario: shell-S67 A toast goes after 3 seconds and a new one replaces it
 
   Scenario: shell-S68 One toolbar row
-    Then the toolbar is 56 high with a hairline under it: the round toggle (only while the sidebar is folded), the page title (`toolbar.title`),
-      the page's actions and search slots (`toolbar.actions`, `toolbar.search`; empty until the list-detail page of job u2 fills them) and the chip
+    Then the toolbar is 52 high with a hairline under it: the round toggle (only while the sidebar is folded, with the compact switcher
+      after it, shell-S80), the page title (`toolbar.title`) with its subtitle line under it (shell-S62), the page's actions and search
+      slots (`toolbar.actions`, `toolbar.search`) and the Open in New Window button
     And the smallest window is 900 x 600 (the Swift app's is 1040 x 680: a Linux window is allowed smaller)
-    And every state is drawn light and dark: chip-open, sidebar-hidden, toast, unreachable, loading, targets-failed
+    And every state is drawn light and dark: switcher-open, engine-picker-open, sidebar-hidden, toast, unreachable, loading, targets-failed
+
 ```
 
 ```gherkin
@@ -349,30 +363,32 @@ Feature: The window's reducer and the second review's shell items (Rust)
     Then the Connections page shows with its Add connection sheet open
     But a visit by the sidebar, Ctrl+0 or Manage Connections… shows the page with no sheet
 
-  Scenario: shell-S70 A connection added, removed or edited reaches the sidebar and the chip menu at once
+  Scenario: shell-S70 A connection added, removed or edited reaches the switcher at once
     When the Connections page adds an SSH host
-    Then the sidebar has a row for it and the chip's menu lists it under SSH hosts, with no restart and no page change
-    And the host's detail has a Use button that chooses it as the target and opens Containers (Pods for a cluster)
-    And a removed connection that was the target gives the choice back to the first target that answers
+    Then the switcher's popover lists it under Hosts, with no restart and no page change
+    And the host's detail has a Use button that chooses it as the connection (the page stays, shell-S78)
+    And a removed connection that was the chosen one gives the window back to This computer (never "the first that answers"), a toast says
+      "prod-1 was removed. Showing This computer." and nothing else switches by itself
 
-  Scenario: shell-S71 A page the chosen target cannot show opens with a notice that says why and what to do
-    Given an SSH host is the target, so it has no Colima machines and no cluster
+  Scenario: shell-S71 Every page can be opened; one the chosen connection cannot show opens with a notice
+    Given an SSH host is chosen, so it has no Colima machines and no cluster
     When the person presses the Machines, Commands, Pods or Services row, or its chord
     Then the page opens and a full-page notice takes the place of its body, in the same screen style as "Colima is not installed"
-    And the target stays as it is (opening a page never switches the target)
-    And Machines and Commands say "This host has no Colima" with the main button "Install Colima" and "Switch host" beside it
-    And Pods and Services say "Kubernetes is not running on this host" with the main button "Switch host"
-    And on a cluster the Docker pages (Containers, Images, Volumes, Networks, Activity Monitor) say "This cluster has no Docker engine" with "Switch host"
-    And the toolbar shows no buttons of the page behind the notice, only its title and the target chip
-    And "Install Colima" opens Colima's install page (a later change makes the same button run the install: the seam is
-      `NoticeAction::InstallColima` in `desk_state::shell`) and "Switch host" opens the list of connections, where choosing a Colima
-      machine brings the page itself at once
+    And no row is ever dimmed and no chord shows a refusal toast; the chosen connection stays as it is (opening a page never switches it)
+    And "Switch Host…" on any notice opens the switcher with the keyboard in its filter
+    And the toolbar shows no buttons of the page behind the notice, only its title and the connection's name
+    And on a host or cluster that does not answer, every page that needs its engine opens with "staging-2 is unreachable", the cause in words,
+      "Last answered 3 h ago · ssh deploy@10.0.4.12" and the buttons Test Again (the default), Switch Host… and Edit Connection…
+    And Test Again tries the connection again and the page comes at once when it answers
+    Note: the words of the notices of Machines (no Colima, a cluster), Pods, Services, Commands and the Docker pages on a cluster belong to
+      `docs/spec-machines.md`, `docs/spec-kubernetes.md`, the Commands section and `docs/spec-connections.md`; this scenario is that every
+      page opens, and the unreachable notice
     Note: a Colima machine never gets a notice for Pods and Services: they open and say Kubernetes is off for the machine, with Turn On
-      Kubernetes (the Swift app's page)
+      Kubernetes (the Swift app's page); a stopped machine shows its own engine-off page, not the unreachable notice
     Note: a jump from the tray or a menu opens the page the same way; a window that starts on a page and a target (`--page machines
       --target prod-1`) keeps the page
     Note: this reverses the review finding N9 (dimmed rows that do nothing) at the owner's word after his first test of the Linux app
-      ("all tabs should be clickable, just have a notice"); the Swift app has no targets, so it never had dimmed rows
+      ("all tabs should be clickable, just have a notice"); the Swift app has no connections, so it never had dimmed rows
 
   Scenario: shell-S72 When the page goes the window takes the keyboard
     Given a button of the page, a sidebar row or the toggle has the keyboard
@@ -393,5 +409,73 @@ Feature: The window's reducer and the second review's shell items (Rust)
     Note: the Swift window is "Colima Desk" on a hidden title bar, so nobody reads it there; on GNOME the title shows in the overview and
       Alt+Tab, so it names the page (the owner asked for "the page or host as GNOME does"), and the app's name ends it
     Note: the id is one constant (`desk_ui::APP_ID`); a test and `packaging/test/check-app-id.sh` (run by `Scripts/package-linux.sh`) fail when it differs from the desktop file
+
+  Scenario: shell-S75 The switcher names the connection at the top of the sidebar
+    Given the remote world and This computer is chosen
+    Then the first row of the sidebar is the switcher (id `shell.switcher`): a laptop icon in a soft tile with a green dot on its corner,
+      "This computer" ("This Mac" on macOS) in semibold, the second line "Colima · default" in grey, and an up-down chevron
+    And on Linux the round sidebar toggle sits to its right in the same band; on macOS the toggle stays on the traffic-light row
+      and the switcher sits under it, the full sidebar width
+    And its tooltip is the full name and address ("prod-1 · deploy@10.0.1.10") and its accessible name "Connection: prod-1, answers"
+    And a name that is too long is cut with an ellipsis
+
+  Scenario: shell-S76 The second line and the dot say the state, in the Connections words
+    Then this computer with Colima reads "Colima · default" (the machine on show) with a green dot, with Docker only "Docker 28.4 · no Colima",
+      with nothing "No Docker or Colima" in orange with a grey dot
+    And an SSH host reads "SSH · Docker 29.1 · 38 ms" with a green dot, a TLS host "TLS · Docker 27.5 · 12 ms" with a lock icon,
+      a cluster "Kubernetes v1.31 · 42 pods" with a hexagon icon
+    And while testing it reads "Connecting…" with a grey dot; a host that does not answer "Unreachable" in orange with an orange dot,
+      a cluster whose login expired "Sign in again" in orange
+    And the words are the Connections spec's (Reachable, Connecting, Unreachable) everywhere: the button, the popover, the page, the notices
+
+  Scenario: shell-S77 The popover lists the connections and filters them
+    When the person presses the switcher, or Ctrl+Shift+O (⌘⇧O on macOS) from anywhere in the window
+    Then a popover 330 wide opens under it (id `shell.switcher-menu`) with the keyboard in the field "Filter or add a host…" (`shell.switcher-filter`)
+    And it lists This computer first (no section title), then Favourites (the stars of the Connections page), Hosts (SSH and TLS) and Clusters,
+      each a small grey section title, a section with no member left out; a favourite is listed in Favourites only
+    And each row has a check column (a check on the chosen one), the kind icon with its dot, the name, the state in short words on the right
+      ("38 ms", "Unreachable" orange, "Connecting…", "Sign in again" orange, "v1.31") and, for the first nine, its chord
+    And a hairline, then "Add Remote Host…" and "Manage Connections…" (Ctrl+0, ⌘0)
+    And with no host and no cluster yet a grey line "Add a host you reach over SSH to manage it here." stands under This computer
+    When the person types "ci-run"
+    Then only the connections whose name, address or tag contains it stay, whatever the letter case, with a small title "Hosts · 3 of 54", and the first is highlighted
+    When the text matches nothing and reads as an address ("deploy@203.0.113.7", "host:port", "host")
+    Then the only row is "Add deploy@203.0.113.7 as an SSH host…", highlighted; Return opens the Add connection sheet with that address filled
+    When the text matches nothing and is no address
+    Then the popover says "No connection matches" and keeps Add Remote Host… and Manage Connections…
+    And with more than 12 connections, Hosts and Clusters become one Recent section (the five used last, in this window) and a last row
+      "Show all 54 connections…" that moves the keyboard to the filter; the filter looks through all of them
+    And opening the popover tests every row whose answer is older than 60 s, four at a time, each showing "Connecting…" with a grey dot until it
+      answers; choosing a row never waits for its test
+
+  Scenario: shell-S78 Choosing a connection keeps the page
+    When the person chooses prod-1 (a click, or Up and Down then Return, or Ctrl+Shift+2 / ⌃⌘2 from anywhere in the window)
+    Then the popover closes, every page is built again on prod-1, the page that was open stays and a toast says "Showing prod-1"
+    And choosing the connection already chosen says nothing
+    And choosing an unreachable connection is allowed: the pages show the unreachable notice (shell-S71)
+    And Escape closes the popover and gives the keyboard back to the switcher; Up, Down, Home and End move the highlight (no wrap), Return chooses it
+    Note (platform): the number behind a chord is the row's place: This computer 1, then favourites, then the rest by name; the first nine
+      only; Ctrl+Shift+1 to 9 and Ctrl+Shift+O on Linux and Windows, ⌃⌘1 to 9 and ⌘⇧O on the Mac (Ctrl+1 to 9 and ⌘1 to 9 stay the pages)
+    Note (platform): a chord matches the digit key with Shift held, or the US symbol on that key (Shift+1 is "!"), so it works on US and AZERTY
+      layouts; a test sends both. Not checked on real AZERTY hardware
+
+  Scenario: shell-S79 Manage Connections and Add Remote Host
+    When the person presses Manage Connections… (or Ctrl+0)
+    Then the Connections page opens with no sheet
+    When the person presses Add Remote Host…
+    Then the Connections page opens with its Add connection sheet open (shell-S69)
+
+  Scenario: shell-S80 The switcher stays in reach while the sidebar is folded
+    When the sidebar is folded
+    Then a compact switcher (the kind icon with its dot, the name, a chevron; id `shell.switcher`) sits after the round toggle at the start of the
+      toolbar and opens the same popover; Ctrl+Shift+O works either way
+
+  Scenario: shell-S81 The window never switches connection behind the person's back
+    Then a connection that stops answering turns its dot orange and says "Unreachable"; nothing else changes
+    And a connection that is removed is the one case (shell-S70), and it says so
+
+  Scenario: shell-S82 The sidebar and the pages follow the connection kind
+    Then the sidebar rows are the same for every connection; the page notices (shell-S71) say what one cannot show
+    And the badges (unhealthy containers, pods not running) are the chosen connection's
 
 ```
