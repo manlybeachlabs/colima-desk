@@ -124,6 +124,12 @@ pub fn start_tray(
     imp::start_tray(events, initial, options)
 }
 
+/// Shows or hides the app's Dock icon (the Mac: visible while a window is open, hidden when only the menu bar item is left). Does
+/// nothing on a system without a Dock.
+pub fn set_dock_visible(visible: bool) {
+    imp::set_dock_visible(visible);
+}
+
 struct Unsupported;
 
 const NO_SERVICE: &str = "This system has no desktop service for it yet";
@@ -263,9 +269,43 @@ mod imp {
             events, initial, options,
         ))))
     }
+
+    pub fn set_dock_visible(_visible: bool) {}
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
+mod imp {
+    use super::*;
+    use crate::mac::tray::MacTray;
+
+    impl TrayHandle for MacTray {
+        fn update(&self, state: TrayState) {
+            MacTray::update(self, &state);
+        }
+    }
+
+    pub fn current(_options: Options) -> Desktop {
+        Desktop {
+            has_tray_service: true,
+            ..Desktop::unsupported()
+        }
+    }
+
+    /// The menu bar item; it must start on the main thread (the app's tray host does).
+    pub fn start_tray(
+        events: async_channel::Sender<TrayEvent>,
+        initial: TrayState,
+        _options: TrayOptions,
+    ) -> Option<Box<dyn TrayHandle>> {
+        MacTray::start(events, &initial).map(|t| Box::new(t) as Box<dyn TrayHandle>)
+    }
+
+    pub fn set_dock_visible(visible: bool) {
+        crate::mac::dock::set_visible(visible);
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 mod imp {
     use super::*;
 
@@ -280,4 +320,6 @@ mod imp {
     ) -> Option<Box<dyn TrayHandle>> {
         None
     }
+
+    pub fn set_dock_visible(_visible: bool) {}
 }

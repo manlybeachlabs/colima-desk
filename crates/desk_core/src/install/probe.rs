@@ -7,7 +7,11 @@ use desk_model::{KvmFact, ProbeFacts, SudoFact};
 /// What the host is asked. Read only: `command -v`, `sudo -n true`, `uname`, a HEAD request of the release URL.
 pub const PROBE_SCRIPT: &str = r#"
 here_path="$PATH"
-PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/home/linuxbrew/.linuxbrew/bin:$HOME/.local/bin:$HOME/.nix-profile/bin:/run/current-system/sw/bin:/usr/sbin:/sbin"
+# A pinned run (`DESK_NO_DEFAULT_COLIMA=1`: a test, a picture, a check on a computer that has a real Colima) looks only where its PATH says,
+# as `find_colima` does, so the probe never reaches the real Colima of the person who runs it.
+if [ "${DESK_NO_DEFAULT_COLIMA:-}" != 1 ]; then
+  PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/home/linuxbrew/.linuxbrew/bin:$HOME/.local/bin:$HOME/.nix-profile/bin:/run/current-system/sw/bin:/usr/sbin:/sbin"
+fi
 echo "uname=$(uname -s)"
 echo "arch=$(uname -m)"
 if [ "$(uname -s)" = Darwin ]; then

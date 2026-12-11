@@ -240,6 +240,12 @@ impl SettingsView {
         this
     }
 
+    /// The Check for Updates… menu item: the same press as the button of General > Updates.
+    pub fn check_for_updates(&mut self, cx: &mut Context<Self>) {
+        self.dispatch(A::SelectPane(Pane::General), cx);
+        self.dispatch(A::CheckForUpdatesTapped, cx);
+    }
+
     fn dispatch(&mut self, action: A, cx: &mut Context<Self>) {
         if let A::Delegate(d) = &action {
             match d {

@@ -1,7 +1,8 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
-//! The Mac's menu bar: the app menu (About, Check for Updates…, Settings… ⌘,, Services, Hide, Quit ⌘Q), File (Open in New Window ⌘I,
-//! Close Window ⌘W), Edit, View (the pages with their keys, the sidebar, the switcher) and Window (Minimize, Zoom), as the Swift app
-//! has them (`Sources/ColimaDesk/RootMenus.swift`, `Sources/FeatureShell/Commands.swift`).
+//! The Mac's menu bar: the app menu (About, Check for Updates…, Settings… ⌘,, Services, Hide, Quit ⌘Q), File (New Container… ⌘N, Open in
+//! New Window ⌘I, Migrate from Docker Desktop…, Close Window ⌘W), Edit, View (the pages with their keys, the sidebar, the switcher),
+//! Machine and Container (acting on the selected row, greyed when none: `desk_ui::shell::page_menu`) and Window (Minimize, Zoom), as the
+//! Swift app has them (`Sources/ColimaDesk/RootMenus.swift`, `Sources/FeatureShell/Commands.swift`).
 //!
 //! The menu items are GPUI actions. Each acts on the Colima Desk window that is in front through [`Shell::run_command`], the same
 //! door the keys of the window use, so a key and its menu item cannot disagree. The keys are the window's own chords
@@ -13,6 +14,7 @@ use crate::app::Ctl;
 use castle_kit::gpui_base::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
 use castle_kit::key_chord::{KeyChord, Platform};
 use desk_state::shell::ShellPage;
+use desk_ui::shell::page_menu::{self, PageCommand};
 use desk_ui::shell::{page_chord, settings_chord, sidebar_chord, switcher_chord, Command, Shell};
 use desk_ui::PageId;
 use gpui::{
@@ -46,6 +48,7 @@ actions!(
         ShowMonitor,
         ShowCommands,
         ShowConnections,
+        MigrateFromDockerDesktop,
     ]
 );
 
@@ -58,6 +61,12 @@ fn boxed_item(name: &'static str, action: Box<dyn Action>) -> MenuItem {
         checked: false,
         disabled: false,
     }
+}
+
+/// The item of a command of the page on show (the Machine and Container menus, File > New Container…). It is greyed whenever the window
+/// has no handler for its action: the shell adds one only while the page can take the command.
+fn page_item(command: PageCommand) -> MenuItem {
+    boxed_item(command.title(), command.action())
 }
 
 /// The pages of the View menu, in the order of their keys (`ShellPage::NUMBERED`), each with the action its item sends.
@@ -131,7 +140,11 @@ fn menus() -> Vec<Menu> {
             MenuItem::action("Quit Colima Desk", QuitColimaDesk),
         ]),
         Menu::new("File").items([
+            page_item(PageCommand::NewContainer),
             MenuItem::action("Open in New Window", OpenInNewWindow),
+            MenuItem::separator(),
+            // The Rust engine has no migration yet (MAC-004): the item has the Swift app's words and no handler, so the menu greys it.
+            MenuItem::action("Migrate from Docker Desktop…", MigrateFromDockerDesktop),
             MenuItem::separator(),
             MenuItem::action("Close Window", CloseWindow),
         ]),
@@ -150,6 +163,27 @@ fn menus() -> Vec<Menu> {
                 .chain([MenuItem::action("Switch Connection…", OpenSwitcher)])
                 .chain([MenuItem::separator()])
                 .chain(view_pages),
+        ),
+        Menu::new("Machine").items(
+            [
+                PageCommand::NewMachine,
+                PageCommand::StartMachine,
+                PageCommand::StopMachine,
+                PageCommand::RestartMachine,
+                PageCommand::DeleteMachine,
+                PageCommand::RefreshMachines,
+            ]
+            .map(page_item),
+        ),
+        Menu::new("Container").items(
+            [
+                PageCommand::StartContainer,
+                PageCommand::StopContainer,
+                PageCommand::RestartContainer,
+                PageCommand::PauseContainer,
+                PageCommand::ResumeContainer,
+            ]
+            .map(page_item),
         ),
         Menu::new("Window").items([
             MenuItem::action("Minimize", MinimizeWindow),
@@ -185,6 +219,24 @@ pub fn install(ctl: &Rc<Ctl>, cx: &mut App) {
         })
         .collect();
     cx.bind_keys(bindings);
+    // The keys of the page commands: bound in their page's key context, so ⇧⌘R restarts the machine on Machines and the container on
+    // Containers.
+    let page_bindings: Vec<KeyBinding> = PageCommand::ALL
+        .into_iter()
+        .filter_map(|command| {
+            let context = gpui::KeyBindingContextPredicate::parse(page_menu::key_context(command.page())).ok()?;
+            KeyBinding::load(
+                &command.chord().binding(Platform::current()),
+                command.action(),
+                Some(Rc::new(context)),
+                false,
+                None,
+                cx,
+            )
+            .ok()
+        })
+        .collect();
+    cx.bind_keys(page_bindings);
     cx.set_menus(menus());
 
     // A page of the View menu, and the keys beside them.
@@ -231,11 +283,9 @@ pub fn install(ctl: &Rc<Ctl>, cx: &mut App) {
         });
     }
     {
-        // The update status and its button live on the Settings page (Settings > Updates), which is where this item goes.
+        // The update status and its button live in Settings > General > Updates: the item opens it and starts the check.
         let ctl = ctl.clone();
-        cx.on_action(move |_: &CheckForUpdates, cx: &mut App| {
-            ctl.open_main(Some(PageId::Settings), cx)
-        });
+        cx.on_action(move |_: &CheckForUpdates, cx: &mut App| ctl.check_for_updates(cx));
     }
     cx.on_action(|_: &QuitColimaDesk, cx: &mut App| cx.quit());
     cx.on_action(|_: &HideColimaDesk, cx: &mut App| cx.hide());
@@ -302,6 +352,9 @@ mod tests {
     #[test]
     fn case_wire_75_the_menu_bar_has_the_swift_apps_menus_in_order() {
         let names: Vec<String> = menus().into_iter().map(|m| m.name.to_string()).collect();
-        assert_eq!(names, ["Colima Desk", "File", "Edit", "View", "Window"]);
+        assert_eq!(
+            names,
+            ["Colima Desk", "File", "Edit", "View", "Machine", "Container", "Window"]
+        );
     }
 }

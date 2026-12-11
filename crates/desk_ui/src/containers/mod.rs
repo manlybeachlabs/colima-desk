@@ -4,11 +4,14 @@
 
 mod detail;
 mod list;
+mod menu;
 mod page;
 mod screens;
 mod sheets;
 pub mod tabs;
 mod tile;
+
+pub(crate) use page::ContainersView;
 
 use crate::PageEnv;
 use gpui::{AnyView, App, AppContext as _, Window};

@@ -5,6 +5,7 @@
 use crate::tray_host::Availability;
 use desk_core::backend::Backend;
 use desk_state::menubar::HostCommand;
+use desk_ui::settings::SettingsView;
 use desk_ui::{Shell, ShellEnv};
 use gpui::{prelude::*, px, size, App, Bounds, WindowHandle};
 use std::cell::{Cell, RefCell};
@@ -25,6 +26,8 @@ pub struct Ctl {
     /// What must live as long as the app (the tray host).
     pub keep: RefCell<Vec<Box<dyn std::any::Any>>>,
     pub main: RefCell<Option<WindowHandle<Shell>>>,
+    /// The Settings window, where Settings is a window of its own (the Mac); at most one.
+    pub settings: RefCell<Option<WindowHandle<SettingsView>>>,
     /// The live backend, told when no window is open (it polls slower then). `None` on the fake world.
     pub backend: Option<Backend>,
     /// Called with every new main window (the test driver and the saved target are attached here).
@@ -48,6 +51,7 @@ impl Ctl {
             tray: Rc::new(Cell::new(Availability::Unknown)),
             keep: RefCell::new(vec![]),
             main: RefCell::new(None),
+            settings: RefCell::new(None),
             backend,
             on_window: RefCell::new(None),
         })
@@ -67,8 +71,64 @@ impl Ctl {
             .unwrap_or(false)
     }
 
-    /// Brings the main window forward, on `page` when one is named; opens it when only the tray is left.
+    /// The Settings window, when it is open.
+    pub fn settings_window(&self, cx: &mut App) -> Option<WindowHandle<SettingsView>> {
+        let handle = (*self.settings.borrow())?;
+        handle.is_active(cx).map(|_| handle)
+    }
+
+    /// Where Settings is a window of its own (the Mac sets the opener at start), whether this is it.
+    fn settings_is_a_window(cx: &App) -> bool {
+        cx.has_global::<desk_ui::settings::SettingsWindowOpener>()
+    }
+
+    /// Opens the Settings window, or brings it forward when it is open (⌘, again does not make a second one).
+    pub fn open_settings(self: &Rc<Self>, cx: &mut App) -> Option<WindowHandle<SettingsView>> {
+        if let Some(handle) = self.settings_window(cx) {
+            let shown = handle.update(cx, |_, window, _| window.activate_window());
+            if shown.is_ok() {
+                cx.activate(true);
+                return Some(handle);
+            }
+        }
+        match desk_ui::settings::open_window(
+            self.env.clients.clone(),
+            self.env.world.clone(),
+            None,
+            cx,
+        ) {
+            Ok(handle) => {
+                *self.settings.borrow_mut() = Some(handle);
+                desk_platform::host::set_dock_visible(true);
+                cx.activate(true);
+                Some(handle)
+            }
+            Err(e) => {
+                eprintln!("colima_desk: the Settings window did not open: {e}");
+                None
+            }
+        }
+    }
+
+    /// Check for Updates…: Settings > General > Updates, with the check started (the Rust updater is the page's own: it shows the
+    /// answer in the same card the button does).
+    pub fn check_for_updates(self: &Rc<Self>, cx: &mut App) {
+        if Self::settings_is_a_window(cx) {
+            if let Some(handle) = self.open_settings(cx) {
+                let _ = handle.update(cx, |view, _, cx| view.check_for_updates(cx));
+            }
+        } else {
+            self.open_main(Some(desk_ui::PageId::Settings), cx);
+        }
+    }
+
+    /// Brings the main window forward, on `page` when one is named; opens it when only the tray is left. Settings is its own window
+    /// where the app says so.
     pub fn open_main(self: &Rc<Self>, page: Option<desk_ui::PageId>, cx: &mut App) {
+        if page == Some(desk_ui::PageId::Settings) && Self::settings_is_a_window(cx) {
+            self.open_settings(cx);
+            return;
+        }
         if let Some(handle) = self.main_window(cx) {
             let shown = handle.update(cx, |shell, window, cx| {
                 if let Some(page) = page {
@@ -95,6 +155,7 @@ impl Ctl {
                 if let Some(backend) = &self.backend {
                     backend.set_window_open(true);
                 }
+                desk_platform::host::set_dock_visible(true);
                 if let Some(on_window) = &*self.on_window.borrow() {
                     on_window(handle, cx);
                 }
@@ -125,14 +186,25 @@ impl Ctl {
 
     /// The last main window went away: the app stays in the tray when there is one, and quits when there is none.
     pub fn window_closed(self: &Rc<Self>, cx: &mut App) {
-        if self.main_window(cx).is_some() {
+        if self.settings_window(cx).is_none() {
+            *self.settings.borrow_mut() = None;
+        }
+        let main_open = self.main_window(cx).is_some();
+        if !main_open {
+            *self.main.borrow_mut() = None;
+            if let Some(backend) = &self.backend {
+                backend.set_window_open(false);
+            }
+        }
+        // The Settings window alone keeps the app in front of the person; only when the last window of either kind is gone does the app
+        // decide between the tray and quitting.
+        if main_open || self.settings.borrow().is_some() {
             return;
         }
-        *self.main.borrow_mut() = None;
-        if let Some(backend) = &self.backend {
-            backend.set_window_open(false);
-        }
-        if !stays_after_last_window(self.tray.get()) {
+        if stays_after_last_window(self.tray.get()) {
+            // Only the menu bar item is left: no Dock icon, as the Swift app.
+            desk_platform::host::set_dock_visible(false);
+        } else {
             cx.quit();
         }
     }

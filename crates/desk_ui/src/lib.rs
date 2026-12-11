@@ -35,7 +35,7 @@ pub mod settings;
 pub mod volumes;
 
 pub use launch::{
-    init, main_window_options, open_link, parse_appearance, parse_size, window_icon, window_title,
+    fixed_window_options, init, main_window_options, open_link, parse_appearance, parse_size, window_icon, window_title,
     LinkOpener, WorldInfo, APP_ID, APP_NAME, MIN_SIZE,
 };
 pub use pages::{entry, Group, PageEntry, PageEnv, PageId};

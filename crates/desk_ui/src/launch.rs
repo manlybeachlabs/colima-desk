@@ -47,6 +47,19 @@ pub fn main_window_options(bounds: Bounds<Pixels>, title: &str) -> WindowOptions
     }
 }
 
+/// The options of a window of fixed size that is not the main window (Settings on the Mac: 650 x 640, no zoom, no resizing), with the
+/// same transparent title bar and traffic lights as the main window.
+pub fn fixed_window_options(bounds: Bounds<Pixels>, title: &str) -> WindowOptions {
+    WindowOptions {
+        window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
+        is_resizable: false,
+        titlebar: Some(titlebar(title)),
+        app_id: Some(APP_ID.to_string()),
+        icon: window_icon(),
+        ..Default::default()
+    }
+}
+
 /// Where the Mac's traffic lights stand in the 52 pt band that the sidebar and the toolbar share (the Swift window's unified toolbar): the
 /// first button's left edge, and the margin above and below the buttons (GPUI centres them in a bar of `2 * margin + button height`).
 pub const TRAFFIC_LIGHTS: (f32, f32) = (20.0, 19.0);
