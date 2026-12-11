@@ -334,10 +334,10 @@ fn new_sheet(
     cx: &mut App,
 ) -> AnyElement {
     let theme = cx.theme();
-    let working = matches!(sheet.phase, NewPhase::Working(_));
+    // Where it runs: a Colima machine by name, an SSH or TLS host by its address, the engine of this computer "this computer".
     let place = match (&snap.2, &snap.3) {
         (Some(host), _) => host.clone(),
-        (None, Some(t)) => format!("the Colima machine {}", target_name_of(t)),
+        (None, Some(t)) => place_words(t),
         _ => "this computer".to_string(),
     };
     let mut ui = ui.clone();
@@ -370,7 +370,7 @@ fn new_sheet(
     }
     let form = read_form(&ui, cx);
     let problems = form.problems();
-    let ok = problems.none() && !working;
+    let ok = problems.none();
 
     let mut body: Vec<AnyElement> = vec![];
 
@@ -732,118 +732,55 @@ fn new_sheet(
             .into_any_element(),
     );
 
-    // Footer
-    let foot: Option<AnyElement> = match &sheet.phase {
-        NewPhase::Working(text) => Some(
-            text_style(div(), TextStyle::Body)
-                .text_color(theme.color(&color::TEXT2))
-                .child(text.clone())
-                .test_id("containers.new.step")
-                .text(text.clone())
-                .into_any_element(),
-        ),
-        NewPhase::Failed(text) => Some(
-            text_style(div(), TextStyle::Body)
-                .text_color(theme.color(&color::RED_INK))
-                .child(text.clone())
-                .test_id("containers.new.failure")
-                .text(text.clone())
-                .into_any_element(),
-        ),
-        NewPhase::StartFailed { name, message, .. } => {
-            let name = if name.is_empty() {
-                "the container".to_string()
-            } else {
-                name.clone()
-            };
-            let t = format!("Created {name}, but it couldn't start: {message}");
-            Some(
-                text_style(div(), TextStyle::Body)
-                    .text_color(theme.color(&color::RED_INK))
-                    .child(t.clone())
-                    .test_id("containers.new.start-failed")
-                    .text(t)
-                    .into_any_element(),
-            )
-        }
-        NewPhase::Editing => None,
-    };
-    let buttons = match &sheet.phase {
-        NewPhase::StartFailed { .. } => {
-            let (a, b) = (view.clone(), view.clone());
-            vec![
-                SheetButton::new("Close", SheetRole::Cancel, move |_, _, cx| {
-                    a.update(cx, |this, cx| {
-                        this.dispatch(ContainersAction::New(PresentationAction::Dismiss), cx)
-                    });
-                })
-                .test_id("containers.new.close"),
-                SheetButton::new("Try Again", SheetRole::Action, move |_, _, cx| {
-                    b.update(cx, |this, cx| {
-                        this.dispatch(super::page::nw(NewAction::TryAgain), cx)
-                    });
-                })
-                .default_button(true)
-                .test_id("containers.new.try-again"),
-            ]
-        }
-        _ => {
-            let (a, b, c) = (view.clone(), view.clone(), view.clone());
-            vec![
-                SheetButton::new("Cancel", SheetRole::Cancel, move |_, _, cx| {
-                    a.update(cx, |this, cx| {
-                        let a = if working {
-                            super::page::nw(NewAction::Cancel)
-                        } else {
-                            ContainersAction::New(PresentationAction::Dismiss)
-                        };
-                        this.dispatch(a, cx)
-                    });
-                })
-                .test_id("containers.new.cancel"),
-                SheetButton::new("Create", SheetRole::Secondary, move |_, _, cx| {
-                    // The form as the page holds it now (a pick made a moment ago is in it).
-                    b.update(cx, |this, cx| {
-                        let f = read_form(&this.new_ui, cx);
-                        this.dispatch(
-                            super::page::nw(NewAction::Submit {
-                                form: Box::new(f),
-                                start: false,
-                            }),
-                            cx,
-                        )
-                    });
-                })
-                .enabled(ok)
-                .test_id("containers.new.create"),
-                SheetButton::new("Create & Start", SheetRole::Action, move |_, _, cx| {
-                    c.update(cx, |this, cx| {
-                        let f = read_form(&this.new_ui, cx);
-                        this.dispatch(
-                            super::page::nw(NewAction::Submit {
-                                form: Box::new(f),
-                                start: true,
-                            }),
-                            cx,
-                        )
-                    });
-                })
-                .default_button(true)
-                .enabled(ok)
-                .test_id("containers.new.create-start"),
-            ]
-        }
+    // The main button closes the sheet at once and the work shows in the list (docs/spec-containers-new.md): the sheet has no progress.
+    let buttons = {
+        let (a, b, c) = (view.clone(), view.clone(), view.clone());
+        vec![
+            SheetButton::new("Cancel", SheetRole::Cancel, move |_, _, cx| {
+                a.update(cx, |this, cx| {
+                    this.dispatch(ContainersAction::New(PresentationAction::Dismiss), cx)
+                });
+            })
+            .test_id("containers.new.cancel"),
+            SheetButton::new("Create", SheetRole::Secondary, move |_, _, cx| {
+                // The form as the page holds it now (a pick made a moment ago is in it).
+                b.update(cx, |this, cx| {
+                    let f = read_form(&this.new_ui, cx);
+                    this.dispatch(
+                        super::page::nw(NewAction::Submit {
+                            form: Box::new(f),
+                            start: false,
+                        }),
+                        cx,
+                    )
+                });
+            })
+            .enabled(ok)
+            .test_id("containers.new.create"),
+            SheetButton::new("Create & Start", SheetRole::Action, move |_, _, cx| {
+                c.update(cx, |this, cx| {
+                    let f = read_form(&this.new_ui, cx);
+                    this.dispatch(
+                        super::page::nw(NewAction::Submit {
+                            form: Box::new(f),
+                            start: true,
+                        }),
+                        cx,
+                    )
+                });
+            })
+            .default_button(true)
+            .enabled(ok)
+            .test_id("containers.new.create-start"),
+        ]
     };
     // The Swift sheet's fields scroll within 520 points (`NewContainerSheet`: `ScrollView { fields }.frame(maxHeight: 520)`), so the
     // first Environment row shows in a window of 800 (L-new 6); the kit's usual 448 cuts it at the heading.
-    let mut s = Sheet::new("containers.new.sheet", "New Container", SheetWidth::Form)
+    let s = Sheet::new("containers.new.sheet", "New Container", SheetWidth::Form)
         .body_cap(520.0)
         .message(format!("Runs on {place}."))
         .foot_leading(help_button(&theme, view.clone()))
         .buttons(buttons);
-    if let Some(f) = foot {
-        s = s.foot_line(f);
-    }
     s.child(
         div()
             .flex()

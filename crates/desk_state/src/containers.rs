@@ -6,14 +6,14 @@
 //! [`Effect::copy`]), and everything that touches an engine is an [`Effect`] against the client traits.
 
 use crate::containers_tabs::{tabs_reducer, ActiveTab, TabsAction, TabsKey, TabsState};
+use crate::jobs::{finished_ids, JobId, JobKind, JobPage, Jobs, JobsAction, JobsState};
 use crate::{
     AlertState, ButtonRole, Effect, PresentationAction, Presents, Reduce, Reducer, ReducerExt,
     Selection, Shared, Sort, SortDir,
 };
 use desk_model::{
-    Bind, Container, ContainerAction, ContainerCreateSpec, ContainerCreateStep, ContainerDetails,
-    ContainerEvent, ContainerState, ContainerStats, DeskError, ErrorCode, PortMapping, TargetId,
-    COMPOSE_SERVICE_LABEL,
+    Bind, Container, ContainerAction, ContainerCreateSpec, ContainerDetails, ContainerEvent,
+    ContainerState, ContainerStats, DeskError, PortMapping, TargetId, COMPOSE_SERVICE_LABEL,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::time::Duration;
@@ -32,12 +32,8 @@ enum CancelID {
     Events,
     Reload,
     Toast,
-}
-
-/// What the New Container sheet's own effects are cancelled by.
-#[derive(Hash, PartialEq, Eq, Debug)]
-enum NewID {
-    Create,
+    /// The page follows the app's background jobs (a new container) while it is on show.
+    Jobs,
 }
 
 /// The label of the app's own helper containers: they never show (containers-list-S46).
@@ -222,12 +218,19 @@ pub struct ContainersState {
     pub menu: Option<RowKey>,
     pub toast: Option<String>,
     pub new: Presents<NewSheet>,
+    /// The app's background jobs: what New Container's button starts runs there, not in the sheet (`docs/spec-containers-new.md`).
+    pub jobs: Jobs,
+    /// The finished jobs this page has already reacted to (a reload, a toast).
+    jobs_seen: BTreeSet<JobId>,
     /// The open tab of the selected container (Logs, Terminal, Stats or Files); `None` on the Info tab, with no or several rows
     /// selected, or when the container is gone. A child of this reducer (`if_let`): its streams stop when it goes.
     pub tabs: Option<TabsState>,
     /// The folder the next Terminal tab starts in (Files: Open in Terminal); used once.
     pub terminal_dir: Option<String>,
     select_after: Option<RowKey>,
+    /// The selection when the last New Container was submitted: the new container is selected when it is made (as after Create in the
+    /// Swift app) unless the person picked other rows meanwhile.
+    selection_at_submit: Option<Selection<RowKey>>,
 }
 
 impl ContainersState {
@@ -251,10 +254,29 @@ impl ContainersState {
             menu: None,
             toast: None,
             new: Presents::none(),
+            jobs: Jobs::default(),
+            jobs_seen: BTreeSet::new(),
             tabs: None,
             terminal_dir: None,
             select_after: None,
+            selection_at_submit: None,
         }
+    }
+
+    /// The window's jobs (the page's view hands them in; a state made by a test has a store of its own).
+    pub fn with_jobs(mut self, jobs: Jobs) -> Self {
+        self.jobs = jobs;
+        self
+    }
+
+    /// The rows in progress, failed or done for this target, oldest first: they stand above the list.
+    pub fn job_rows(&self) -> Vec<crate::jobs::Job> {
+        let target = self.target();
+        self.jobs
+            .rows(JobPage::Containers)
+            .into_iter()
+            .filter(|j| Some(&j.target) == target.as_ref())
+            .collect()
     }
 
     /// The target now.
@@ -807,73 +829,37 @@ pub fn split_env_paste(text: &str) -> Vec<(String, String)> {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum NewPhase {
-    Editing,
-    /// The footer line: "Pulling nginx:1.27 · 40 of 120 MB", "Creating…", "Starting…".
-    Working(String),
-    /// The create failed; the sheet stays with the words.
-    Failed(String),
-    /// The container exists but did not start.
-    StartFailed {
-        id: String,
-        name: String,
-        message: String,
-    },
-}
-
-#[derive(Clone, Debug, PartialEq)]
 pub struct NewSheet {
     /// The image the sheet opened with ("Run…" on the Images page).
     pub image: String,
-    pub phase: NewPhase,
+    /// What the fields hold when the sheet opens: empty, or what was typed before a failed row's Edit… (the view fills the fields).
+    pub initial: NewForm,
     /// A taken name shows under the Name field until the name changes (S06).
     pub name_problem: Option<String>,
-    start: bool,
-    form: NewForm,
+    /// The names of the containers on the target now: the sheet says a taken name at once.
+    taken: Vec<String>,
     target: Shared<Option<TargetId>>,
-    /// The id of the container the sheet made, once it exists.
-    created: Option<String>,
-    /// Where the container is made, for the taken-name message ("prod-1", "default").
+    /// Where the container is made, for the taken-name message ("prod-1", "default", "this computer").
     host_name: String,
-}
-
-impl NewSheet {
-    fn working(&self) -> bool {
-        matches!(self.phase, NewPhase::Working(_))
-    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum NewAction {
-    /// Create (`start: false`) or Create & Start with the fields as the view read them.
-    Submit {
-        form: Box<NewForm>,
-        start: bool,
-    },
-    Cancel,
+    /// Create (`start: false`) or Create & Start with the fields as the view read them. The sheet checks what it can at once;
+    /// when that passes it tells the page (`NewDelegate::Submitted`), which closes it and starts the work in the list.
+    Submit { form: Box<NewForm>, start: bool },
     /// The round ? at the foot: the page that explains the fields opens in the browser (through `deps.host`).
     HelpTapped,
     /// The name field changed: a taken-name message goes.
     NameEdited,
-    Step(Result<ContainerCreateStep, DeskError>),
-    Started(Result<(), DeskError>),
-    TryAgain,
     /// What the sheet tells the page (it never reaches the sheet's own reducer as anything but a no-op).
     Delegate(NewDelegate),
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum NewDelegate {
-    /// The container exists: the page selects it when the list comes back.
-    Created(String),
-    /// The sheet is done: "Created x" (not started) or "Started x" (the Logs tab opens).
-    Finished { id: String, started: bool },
-    /// The list changed under the sheet: read it again.
-    Reload,
-}
-
-fn mb(bytes: i64) -> i64 {
-    (bytes + 500_000) / 1_000_000
+    /// The checks passed: close the sheet and run this in the list.
+    Submitted { form: Box<NewForm>, start: bool },
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -938,6 +924,18 @@ pub enum ContainersAction {
     /// Open the New Container sheet ("Run…" on the Images page passes the image).
     OpenNew(Option<String>),
     New(PresentationAction<NewAction>),
+    /// Follow the app's jobs while the page is on show (`OnAppear` does it; a test that stopped the page's streams does it again).
+    FollowJobs,
+    /// The app's jobs changed (the page follows them while it is on show): a finished one reloads the list.
+    JobsChanged(JobsState),
+    /// A failed row's Retry.
+    RetryJob(JobId),
+    /// A failed row's Edit…: the sheet again, with what was typed.
+    EditJob(JobId),
+    /// A running row's Cancel.
+    CancelJob(JobId),
+    /// A failed or finished row's Dismiss.
+    DismissJob(JobId),
     /// The open tab's own actions (Logs, Terminal, Stats, Files).
     Tabs(TabsAction),
     /// The tab child is made again for the key the selection and the tab now ask for (after the old child went away).
@@ -1097,18 +1095,21 @@ fn page_logic(state: &mut ContainersState, action: ContainersAction) -> Fx {
             vec![]
         }
         A::Tabs(_) => vec![],
-        A::OnAppear => match state.target() {
-            None => {
-                state.phase = Phase::NoTarget;
-                vec![]
+        A::OnAppear => {
+            let follow = follow_jobs(state);
+            match state.target() {
+                None => {
+                    state.phase = Phase::NoTarget;
+                    vec![follow]
+                }
+                Some(t) => {
+                    state.phase = Phase::Loading;
+                    let mut fx = vec![follow, load_effect(t.clone())];
+                    fx.extend(start_streams(&t));
+                    fx
+                }
             }
-            Some(t) => {
-                state.phase = Phase::Loading;
-                let mut fx = vec![load_effect(t.clone())];
-                fx.extend(start_streams(&t));
-                fx
-            }
-        },
+        }
         A::Load => match state.target() {
             Some(t) => vec![load_effect(t)],
             None => vec![],
@@ -1382,54 +1383,105 @@ fn page_logic(state: &mut ContainersState, action: ContainersAction) -> Fx {
             vec![Effect::cancel(CancelID::Toast)]
         }
         A::OpenNew(image) => {
-            if let Some(t) = state.target() {
-                let host_name = state.host().unwrap_or_else(|| local_name(&t));
-                state.new.present(NewSheet {
-                    image: image.unwrap_or_default(),
-                    phase: NewPhase::Editing,
-                    name_problem: None,
-                    start: false,
-                    form: NewForm::default(),
-                    target: state.target.clone(),
-                    created: None,
-                    host_name,
-                });
+            open_new(state, image.unwrap_or_default(), NewForm::default());
+            vec![]
+        }
+        A::FollowJobs => vec![follow_jobs(state)],
+        A::JobsChanged(jobs) => jobs_changed(state, &jobs),
+        A::RetryJob(id) => {
+            state.jobs.send(JobsAction::Retry(id));
+            vec![]
+        }
+        A::CancelJob(id) => {
+            state.jobs.send(JobsAction::Cancel(id));
+            vec![]
+        }
+        A::DismissJob(id) => {
+            state.jobs.send(JobsAction::Dismiss(id));
+            vec![]
+        }
+        A::EditJob(id) => {
+            let job = state.jobs.state().job(id).cloned();
+            if let Some(job) = job.filter(|j| j.can_edit()) {
+                if let JobKind::NewContainer { form, .. } = job.kind {
+                    state.jobs.send(JobsAction::Dismiss(id));
+                    open_new(state, form.image.clone(), *form);
+                }
             }
             vec![]
         }
         A::New(PresentationAction::Presented(NewAction::Delegate(d))) => match d {
-            NewDelegate::Created(id) => {
-                state.select_after = Some(RowKey::Container(id));
-                vec![]
-            }
-            NewDelegate::Reload => reload_with_detail(state),
-            NewDelegate::Finished { id, started } => {
-                let typed = state
-                    .new
-                    .as_ref()
-                    .map(|s| s.form.name.clone())
-                    .filter(|n| !n.is_empty());
-                let name = state
-                    .container(&id)
-                    .map(|c| c.name.clone())
-                    .or(typed)
-                    .unwrap_or_else(|| "the container".to_string());
-                state.select_after = Some(RowKey::Container(id));
+            // The sheet's checks passed: it closes at once and the work shows in the list.
+            NewDelegate::Submitted { form, start } => {
+                let Some(sheet) = state.new.as_ref() else {
+                    return vec![];
+                };
+                let (target, host_name) = (sheet.target.get(), sheet.host_name.clone());
                 state.new.dismiss();
-                let mut fx = vec![];
-                if started {
-                    state.tab = Tab::Logs;
-                    fx.push(say(state, format!("Started {name}")));
-                } else {
-                    fx.push(say(state, format!("Created {name}")));
+                state.selection_at_submit = Some(state.selection.clone());
+                if let Some(target) = target {
+                    state.jobs.send(JobsAction::Start {
+                        kind: JobKind::NewContainer { form, start },
+                        target,
+                        host_name,
+                    });
                 }
-                fx.extend(reload_with_detail(state));
-                fx
+                vec![]
             }
         },
         // The sheet's own actions are the child reducer's.
         A::New(_) => vec![],
     }
+}
+
+fn follow_jobs(state: &ContainersState) -> Effect<ContainersAction> {
+    Effect::observe_jobs("follow jobs", &state.jobs, ContainersAction::JobsChanged)
+        .cancellable(CancelID::Jobs, true)
+}
+
+fn open_new(state: &mut ContainersState, image: String, initial: NewForm) {
+    let Some(t) = state.target() else {
+        return;
+    };
+    let host_name = place_name(&t);
+    state.new.present(NewSheet {
+        image,
+        initial,
+        name_problem: None,
+        taken: state.containers.iter().map(|c| c.name.clone()).collect(),
+        target: state.target.clone(),
+        host_name,
+    });
+}
+
+/// A job changed: when one of this page's has finished since the last time, say so and read the list again; a container the person
+/// has not moved away from is chosen when nothing else is.
+fn jobs_changed(state: &mut ContainersState, jobs: &JobsState) -> Fx {
+    let fresh: Vec<_> = finished_ids(jobs, JobPage::Containers)
+        .into_iter()
+        .filter(|id| !state.jobs_seen.contains(id))
+        .collect();
+    if fresh.is_empty() {
+        return vec![];
+    }
+    let mut fx = vec![];
+    for id in fresh {
+        state.jobs_seen.insert(id);
+        let Some(job) = jobs.job(id) else { continue };
+        if Some(&job.target) != state.target().as_ref() {
+            continue;
+        }
+        if let crate::jobs::JobPhase::Done(what) = &job.phase {
+            fx.push(say(state, what.clone()));
+        }
+        let untouched = state.selection.is_empty()
+            || state.selection_at_submit.as_ref() == Some(&state.selection);
+        if let (true, Some(made)) = (untouched, job.created.clone()) {
+            state.select_after = Some(RowKey::Container(made));
+        }
+    }
+    fx.extend(reload_with_detail(state));
+    fx
 }
 
 fn reload_with_detail(state: &ContainersState) -> Fx {
@@ -1763,158 +1815,62 @@ fn is_member_of_removed(state: &ContainersState, k: &RowKey, removed: &[RowKey])
 // ---------------------------------------------------------------------------------------------------------------------------------
 // New Container
 
-/// The New Container sheet's own reducer: its fields' state, the create stream, and what it tells the page (`NewAction::Delegate`).
+/// The New Container sheet's own reducer: what it checks at once, and what it tells the page (`NewAction::Delegate`).
 fn new_logic(sheet: &mut NewSheet, action: NewAction) -> Effect<NewAction> {
-    use ContainerCreateStep as Step;
     match action {
         NewAction::NameEdited => {
             sheet.name_problem = None;
-            if matches!(sheet.phase, NewPhase::Failed(_)) {
-                sheet.phase = NewPhase::Editing;
-            }
             Effect::none()
         }
         NewAction::HelpTapped => Effect::open_url(NEW_HELP_URL),
-        NewAction::Cancel => {
-            if sheet.working() {
-                sheet.phase = NewPhase::Editing;
-                return Effect::cancel(NewID::Create);
-            }
-            Effect::none()
-        }
         NewAction::Submit { form, start } => {
-            let Some(target) = sheet.target.get() else {
-                return Effect::none();
-            };
-            if !form.can_create() || sheet.working() {
+            if sheet.target.get().is_none() || !form.can_create() {
                 return Effect::none();
             }
-            let spec = form.spec();
-            sheet.phase = NewPhase::Working(format!("Pulling {}", spec.image));
-            sheet.start = start;
-            sheet.name_problem = None;
-            sheet.form = *form;
-            Effect::run_with("create container", move |deps, send| async move {
-                match deps.clients.containers.create(&target, spec).await {
-                    Ok(rx) => {
-                        while let Ok(step) = rx.recv().await {
-                            send.send(NewAction::Step(step));
-                        }
-                    }
-                    Err(e) => send.send(NewAction::Step(Err(e))),
-                }
-            })
-            .cancellable(NewID::Create, true)
-        }
-        NewAction::Step(Ok(step)) => {
-            if !sheet.working() {
-                return Effect::none();
-            }
-            match step {
-                Step::Pulling(p) => {
-                    let image = sheet.form.image.trim().to_string();
-                    sheet.phase = NewPhase::Working(match (p.current_bytes, p.total_bytes) {
-                        (Some(c), Some(t)) if t > 0 => {
-                            format!("Pulling {image} · {} of {} MB", mb(c), mb(t))
-                        }
-                        _ => format!("Pulling {image}"),
-                    });
-                    Effect::none()
-                }
-                Step::Creating => {
-                    sheet.phase = NewPhase::Working("Creating…".into());
-                    Effect::none()
-                }
-                Step::Created { id } if sheet.start => {
-                    sheet.phase = NewPhase::Working("Starting…".into());
-                    Effect::merge([
-                        Effect::send(NewAction::Delegate(NewDelegate::Created(id.clone()))),
-                        start_new(sheet, id),
-                    ])
-                }
-                Step::Created { id } => Effect::send(NewAction::Delegate(NewDelegate::Finished {
-                    id,
-                    started: false,
-                })),
-            }
-        }
-        NewAction::Step(Err(e)) => {
-            if e.code == ErrorCode::Cancelled {
-                sheet.phase = NewPhase::Editing;
-            } else if e.code == ErrorCode::InUse && !sheet.form.name.is_empty() {
+            let name = form.name.trim();
+            if !name.is_empty() && sheet.taken.iter().any(|n| n == name) {
                 sheet.name_problem = Some(format!(
-                    "A container named {} already exists on {}.",
-                    sheet.form.name, sheet.host_name
+                    "A container named {name} already exists on {}.",
+                    sheet.host_name
                 ));
-                sheet.phase = NewPhase::Editing;
-            } else {
-                sheet.phase = NewPhase::Failed(failure_words(&e));
+                return Effect::none();
             }
-            Effect::none()
-        }
-        NewAction::Started(Ok(())) => {
-            let id = sheet.created.clone().unwrap_or_default();
-            Effect::send(NewAction::Delegate(NewDelegate::Finished {
-                id,
-                started: true,
-            }))
-        }
-        NewAction::Started(Err(e)) => {
-            let id = sheet.created.clone().unwrap_or_default();
-            let name = if sheet.form.name.is_empty() {
-                "the container".to_string()
-            } else {
-                sheet.form.name.clone()
-            };
-            sheet.phase = NewPhase::StartFailed {
-                id,
-                name,
-                message: failure_words(&e),
-            };
-            // The container exists: the list shows it.
-            Effect::send(NewAction::Delegate(NewDelegate::Reload))
-        }
-        NewAction::TryAgain => {
-            if let NewPhase::StartFailed { id, .. } = sheet.phase.clone() {
-                sheet.phase = NewPhase::Working("Starting…".into());
-                return start_new(sheet, id);
-            }
-            Effect::none()
+            sheet.name_problem = None;
+            Effect::send(NewAction::Delegate(NewDelegate::Submitted { form, start }))
         }
         NewAction::Delegate(_) => Effect::none(),
     }
 }
 
-/// Starts the container the sheet made.
-fn start_new(sheet: &mut NewSheet, id: String) -> Effect<NewAction> {
-    sheet.created = Some(id.clone());
-    let Some(target) = sheet.target.get() else {
-        return Effect::none();
-    };
-    Effect::run_with("start new container", move |deps, send| async move {
-        send.send(NewAction::Started(
-            deps.clients
-                .containers
-                .act(&target, &id, ContainerAction::Start)
-                .await,
-        ));
-    })
-    .cancellable(NewID::Create, true)
+/// What the person calls the place a container is made, for "already exists on …": a Colima machine by its name, an SSH or TLS host by
+/// its address, and the engine of this computer "this computer".
+pub fn place_name(t: &TargetId) -> String {
+    let id = t.as_str();
+    if id.starts_with("docker/")
+        && ssh_host_of(t).is_none()
+        && !id.starts_with("docker/tcp://")
+        && !id.starts_with("docker/tls://")
+    {
+        return "this computer".to_string();
+    }
+    target_name_of(t)
 }
 
-fn local_name(t: &TargetId) -> String {
-    t.as_str()
-        .rsplit('/')
-        .next()
-        .unwrap_or("this machine")
-        .to_string()
+/// Where a New Container sheet says it runs: "the Colima machine default", "prod-1", "this computer".
+pub fn place_words(t: &TargetId) -> String {
+    match t.as_str().strip_prefix("colima/") {
+        Some(profile) => format!("the Colima machine {profile}"),
+        None => place_name(t),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::jobs::JobPhase;
     use crate::{Deps, Exhaustivity, RecordingHost, TcaStore};
     use desk_fakes::World;
+    use desk_model::ErrorCode;
     use std::sync::Arc;
 
     /// The store the tests drive: every effect runs against the fake world (no delay), the clock is the test clock.
@@ -1926,6 +1882,9 @@ mod tests {
         state: ContainersState,
         /// What the page's effects asked of the desktop (`deps.host`).
         host: RecordingHost,
+        /// The window's jobs, over a manual executor the harness runs in `settle`.
+        jobs: Jobs,
+        exec: Arc<crate::testing::ManualExecutor>,
     }
 
     impl H {
@@ -1947,12 +1906,21 @@ mod tests {
                 .with_clients(clients)
                 .with_test_clock()
                 .with_host(Arc::new(host.clone()));
-            let state = ContainersState::new(Shared::new(target));
+            let (jobs, exec) = Jobs::manual(deps.clone());
+            let state = ContainersState::new(Shared::new(target)).with_jobs(jobs.clone());
             let mut store = TcaStore::with_reducer(state.clone(), reducer(), deps);
             store.exhaustivity(Exhaustivity::Off);
-            let mut h = H { store, state, host };
+            let mut h = H {
+                store,
+                state,
+                host,
+                jobs,
+                exec,
+            };
             h.send(ContainersAction::OnAppear);
             h.store.skip_in_flight();
+            // The streams are stopped; the page still follows the window's jobs.
+            h.send(ContainersAction::FollowJobs);
             h
         }
 
@@ -1963,7 +1931,8 @@ mod tests {
 
         /// Lets effects that answer at once (the fake world has no delay) answer, and runs what they send.
         fn settle(&mut self) {
-            for _ in 0..8 {
+            for _ in 0..40 {
+                self.exec.run_until_stalled();
                 std::thread::sleep(Duration::from_millis(3));
                 self.store.skip_received();
             }
@@ -2811,27 +2780,57 @@ mod tests {
         assert!(s.state.new.is_presented());
     }
 
+    /// The Create button: the sheet checks, tells the page, and the page closes it and starts the job (nothing runs yet).
+    fn submit(s: &mut H, f: NewForm, start: bool) {
+        s.store.send(
+            ContainersAction::New(PresentationAction::Presented(NewAction::Submit {
+                form: Box::new(f),
+                start,
+            })),
+            |_| {},
+        );
+        s.store.receive_where(
+            |a| {
+                matches!(
+                    a,
+                    ContainersAction::New(PresentationAction::Presented(NewAction::Delegate(
+                        NewDelegate::Submitted { .. }
+                    )))
+                )
+            },
+            |_| {},
+        );
+    }
+
+    /// The jobs the window holds for the containers page.
+    fn rows(s: &H) -> Vec<crate::jobs::Job> {
+        s.jobs.rows(JobPage::Containers)
+    }
+
     #[test]
-    fn containers_new_s04_create_and_start_then_started() {
+    fn containers_new_s04_create_and_start_closes_the_sheet_and_runs_in_the_list() {
         let mut s = busy20();
         open_sheet(&mut s);
         let mut f = form("alpine:3.20");
         f.name = "web".into();
-        s.send(ContainersAction::New(PresentationAction::Presented(
-            NewAction::Submit {
-                form: Box::new(f),
-                start: true,
-            },
-        )));
+        submit(&mut s, f, true);
+        // At once: the sheet is gone and the work is a row in progress, nothing has run yet.
+        let now = s.store.state();
+        assert!(!now.new.is_presented());
+        let row = rows(&s);
+        assert_eq!(row.len(), 1);
+        assert_eq!(row[0].title(), "web");
+        assert!(row[0].is_running());
+        assert_eq!(row[0].words, "Pulling alpine:3.20");
         s.settle();
-        assert!(!s.state.new.is_presented(), "{:?}", s.state.new);
         let c = s.state.containers.iter().find(|c| c.name == "web").unwrap();
         assert_eq!(c.state, ContainerState::Running);
+        assert_eq!(rows(&s)[0].phase, JobPhase::Done("Started web".into()));
+        // Nothing else was chosen: the new container is.
         assert_eq!(
             s.state.selection.single(),
             Some(&RowKey::Container(c.id.clone()))
         );
-        assert_eq!(s.state.tab, Tab::Logs);
         assert_eq!(s.state.toast.as_deref(), Some("Started web"));
     }
 
@@ -2841,12 +2840,7 @@ mod tests {
         open_sheet(&mut s);
         let mut f = form("alpine:3.20");
         f.name = "idle".into();
-        s.send(ContainersAction::New(PresentationAction::Presented(
-            NewAction::Submit {
-                form: Box::new(f),
-                start: false,
-            },
-        )));
+        submit(&mut s, f, false);
         s.settle();
         let c = s
             .state
@@ -2857,10 +2851,11 @@ mod tests {
         assert_eq!(c.state, ContainerState::Created);
         assert_eq!(s.state.toast.as_deref(), Some("Created idle"));
         assert!(!s.state.new.is_presented());
+        assert_eq!(rows(&s)[0].phase, JobPhase::Done("Created idle".into()));
     }
 
     #[test]
-    fn containers_new_s06_a_taken_name_shows_under_name() {
+    fn containers_new_s06_a_taken_name_shows_under_name_and_nothing_starts() {
         let mut s = busy20();
         open_sheet(&mut s);
         let mut f = form("alpine:3.20");
@@ -2871,13 +2866,13 @@ mod tests {
                 start: false,
             },
         )));
-        s.settle();
+        // The sheet checks the name at once: it stays, with the words, and no job was made.
         let sheet = s.state.new.as_ref().unwrap();
         assert_eq!(
             sheet.name_problem.as_deref(),
             Some("A container named cache already exists on default.")
         );
-        assert_eq!(sheet.phase, NewPhase::Editing);
+        assert!(rows(&s).is_empty());
         s.send(ContainersAction::New(PresentationAction::Presented(
             NewAction::NameEdited,
         )));
@@ -2885,87 +2880,95 @@ mod tests {
     }
 
     #[test]
-    fn containers_new_s07_a_missing_image_is_pulled_first_with_summed_bytes() {
+    fn containers_new_s07_a_missing_image_is_pulled_in_the_list_and_the_container_appears() {
         let mut s = busy20();
         open_sheet(&mut s);
         let mut f = form("mongo:8");
         f.name = "mongo".into();
-        // Not settled: the first progress line is read as it comes.
-        s.store.send(
-            ContainersAction::New(PresentationAction::Presented(NewAction::Submit {
-                form: Box::new(f),
-                start: false,
-            })),
-            |_| {},
-        );
-        s.store.receive_where(
-            |a| {
-                matches!(
-                    a,
-                    ContainersAction::New(PresentationAction::Presented(NewAction::Step(Ok(
-                        ContainerCreateStep::Pulling(_)
-                    ))))
-                )
-            },
-            |_| {},
-        );
-        assert_eq!(
-            s.store.state().new.as_ref().unwrap().phase,
-            NewPhase::Working("Pulling mongo:8 · 40 of 120 MB".into())
-        );
+        submit(&mut s, f, false);
+        assert_eq!(rows(&s)[0].words, "Pulling mongo:8");
         s.settle();
         assert!(s.state.containers.iter().any(|c| c.name == "mongo"));
+        assert!(rows(&s)[0].is_done());
     }
 
     #[test]
-    fn containers_new_s08_a_start_failure_keeps_the_sheet_and_try_again_starts() {
-        let mut s = busy20();
-        open_sheet(&mut s);
-        let err = DeskError::new(ErrorCode::CommandFailed, "port is already allocated");
-        s.send(ContainersAction::New(PresentationAction::Presented(
-            NewAction::Started(Err(err)),
-        )));
-        // The sheet keeps its place with the engine's words.
-        let sheet = s.state.new.as_ref().unwrap();
-        assert!(
-            matches!(&sheet.phase, NewPhase::StartFailed { message, .. } if message == "port is already allocated")
-        );
-        s.send(ContainersAction::New(PresentationAction::Presented(
-            NewAction::TryAgain,
-        )));
-        // The container this sheet never made cannot start: the sheet shows the failure again.
-        assert!(matches!(
-            s.state.new.as_ref().unwrap().phase,
-            NewPhase::StartFailed { .. }
-        ));
-    }
-
-    #[test]
-    fn containers_new_s27_create_and_start_selects_the_new_container_while_it_starts() {
+    fn containers_new_s08_a_failed_row_retries_and_edit_reopens_the_sheet_with_what_was_typed() {
         let mut s = busy20();
         open_sheet(&mut s);
         let mut f = form("alpine:3.20");
         f.name = "web".into();
-        s.send(ContainersAction::New(PresentationAction::Presented(
-            NewAction::Submit {
-                form: Box::new(f),
-                start: true,
-            },
-        )));
+        f.env = vec![("A".into(), "1".into())];
+        submit(&mut s, f.clone(), false);
+        let id = rows(&s)[0].id;
+        // The engine refused: the row says why, with Retry and Edit….
+        s.jobs.send(JobsAction::Failed(
+            id,
+            DeskError::new(ErrorCode::CommandFailed, "no space left on device")
+                .with_recovery("Free some disk and try again"),
+        ));
+        let row = rows(&s).remove(0);
+        assert_eq!(
+            row.phase,
+            JobPhase::Failed("no space left on device. Free some disk and try again".into())
+        );
+        assert!(row.can_edit());
+        // Edit…: the row goes and the sheet comes back with the fields.
+        s.send(ContainersAction::EditJob(id));
+        assert!(rows(&s).is_empty());
+        let sheet = s.state.new.as_ref().unwrap();
+        assert_eq!(sheet.initial, f);
+        // Retry runs it again, from the row.
+        submit(&mut s, f, false);
+        let id = rows(&s)[0].id;
+        s.jobs.send(JobsAction::Failed(
+            id,
+            DeskError::new(ErrorCode::CommandFailed, "no space left on device"),
+        ));
+        s.store.send(ContainersAction::RetryJob(id), |_| {});
+        assert!(rows(&s)[0].is_running());
+        s.settle();
+        assert!(s.state.containers.iter().any(|c| c.name == "web"));
+        assert!(rows(&s)[0].is_done());
+    }
+
+    #[test]
+    fn containers_new_s27_create_and_start_selects_the_new_container_when_nothing_is_chosen() {
+        let mut s = busy20();
+        open_sheet(&mut s);
+        let mut f = form("alpine:3.20");
+        f.name = "web".into();
+        submit(&mut s, f, true);
+        s.settle();
         let id = cid(&s, "web");
         assert_eq!(s.state.selection.single(), Some(&RowKey::Container(id)));
     }
 
     #[test]
-    fn containers_new_s09_closing_after_a_start_failure_keeps_the_container() {
+    fn containers_new_s34_a_container_the_person_chose_meanwhile_stays_chosen() {
         let mut s = busy20();
         open_sheet(&mut s);
-        let err = DeskError::new(ErrorCode::CommandFailed, "m");
-        s.send(ContainersAction::New(PresentationAction::Presented(
-            NewAction::Started(Err(err)),
-        )));
-        s.send(ContainersAction::New(PresentationAction::Dismiss));
-        assert!(!s.state.new.is_presented());
+        let mut f = form("alpine:3.20");
+        f.name = "web".into();
+        submit(&mut s, f, true);
+        let other = ck(&s, "docs");
+        click(&mut s, other.clone(), false, false);
+        s.settle();
+        assert_eq!(s.state.selection.single(), Some(&other));
+    }
+
+    #[test]
+    fn containers_new_s09_dismissing_a_failed_row_takes_it_away() {
+        let mut s = busy20();
+        open_sheet(&mut s);
+        submit(&mut s, form("alpine:3.20"), false);
+        let id = rows(&s)[0].id;
+        s.jobs.send(JobsAction::Failed(
+            id,
+            DeskError::new(ErrorCode::CommandFailed, "m"),
+        ));
+        s.send(ContainersAction::DismissJob(id));
+        assert!(rows(&s).is_empty());
         assert_eq!(s.state.containers.len(), 20);
     }
 
@@ -2985,27 +2988,19 @@ mod tests {
     }
 
     #[test]
-    fn containers_new_s12_cancel_stops_a_pull_and_keeps_the_sheet() {
+    fn containers_new_s12_cancel_on_the_row_stops_the_pull_and_takes_the_row_away() {
         let mut s = busy20();
         open_sheet(&mut s);
-        s.store.send(
-            ContainersAction::New(PresentationAction::Presented(NewAction::Submit {
-                form: Box::new(form("mongo:8")),
-                start: false,
-            })),
-            |_| {},
-        );
-        assert_eq!(
-            s.store.state().new.as_ref().unwrap().phase,
-            NewPhase::Working("Pulling mongo:8".into())
-        );
-        s.send(ContainersAction::New(PresentationAction::Presented(
-            NewAction::Cancel,
-        )));
-        assert_eq!(s.state.new.as_ref().unwrap().phase, NewPhase::Editing);
-        // Nothing the pull sent late changes the sheet.
+        let mut f = form("mongo:8");
+        f.name = "mongo".into();
+        submit(&mut s, f, false);
+        let id = rows(&s)[0].id;
+        s.send(ContainersAction::CancelJob(id));
+        assert!(rows(&s).is_empty());
+        // Nothing the pull would have sent is let through.
         s.settle();
-        assert_eq!(s.state.new.as_ref().unwrap().phase, NewPhase::Editing);
+        assert!(!s.state.containers.iter().any(|c| c.name == "mongo"));
+        assert!(rows(&s).is_empty());
     }
 
     #[test]
@@ -3025,30 +3020,35 @@ mod tests {
     }
 
     #[test]
-    fn containers_new_s24_the_footer_shows_creating_and_starting() {
+    fn containers_new_s24_the_sheet_opens_with_the_image_it_was_asked_for() {
         let mut state = ContainersState::new(Shared::new(Some(TargetId::new("colima/default"))));
         reduce(
             &mut state,
             ContainersAction::OpenNew(Some("redis:7".into())),
         );
         assert_eq!(state.new.as_ref().unwrap().image, "redis:7");
-        reduce(
-            &mut state,
-            ContainersAction::New(PresentationAction::Presented(NewAction::Submit {
-                form: Box::new(form("redis:7")),
-                start: true,
-            })),
-        );
-        reduce(
-            &mut state,
-            ContainersAction::New(PresentationAction::Presented(NewAction::Step(Ok(
-                ContainerCreateStep::Creating,
-            )))),
+    }
+
+    #[test]
+    fn containers_new_s30_the_sheet_says_where_it_runs_in_the_persons_words() {
+        // R2-1c: the engine of this computer is "this computer", not "the Colima machine Docker".
+        assert_eq!(
+            place_words(&TargetId::new("docker/unix:///var/run/docker.sock")),
+            "this computer"
         );
         assert_eq!(
-            state.new.as_ref().unwrap().phase,
-            NewPhase::Working("Creating…".into())
+            place_words(&TargetId::new("colima/work")),
+            "the Colima machine work"
         );
+        assert_eq!(
+            place_words(&TargetId::new("docker/ssh://deploy@prod-1:22")),
+            "prod-1"
+        );
+        assert_eq!(
+            place_words(&TargetId::new("docker/tcp://10.0.0.4:2376")),
+            "10.0.0.4"
+        );
+        assert_eq!(place_name(&TargetId::new("colima/work")), "work");
     }
 
     #[test]
@@ -3358,46 +3358,49 @@ mod tests {
         }
 
         #[test]
-        fn containers_new_s26_the_sheet_opens_submits_and_cancel_stops_the_pull() {
+        fn containers_new_s26_the_sheet_opens_and_its_button_closes_it_at_once() {
             let (mut store, _c) = store();
             let sheet = || NewSheet {
                 image: "mongo:8".into(),
-                phase: NewPhase::Editing,
+                initial: NewForm::default(),
                 name_problem: None,
-                start: false,
-                form: NewForm::default(),
+                taken: vec![],
                 target: target(),
-                created: None,
                 host_name: "default".into(),
             };
             store.send(
                 ContainersAction::OpenNew(Some("mongo:8".into())),
-                move |s| s.new.present(sheet()),
+                move |s| {
+                    let mut n = sheet();
+                    // The names of the containers on the target when the sheet opened (the page has not loaded here).
+                    n.taken = vec![];
+                    s.new.present(n)
+                },
             );
             let f = form("mongo:8");
             let f2 = f.clone();
             store.send(
                 ContainersAction::New(PresentationAction::Presented(NewAction::Submit {
-                    form: Box::new(f),
+                    form: Box::new(f.clone()),
                     start: false,
                 })),
-                move |s| {
-                    let n = s.new.as_mut().unwrap();
-                    n.phase = NewPhase::Working("Pulling mongo:8".into());
-                    n.form = f2.clone();
-                },
+                |_| {},
             );
-            store.send(
-                ContainersAction::New(PresentationAction::Presented(NewAction::Cancel)),
+            // The sheet's checks passed: it tells the page, and the page closes it and starts the job.
+            store.receive(
+                ContainersAction::New(PresentationAction::Presented(NewAction::Delegate(
+                    NewDelegate::Submitted {
+                        form: Box::new(f2),
+                        start: false,
+                    },
+                ))),
                 |s| {
-                    s.new.as_mut().unwrap().phase = NewPhase::Editing;
+                    s.new.dismiss();
+                    // What was selected when the sheet closed: the new container is picked when made unless this changes.
+                    s.selection_at_submit = Some(s.selection.clone());
                 },
             );
-            // The pull is stopped: nothing it sent late is let through, the sheet closes on request.
-            store.skip_received();
-            store.send(ContainersAction::New(PresentationAction::Dismiss), |s| {
-                s.new.dismiss()
-            });
+            assert_eq!(store.state().jobs.rows(JobPage::Containers).len(), 1);
             store.skip_in_flight();
         }
 

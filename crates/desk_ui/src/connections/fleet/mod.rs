@@ -4,8 +4,10 @@
 //!
 //! * [`FleetHost`] keeps the feature's state and runs its effects; the page's view owns one and forwards what it needs
 //!   (`fleet_dispatch`, `sync_fleet_rows`, the table's selection).
-//! * `parts.rs` draws the selection bar, the banners, the checkbox of a row and the summary of a selection.
-//! * `sheets.rs` draws the three overlays: Run on N connections, the question for a prod target and the progress sheet.
+//! * `parts.rs` draws the selection bar, the banners, the checkbox of a row, the summary of a selection and the rows of the runs.
+//! * `sheets.rs` draws the three overlays: Run on N connections, the question for a prod target and the progress sheet (Details of a
+//!   finished run). A run is a job of the app (`desk_state::jobs`), so Run closes its sheet at once and the row above the table shows
+//!   how it goes.
 //! * `seed.rs` builds the named states for the pictures.
 //!
 //! Desktop notifications go through [`set_notifier`]: the app hands over the real one once at start; until then nothing is shown.
@@ -14,7 +16,9 @@ mod parts;
 mod seed;
 mod sheets;
 
-pub(in crate::connections) use parts::{banners, selection_bar, selection_detail, with_check};
+pub(in crate::connections) use parts::{
+    banners, job_rows, selection_bar, selection_detail, with_check,
+};
 pub(in crate::connections) use sheets::overlay;
 
 use super::view::ConnectionsView;

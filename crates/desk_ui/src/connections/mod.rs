@@ -89,6 +89,7 @@ pub const STATES: &[&str] = &[
     "fleet-failed",
     "fleet-done",
     "fleet-cancelled",
+    "fleet-details",
     "fleet-banner-down",
     "fleet-banner-back",
 ];

@@ -27,8 +27,11 @@ use gpui::{div, prelude::*, px, AnyElement, Context, ElementId, FontWeight, Shar
 const PANEL_RADIUS: f32 = 18.0;
 const ROW_RADIUS: f32 = metrics::RADIUS_CONTROL;
 pub const HEIGHT: f32 = sidebar::BAND;
-/// Where the page's round buttons start, from the content's left edge (the Swift picture: their centre at 376).
-pub const ACTIONS_LEFT: f32 = 356.0;
+/// Where the page's round buttons start, from the content's left edge: 356 in the Swift picture (their centre at 376), 4 points past the
+/// list column, which grows with the text scale.
+pub fn actions_left() -> f32 {
+    castle_kit::list_detail::list_width() + 4.0
+}
 /// The picker's width (the Swift popover, x 190 to 568).
 pub const PICKER_WIDTH: f32 = 380.0;
 /// The least room the title block keeps when the page's buttons over the list column take theirs.
@@ -286,7 +289,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         None => (String::new(), ToolbarSpec::new()),
     };
     let has_open_window = !matches!(page_kind(shell.root.shell.page), PageKind::NoRow);
-    let list_edge = ACTIONS_LEFT - 8.0;
+    let list_edge = actions_left() - 8.0;
     let (list_el, list_w) = if spec.list().is_empty() {
         (None, 0.0)
     } else {
@@ -322,7 +325,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         (None, 0.0)
     } else {
         let room =
-            (content_w - ACTIONS_LEFT - trailing_reserve - search_w - tabs_reserve - tail_icons)
+            (content_w - actions_left() - trailing_reserve - search_w - tabs_reserve - tail_icons)
                 .max(0.0);
         let (el, w) = toolbar_cluster(
             &format!("{prefix}-lead"),
@@ -337,8 +340,9 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
     let (tail_el, tail_w) = if spec.tail().is_empty() {
         (None, 0.0)
     } else {
-        let room = (content_w - ACTIONS_LEFT - lead_w - trailing_reserve - search_w - tabs_reserve)
-            .max(0.0);
+        let room =
+            (content_w - actions_left() - lead_w - trailing_reserve - search_w - tabs_reserve)
+                .max(0.0);
         let (el, w) = toolbar_cluster(
             &format!("{prefix}-tail"),
             &prefix,
@@ -352,7 +356,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
     let title_w = if list_w > 0.0 {
         list_edge - list_w - 8.0 - title_left
     } else {
-        ACTIONS_LEFT - title_left - 12.0
+        actions_left() - title_left - 12.0
     }
     .max(60.0);
 
@@ -527,7 +531,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         row = row.child(
             div()
                 .absolute()
-                .left(px(ACTIONS_LEFT))
+                .left(px(actions_left()))
                 .top_0()
                 .bottom_0()
                 .flex()
@@ -537,7 +541,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         );
     }
     if let Some(tabs) = spec.tabs_build() {
-        let left = ACTIONS_LEFT + lead_w + if lead_w > 0.0 { 8.0 } else { 0.0 };
+        let left = actions_left() + lead_w + if lead_w > 0.0 { 8.0 } else { 0.0 };
         let right = trailing_reserve + search_w + tail_w + if tail_w > 0.0 { 8.0 } else { 0.0 };
         row = row.child(
             div()
@@ -558,7 +562,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         row = row.child(
             div()
                 .absolute()
-                .left(px(ACTIONS_LEFT))
+                .left(px(actions_left()))
                 .top_0()
                 .bottom_0()
                 .flex()

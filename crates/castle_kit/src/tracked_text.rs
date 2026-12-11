@@ -5,7 +5,7 @@
 //! page titles and headings, never for body text. Mac twin: `Tokens/Typography.swift` (`.tracking`).
 
 use crate::text::weight_of;
-use castle_tokens::{FontFamily, TextStyle};
+use castle_tokens::TextStyle;
 use gpui::{
     px, size, App, Bounds, Element, ElementId, FontStyle, GlobalElementId, Hsla,
     InspectorElementId, LayoutId, Pixels, ShapedLine, SharedString, Style, TextRun, Window,
@@ -73,10 +73,7 @@ impl Element for TrackedText {
         cx: &mut App,
     ) -> (LayoutId, Shaped) {
         let style = self.style;
-        let family = match style.family() {
-            FontFamily::Text => "Inter",
-            FontFamily::Mono => "JetBrains Mono",
-        };
+        let family = style.family().name();
         let weight = weight_of(style.weight());
         let color = self.color.unwrap_or_else(|| window.text_style().color);
         let font = gpui::Font {

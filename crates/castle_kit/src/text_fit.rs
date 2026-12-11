@@ -4,15 +4,12 @@
 //! needs a width asks here.
 
 use crate::text::weight_of;
-use castle_tokens::{FontFamily, TextStyle};
+use castle_tokens::TextStyle;
 use gpui::{px, FontStyle, SharedString, TextRun, Window};
 
 /// How wide `text` is when GPUI shapes it in `style` (family, size and weight of the type style), in points.
 pub fn text_width(window: &Window, text: &str, style: TextStyle) -> f32 {
-    let family = match style.family() {
-        FontFamily::Text => "Inter",
-        FontFamily::Mono => "JetBrains Mono",
-    };
+    let family = style.family().name();
     let font = gpui::Font {
         family: SharedString::from(family),
         features: gpui::FontFeatures::default(),

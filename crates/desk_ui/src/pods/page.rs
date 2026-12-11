@@ -653,7 +653,7 @@ impl Render for KubePage {
             div()
                 .absolute()
                 .top_0()
-                .left(px((castle_kit::list_detail::LIST_WIDTH
+                .left(px((castle_kit::list_detail::list_width()
                     - 8.0
                     - list_count as f32 * 48.0)
                     .max(0.0)))

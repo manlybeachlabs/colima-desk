@@ -14,6 +14,8 @@ fn open<'a>(
     state: Option<&str>,
 ) -> (Entity<Shell>, &'a mut VisualTestContext) {
     test_id::enable();
+    // The fake world answers from threads of its own.
+    cx.executor().allow_parking();
     cx.update(|cx| cx.set_global(Theme::new(Appearance::Light)));
     let world = World::load(world).unwrap();
     let env = ShellEnv {
@@ -119,8 +121,30 @@ fn connections_s42_fleet_ids_are_drawn(cx: &mut TestAppContext) {
             "fleet-prod-ask" => &["connections.run.confirm"],
             "fleet-banner-down" => &["connections.watch.staging-2"],
             "fleet-banner-back" => &["connections.watch.prod-1"],
+            // A run is a row above the table (job 1 of the window); Details opens the per-target sheet.
+            "fleet-progress" => &["connections.job.1", "connections.job.1.cancel"],
+            "fleet-failed" => &[
+                "connections.job.1",
+                "connections.job.1.details",
+                "connections.job.1.retry",
+                "connections.job.1.dismiss",
+            ],
+            "fleet-done" | "fleet-cancelled" => &[
+                "connections.job.1",
+                "connections.job.1.details",
+                "connections.job.1.dismiss",
+            ],
             _ => &["connections.run.summary", "connections.run.row.prod-1.done"],
         };
+        if matches!(
+            *state,
+            "fleet-progress" | "fleet-failed" | "fleet-done" | "fleet-cancelled"
+        ) {
+            assert!(
+                !has(vcx, "connections.run.summary"),
+                "state {state}: the run does not block the page with a sheet"
+            );
+        }
         let table = ids(vcx);
         for id in want {
             assert!(
@@ -160,8 +184,10 @@ fn connections_s33_select_with_the_toolbar_and_the_checkbox(cx: &mut TestAppCont
 }
 
 #[gpui::test]
-fn connections_s35_run_prune_by_clicks_and_see_the_summary(cx: &mut TestAppContext) {
-    let (_shell, vcx) = open(cx, "remote", None);
+fn connections_s35_run_prune_closes_the_sheet_at_once_and_the_row_says_the_summary(
+    cx: &mut TestAppContext,
+) {
+    let (shell, vcx) = open(cx, "remote", None);
     click(vcx, "connections-select");
     for n in ["build-box", "lab-tls", "staging-2"] {
         click(vcx, &format!("connections.check.{n}"));
@@ -169,19 +195,44 @@ fn connections_s35_run_prune_by_clicks_and_see_the_summary(cx: &mut TestAppConte
     click(vcx, "connections.selection.run");
     assert!(has(vcx, "connections.run.run"), "the Run sheet opens");
     click(vcx, "connections.run.run");
-    // The run ends by itself on the fake world; the summary names the failure.
+    // At once: no sheet, and the run is a row above the table.
+    assert!(gone(vcx, "connections.run.run"));
+    assert!(!has(vcx, "connections.run.summary"));
+    // The run ends by itself on the fake world; the row says the summary and offers Details.
     for _ in 0..100 {
-        if has(vcx, "connections.run.done") {
+        if has(vcx, "connections.job.1.details") {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
+    assert_eq!(
+        text_of(vcx, "connections.job.1"),
+        "Prune images on 3 connections — 2 done, 1 failed: staging-2: Connection timed out after 10 s"
+    );
+    assert!(has(vcx, "connections.job.1.retry"));
+    // Another page meanwhile, then back: the row is still there (the run belongs to the window, not to the page).
+    shell.update_in(vcx, |s, window, cx| {
+        s.show(desk_ui::PageId::Images, window, cx)
+    });
+    settle(vcx);
+    assert!(has(vcx, "page.images"));
+    shell.update_in(vcx, |s, window, cx| {
+        s.show(desk_ui::PageId::Connections, window, cx)
+    });
+    settle(vcx);
+    assert!(has(vcx, "page.connections"));
+    assert!(has(vcx, "connections.job.1.details"), "the row is back");
+    // Details opens the per-target sheet; Done closes it.
+    click(vcx, "connections.job.1.details");
     assert_eq!(
         text_of(vcx, "connections.run.summary"),
         "2 done, 1 failed: staging-2: Connection timed out after 10 s"
     );
     click(vcx, "connections.run.done");
     assert!(gone(vcx, "connections.run.done"));
+    // Dismiss takes the row away.
+    click(vcx, "connections.job.1.dismiss");
+    assert!(gone(vcx, "connections.job.1"));
 }
 
 #[gpui::test]
@@ -196,10 +247,10 @@ fn connections_s38_a_prod_host_asks_before_the_run(cx: &mut TestAppContext) {
         has(vcx, "connections.run.confirm"),
         "prod-1 is tagged prod: a second question"
     );
-    assert!(!has(vcx, "connections.run.summary"), "nothing runs yet");
+    assert!(!has(vcx, "connections.jobs"), "nothing runs yet");
     click(vcx, "connections.run.confirm-cancel");
     assert!(gone(vcx, "connections.run.confirm"));
-    assert!(!has(vcx, "connections.run.summary"));
+    assert!(!has(vcx, "connections.jobs"));
 }
 
 fn click_with(cx: &mut VisualTestContext, id: &str, modifiers: Modifiers) {

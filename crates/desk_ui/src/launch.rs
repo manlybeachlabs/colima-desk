@@ -39,7 +39,11 @@ pub fn window_icon() -> Option<Arc<image::RgbaImage>> {
 pub fn main_window_options(bounds: Bounds<Pixels>, title: &str) -> WindowOptions {
     WindowOptions {
         window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
-        window_min_size: Some(size(px(MIN_SIZE.0 as f32), px(MIN_SIZE.1 as f32))),
+        // The smallest window grows with the text (the same words need the same share of the room).
+        window_min_size: Some(size(
+            px(castle_tokens::scaled(MIN_SIZE.0 as f32).round()),
+            px(castle_tokens::scaled(MIN_SIZE.1 as f32).round()),
+        )),
         titlebar: Some(titlebar(title)),
         app_id: Some(APP_ID.to_string()),
         icon: window_icon(),

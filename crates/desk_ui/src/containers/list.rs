@@ -21,7 +21,6 @@ use gpui::{
 };
 use std::rc::Rc;
 
-pub const LIST_WIDTH: f32 = castle_kit::list_detail::LIST_WIDTH;
 pub const ROW_HEIGHT: f32 = 48.0;
 
 /// What a menu row does.
@@ -148,7 +147,7 @@ impl ContainersView {
         div()
             .absolute()
             .top(px(0.0))
-            .left(px(LIST_WIDTH - 190.0))
+            .left(px(castle_kit::list_detail::list_width() - 190.0))
             .w(px(190.0))
             .child(choice_menu(
                 "containers.filter-menu",
@@ -168,7 +167,7 @@ impl ContainersView {
             .list(list)
             .detail(Some(detail))
             .tabs_in_pane(false)
-            .list_width(LIST_WIDTH)
+            .list_width(castle_kit::list_detail::list_width())
             .into_any_element()
     }
 
@@ -293,6 +292,41 @@ impl ContainersView {
             .size_full()
             .into_any_element()
         };
+        // What the sheets started and is still going (or failed): rows above the list, so the app stays usable meanwhile.
+        let me = cx.entity();
+        let actions = crate::job_row::JobRowActions {
+            retry: {
+                let me = me.clone();
+                Rc::new(move |id, _, cx| {
+                    me.update(cx, |this, cx| {
+                        this.dispatch(ContainersAction::RetryJob(id), cx)
+                    })
+                })
+            },
+            edit: {
+                let me = me.clone();
+                Rc::new(move |id, _, cx| {
+                    me.update(cx, |this, cx| {
+                        this.dispatch(ContainersAction::EditJob(id), cx)
+                    })
+                })
+            },
+            cancel: {
+                let me = me.clone();
+                Rc::new(move |id, _, cx| {
+                    me.update(cx, |this, cx| {
+                        this.dispatch(ContainersAction::CancelJob(id), cx)
+                    })
+                })
+            },
+            dismiss: Rc::new(move |id, _, cx| {
+                me.update(cx, |this, cx| {
+                    this.dispatch(ContainersAction::DismissJob(id), cx)
+                })
+            }),
+        };
+        let jobs =
+            crate::job_row::job_rows("containers", &self.state.job_rows(), &actions, window, cx);
         div()
             .size_full()
             .flex()
@@ -302,8 +336,10 @@ impl ContainersView {
                     .flex_none()
                     .px(px(metrics::S16))
                     .pb(px(metrics::S8))
-                    .child(search),
+                    .child(search)
+                    .test_id("containers.search"),
             )
+            .children(jobs)
             .child(div().flex_1().min_h_0().child(body))
             .bg(theme.color(&color::PAGE))
             .into_any_element()

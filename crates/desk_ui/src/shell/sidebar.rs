@@ -88,10 +88,25 @@ pub fn toggle_button(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>
     .into_any_element()
 }
 
+/// How many background jobs run for the page of this sidebar row.
+fn running_of(shell: &Shell, page: ShellPage) -> usize {
+    use desk_state::JobPage;
+    let job_page = match page.id() {
+        "containers" => JobPage::Containers,
+        "images" => JobPage::Images,
+        "volumes" => JobPage::Volumes,
+        "networks" => JobPage::Networks,
+        "machines" => JobPage::Machines,
+        _ => return 0,
+    };
+    shell.jobs.running(job_page)
+}
+
 fn page_row(
     page: ShellPage,
     state: &ShellState,
     no_target: bool,
+    running: usize,
     window: &mut Window,
     cx: &mut Context<Shell>,
 ) -> AnyElement {
@@ -130,6 +145,14 @@ fn page_row(
                 .text_color(ink)
                 .child(title_of(page)),
         )
+        // Work running in the background for this page (a pull, a new container): the person sees it from any page.
+        .when(running > 0, |d| {
+            d.child(
+                running_capsule(running, &theme)
+                    .test_id(format!("shell.running.{}", page.id()))
+                    .text(running.to_string()),
+            )
+        })
         .when(badge > 0, |d| {
             d.child(
                 count_capsule(badge, &theme)
@@ -153,6 +176,23 @@ fn page_row(
         cx.listener(move |s, _, _, cx| s.act(ShellAction::ShowPage(page), cx)),
     );
     row.test_id(id).text(title_of(page)).into_any_element()
+}
+
+/// The count of jobs running for a page: an accent capsule, so it is not read as the red count of what needs attention.
+fn running_capsule(count: usize, theme: &castle_kit::Theme) -> AnyElement {
+    text_style(div(), TextStyle::CaptionSemibold)
+        .flex_none()
+        .min_w(px(metrics::size::COUNT))
+        .h(px(metrics::size::COUNT))
+        .px(px(6.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .bg(theme.color(&color::ACCENT))
+        .text_color(theme.color(&color::ACCENT_INK))
+        .child(castle_kit::badge_text(count as u32))
+        .into_any_element()
 }
 
 /// The count on a row: a red capsule with white digits (`SidebarBadge`).
@@ -241,7 +281,14 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
     for (title, pages) in groups() {
         scroll = scroll.child(group_title(title, cx));
         for page in pages {
-            scroll = scroll.child(page_row(page, &state, no_target, window, cx));
+            scroll = scroll.child(page_row(
+                page,
+                &state,
+                no_target,
+                running_of(shell, page),
+                window,
+                cx,
+            ));
         }
     }
     let foot = div()
@@ -252,8 +299,15 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         .px(px(metrics::S8))
         .pb(px(metrics::S8))
         .pt(px(metrics::S8))
-        .child(page_row(ShellPage::About, &state, no_target, window, cx))
-        .child(page_row(ShellPage::Settings, &state, no_target, window, cx));
+        .child(page_row(ShellPage::About, &state, no_target, 0, window, cx))
+        .child(page_row(
+            ShellPage::Settings,
+            &state,
+            no_target,
+            0,
+            window,
+            cx,
+        ));
     div()
         .w(px(WIDTH))
         .h_full()

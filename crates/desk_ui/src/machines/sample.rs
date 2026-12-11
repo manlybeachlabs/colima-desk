@@ -6,7 +6,7 @@
 use super::page::MachinesView;
 use desk_model::*;
 use desk_state::machines::*;
-use desk_state::{PresentationAction, Presents};
+use desk_state::{Deps, JobKind, Jobs, JobsAction, PresentationAction, Presents};
 use gpui::Context;
 
 pub const STATES: &[&str] = &[
@@ -50,12 +50,14 @@ pub const STATES: &[&str] = &[
     "new-first-machine",
     "new-loading",
     "new-host-error",
-    "new-save-error",
-    "new-creating",
-    "new-creating-download",
-    "new-create-failed",
-    "new-cancel-confirm",
-    "new-retry-confirm",
+    // The sheet is gone and the work shows in the list: running (the machine's own row and steps), failed (a row of its own with
+    // Retry and Edit…), done, and the questions about a create over the list.
+    "create-job-running",
+    "create-job-download",
+    "create-job-failed",
+    "create-job-done",
+    "create-cancel-confirm",
+    "create-retry-confirm",
     "new-engine-krunkit",
     "new-engine-vz",
     "edit-unchanged",
@@ -231,6 +233,97 @@ fn edit_sheet(state: &MachinesState, name: &str, running: bool) -> SheetState {
     s
 }
 
+/// A create the sheet started, as the list shows it: the job lives in a store that runs nothing, the machine's own row and its steps
+/// come from the operation list as in life.
+fn create_job_state(state: &mut MachinesState, name: &str) {
+    let n = "work-2";
+    let mut config = MachineConfig::new(n);
+    config.memory_gib = 4.0;
+    let jobs = Jobs::manual(Deps::test()).0;
+    jobs.send(JobsAction::Start {
+        kind: JobKind::CreateMachine {
+            config: Box::new(config),
+            delete_first: false,
+        },
+        target: TargetId::colima(n),
+        host_name: n.into(),
+    });
+    let id = jobs.state().jobs[0].id;
+    let failed = matches!(name, "create-job-failed" | "create-retry-confirm");
+    let mut o = op(OperationKind::Create, n);
+    let download = name == "create-job-download";
+    o.steps = steps(&[
+        (
+            MachineStep::Download,
+            if download {
+                StepStatus::Running
+            } else {
+                StepStatus::Done
+            },
+        ),
+        (
+            MachineStep::Vm,
+            if failed {
+                StepStatus::Failed
+            } else if download {
+                StepStatus::Waiting
+            } else {
+                StepStatus::Running
+            },
+        ),
+        (MachineStep::Docker, StepStatus::Waiting),
+    ]);
+    if download {
+        o.downloaded_bytes = Some(120 << 20);
+        o.fraction = Some(0.36);
+        o.progress = vec!["Downloading disk image…".into()];
+    } else {
+        o.progress = vec!["waiting for ssh to be ready".into()];
+    }
+    let seconds = if download { 38 } else { 50 };
+    match name {
+        "create-job-done" => {
+            jobs.send(JobsAction::Succeeded(id, format!("{n} is ready")));
+            state
+                .machines
+                .push(machine(n, MachineStatus::Running, 2, 4, 100));
+        }
+        "create-job-failed" | "create-retry-confirm" => {
+            if name == "create-retry-confirm" {
+                jobs.send(JobsAction::Leftover(id));
+                state
+                    .machines
+                    .push(machine(n, MachineStatus::Error, 2, 4, 100));
+            }
+            jobs.send(JobsAction::Failed(
+                id,
+                DeskError::new(
+                    ErrorCode::CommandFailed,
+                    "Colima could not start the machine: no space left on device",
+                )
+                .with_recovery("Check free disk space and try again"),
+            ));
+        }
+        _ => {
+            for _ in 0..seconds {
+                jobs.send(JobsAction::Elapsed(id));
+            }
+            state
+                .machines
+                .push(machine(n, MachineStatus::Starting, 2, 4, 100));
+            state.selection = Some(n.into());
+            state.ops = vec![o];
+        }
+    }
+    state.jobs = jobs;
+    state.sync_jobs();
+    match name {
+        "create-cancel-confirm" => state.question = Some(CreateQuestion::Stop(id)),
+        "create-retry-confirm" => state.question = Some(CreateQuestion::DeleteAndTryAgain(id)),
+        _ => {}
+    }
+}
+
 /// The page's state in the named state, made from the state it has once the list has loaded.
 pub fn staged(loaded: &MachinesState, name: &str) -> MachinesState {
     let mut made = loaded.clone();
@@ -274,6 +367,7 @@ pub fn staged(loaded: &MachinesState, name: &str) -> MachinesState {
         return made;
     }
     let sheet_state = name.starts_with("new-") || name.starts_with("edit-");
+    let create_job = name.starts_with("create-");
     let many = name == "many-rows-long-name";
     let creating_page = name.starts_with("creating-");
     {
@@ -447,6 +541,7 @@ pub fn staged(loaded: &MachinesState, name: &str) -> MachinesState {
             }
             state.ops = vec![o];
         }
+        n if create_job => create_job_state(state, n),
         "delete-dialog" => {
             sel(state, "work");
             state.delete.present(DeleteState {
@@ -597,70 +692,6 @@ pub fn staged(loaded: &MachinesState, name: &str) -> MachinesState {
             "new-host-error" => {
                 let mut s = SheetState::new(SheetMode::Create, state.mac_engines);
                 s.load = SheetLoad::Failed("The fake world fails every call".into());
-                s
-            }
-            "new-save-error" => {
-                let mut s = sheet(state, SheetMode::Create, &names);
-                s.config.name = "work-2".into();
-                s.save_error = Some("Colima could not save the machine: the profile file is read only. Check the machine’s Logs tab, then try again.".into());
-                s
-            }
-            "new-creating"
-            | "new-creating-download"
-            | "new-create-failed"
-            | "new-cancel-confirm"
-            | "new-retry-confirm" => {
-                let mut s = sheet(state, SheetMode::Create, &names);
-                s.config.name = "work-2".into();
-                s.config.memory_gib = 4.0;
-                s.phase = if name == "new-create-failed" || name == "new-retry-confirm" {
-                    Phase::Failed(DeskError::new(
-                        ErrorCode::CommandFailed,
-                        "Colima could not start the machine: no space left on device",
-                    ))
-                } else {
-                    Phase::Creating
-                };
-                s.leftover = name == "new-retry-confirm";
-                if name == "new-cancel-confirm" {
-                    s.confirm = Some(Confirm::StopCreating);
-                }
-                if name == "new-retry-confirm" {
-                    s.confirm = Some(Confirm::DeleteAndTryAgain);
-                }
-                let mut o = op(OperationKind::Create, "work-2");
-                let dl = name == "new-creating-download";
-                let failed = matches!(s.phase, Phase::Failed(_));
-                o.steps = steps(&[
-                    (
-                        MachineStep::Download,
-                        if dl {
-                            StepStatus::Running
-                        } else {
-                            StepStatus::Done
-                        },
-                    ),
-                    (
-                        MachineStep::Vm,
-                        if failed {
-                            StepStatus::Failed
-                        } else if dl {
-                            StepStatus::Waiting
-                        } else {
-                            StepStatus::Running
-                        },
-                    ),
-                    (MachineStep::Docker, StepStatus::Waiting),
-                ]);
-                if dl {
-                    o.downloaded_bytes = Some(120 << 20);
-                    o.fraction = Some(0.36);
-                    o.progress = vec!["Downloading disk image…".into()];
-                } else {
-                    o.progress = vec!["waiting for ssh to be ready".into()];
-                }
-                state.ops = vec![o];
-                state.create_elapsed = 50;
                 s
             }
             "edit-unchanged" => edit_sheet(state, "default", true),

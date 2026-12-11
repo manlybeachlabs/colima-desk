@@ -10,19 +10,19 @@ scenarios of `docs/test-cases-networks.md` and `docs/test-cases-volumes.md`); te
 
 | Id | Title | Priority | Test name |
 |---|---|---|---|
-| networks-S100 | Create sheet: typing a name sets it and drops an old failure | P1 | `networks_s100_create_name_changed_sets_the_name_and_drops_the_failure` |
+| networks-S100 | Create sheet: typing a name sets it | P1 | `networks_s100_create_name_changed_sets_the_name` |
 | networks-S101 | Create sheet: the driver picker sets the driver index | P1 | `networks_s101_create_driver_selected_sets_the_driver` |
 | networks-S102 | Create sheet: Advanced opens and closes | P1 | `networks_s102_create_advanced_toggled_flips_the_section` |
 | networks-S103 | Create sheet: the IPv6 switch sets the flag both ways | P1 | `networks_s103_create_ipv6_changed_sets_the_flag` |
-| networks-S104 | Create sheet: typing a subnet sets it and drops an old failure; a bad range keeps Create off (Swift S21) | P1 | `networks_s104_create_subnet_changed_sets_it_and_a_bad_range_keeps_create_off` |
+| networks-S104 | Create sheet: typing a subnet sets it; a bad range keeps Create off (Swift S21) | P1 | `networks_s104_create_subnet_changed_sets_it_and_a_bad_range_keeps_create_off` |
 | networks-S105 | Create sheet: Submit with an empty or taken name does nothing | P1 | `networks_s105_create_submit_with_a_bad_name_does_nothing` |
-| networks-S106 | Create sheet: Submit creates the network, the sheet hands it to the page, which adds it, selects it and says so | P1 | `networks_s106_create_submit_adds_the_network_and_selects_it` |
-| networks-S107 | Create sheet: a failed create stays in the sheet with the error and can be retried after an edit | P1 | `networks_s107_create_response_error_keeps_the_sheet_with_the_failure` |
-| networks-S108 | Create sheet: a create the engine refuses (a name that appeared meanwhile) shows its message | P1 | `networks_s108_create_response_error_from_a_name_taken_meanwhile` |
+| networks-S106 | Create sheet: Submit closes the sheet at once and starts a job; the row runs in the list, then the page reloads, selects the network and says so (round 2) | P1 | `networks_s106_create_submit_closes_the_sheet_and_the_row_runs_in_the_list` |
+| networks-S107 | A failed create is a row with Retry and Edit…; Edit… opens the sheet with every field kept and removes the row (round 2) | P1 | `networks_s107_create_failed_is_a_row_with_retry_and_edit` |
+| networks-S108 | Dismiss takes a failed row away; a Cancel shows no failure (round 2) | P1 | `networks_s108_dismiss_takes_a_failed_row_away_and_a_cancel_shows_no_failure` |
 | networks-S109 | Create sheet: Cancel tells the page, which closes the sheet without a toast | P1 | `networks_s109_create_cancel_closes_the_sheet` |
-| networks-S110 | Create sheet: the delegate actions reach the page too when sent directly (Cancelled, Created) | P1 | `networks_s110_create_delegate_actions_are_handled_by_the_page` |
+| networks-S110 | Create sheet: the delegate actions reach the page when sent directly (Cancelled, Submitted) | P1 | `networks_s110_create_delegate_actions_are_handled_by_the_page` |
 | networks-S111 | Create sheet: swiping it away dismisses it | P1 | `networks_s111_create_dismiss_closes_the_sheet` |
-| networks-S112 | Create sheet: Submit while a create is running does nothing (no second create) | P1 | `networks_s112_create_submit_while_creating_does_nothing` |
+| networks-S112 | Create sheet: Submit with a bad subnet does nothing | P1 | `networks_s112_create_submit_with_a_bad_subnet_does_nothing` |
 | networks-S113 | Page: appearing loads the list and listens to events | P1 | `networks_s113_on_appear_loads_and_listens` |
 | networks-S114 | Page: appearing with no machine stays idle and loads nothing | P1 | `networks_s114_on_appear_with_no_machine_stays_idle` |
 | networks-S115 | Page: Refresh reads again without a Loading flash when the list is shown, and clears the notice | P1 | `networks_s115_refresh_does_not_flash_loading_and_clears_the_notice` |
@@ -64,22 +64,21 @@ scenarios of `docs/test-cases-networks.md` and `docs/test-cases-volumes.md`); te
 | networks-S151 | Search field: focus is kept in the state both ways | P2 | `networks_s151_set_search_focused_keeps_the_focus` |
 | networks-S152 | Toast: a second toast restarts the timer, the first one's expiry does not clear it early | P2 | `networks_s152_toast_expired_after_a_second_toast_waits_the_full_time` |
 | networks-S153 | Everything at once off, then on: a long preamble may be skipped but the action under test is still exact | P2 | `networks_s153_exhaustivity_off_for_the_preamble_and_on_for_the_action` |
-| volumes-S100 | New Volume: typing a name sets it, drops an old failure and the name is checked while typing | P1 | `volumes_s100_new_volume_name_changed_sets_the_name_and_drops_the_failure` |
+| volumes-S100 | New Volume: typing a name sets it and the name is checked while typing | P1 | `volumes_s100_new_volume_name_changed_sets_the_name_and_checks_it` |
 | volumes-S101 | New Volume: Create with a name that has a problem does nothing | P1 | `volumes_s101_new_volume_create_tapped_with_a_bad_name_does_nothing` |
-| volumes-S102 | New Volume: Create makes the volume; the sheet hands it to the page, which adds it in order, selects it and says so | P1 | `volumes_s102_new_volume_created_adds_the_volume_and_selects_it` |
+| volumes-S102 | New Volume: Create closes the sheet at once and starts a job; the row "Creating…" runs in the list, then the page reloads, selects the volume (if nothing was) and says so (round 2) | P1 | `volumes_s102_new_volume_create_closes_the_sheet_and_the_row_runs_in_the_list` |
 | volumes-S103 | New Volume: Create is allowed with an empty name; Docker picks one | P1 | `volumes_s103_new_volume_create_with_an_empty_name_lets_docker_pick_one` |
-| volumes-S104 | New Volume: a failed create stays in the sheet with the engine's words; typing again drops them (Swift S11) | P1 | `volumes_s104_new_volume_create_failed_keeps_the_sheet_with_the_message` |
-| volumes-S105 | New Volume: a cancelled create shows no failure | P1 | `volumes_s105_new_volume_create_failed_with_a_cancel_shows_nothing` |
+| volumes-S104 | A failed create is a row with the engine's words, Retry and Edit…; Edit… opens the sheet with the name kept (round 2; Swift S11) | P1 | `volumes_s104_new_volume_create_failed_is_a_row_with_retry_and_edit` |
+| volumes-S105 | Dismiss takes a failed row away; a Cancel shows no failure (round 2) | P1 | `volumes_s105_dismiss_takes_a_failed_row_away_and_a_cancel_shows_no_failure` |
 | volumes-S106 | New Volume: Cancel tells the page, which closes the sheet without a toast | P1 | `volumes_s106_new_volume_cancel_tapped_closes_the_sheet` |
 | volumes-S107 | New Volume: swiping the sheet away dismisses it | P1 | `volumes_s107_create_dismiss_closes_the_sheet` |
 | volumes-S108 | New Volume: Import from File asks for a path (only with a good name); a path is typed; no file closes the field | P1 | `volumes_s108_new_volume_import_tapped_asks_for_a_file_path` |
 | volumes-S109 | New Volume: choosing a file with a name that has a problem does nothing | P1 | `volumes_s109_new_volume_import_file_chosen_with_a_bad_name_does_nothing` |
-| volumes-S110 | New Volume: an import shows its progress, makes the volume and the page selects it (Swift S27) | P1 | `volumes_s110_new_volume_import_progressed_shows_progress_then_the_page_adds_the_volume` |
-| volumes-S111 | New Volume: a progress step with no volume made (and no file) only records the progress | P1 | `volumes_s111_new_volume_import_progressed_without_a_made_volume_only_records` |
-| volumes-S112 | New Volume: an archive Docker cannot unpack fails in the sheet with its recovery hint; a second try with a good one works | P1 | `volumes_s112_new_volume_import_failure_stays_in_the_sheet_with_the_hint` |
-| volumes-S113 | New Volume: Cancel while an import runs stops it (the stream is dropped) and closes the sheet | P1 | `volumes_s113_new_volume_cancel_tapped_stops_a_running_import` |
-| volumes-S114 | New Volume: an error in the middle of an import is the failure; a cancel error is not | P1 | `volumes_s114_new_volume_import_stream_error_is_the_failure` |
-| volumes-S115 | New Volume: the delegate actions reach the page when sent directly: Created, Imported (replacing a row of the same name), Cancelled | P1 | `volumes_s115_new_volume_delegate_actions_are_handled_by_the_page` |
+| volumes-S110 | An import shows its progress in the list row, makes the volume and the page selects it (Swift S27; round 2) | P1 | `volumes_s110_new_volume_import_shows_its_progress_in_the_list` |
+| volumes-S112 | An archive Docker cannot unpack is a failed row with its recovery hint (round 2) | P1 | `volumes_s112_new_volume_import_failure_is_a_row_with_the_hint` |
+| volumes-S113 | Cancel on a running import row stops it (the stream is dropped) and removes the row (round 2) | P1 | `volumes_s113_cancel_on_a_running_import_row_stops_it` |
+| volumes-S114 | An error in the middle of an import is the failure row; a cancel is not | P1 | `volumes_s114_new_volume_import_stream_error_is_the_failure` |
+| volumes-S115 | The page ignores finished jobs of another machine (no reload, no toast, no selection) (round 2) | P1 | `volumes_s115_the_page_ignores_finished_jobs_of_another_target` |
 | volumes-S116 | New Volume: opens with the names in use once the list is read; not before, not without a machine | P1 | `volumes_s116_new_volume_tapped_opens_the_sheet_once_loaded` |
 | volumes-S117 | Page: appearing loads the list in name order and listens to events | P1 | `volumes_s117_on_appear_loads_and_listens` |
 | volumes-S118 | Page: appearing without a machine loads nothing | P1 | `volumes_s118_on_appear_without_a_machine_stays_idle` |

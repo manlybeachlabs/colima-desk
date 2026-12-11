@@ -94,6 +94,7 @@ Feature: Pull image
     Then its tags load into a picker with "latest" first
     And choosing a tag sets the reference to "postgres:<tag>"
 
+  # Rust app, owner round 2: Pull closes the sheet at once and the pull is a row in the list (images-S38). The sheet's progress below is the Swift app's, until it follows.
   Scenario: images-S17 Pull shows progress for every layer
     When the person presses Pull
     Then each layer shows its state ("Waiting", "Downloading 4 MB of 8 MB", "Done") with a bar
@@ -155,6 +156,7 @@ Feature: Engine off (T12, every Docker page)
     Given an image built for another architecture than the machine's
     Then its row carries a small badge with that architecture ("amd64")
 
+  # Rust app, owner round 2: Import is a row in the list, no sheet stays open (images-S40).
   Scenario: images-S30 Import an image
     When the person chooses Import… (⇧⌘I) and picks a docker save archive
     Then a sheet shows the bytes sent, then names what Docker loaded, and the list is read again
@@ -201,7 +203,8 @@ One key map on Images, Volumes and Networks: Command-N New (Pull Image here), Co
 
 The Rust page (`crates/desk_ui/src/images`, state in `crates/desk_state/src/images.rs`) is the same page as the Swift one. Differences that come from the platform, all on purpose:
 
-- **Import takes a path.** There is no portable file picker, so Import opens a sheet with a path field; the Import button is off while it is empty.
+- **Import takes a path.** There is no portable file picker, so Import opens a sheet with a path field; the Import button is off while it is empty. Pressing Import closes it at once and the load is a row in the list (images-S40).
+- **Slow work runs in the list, not in a sheet** (owner round 2; the rule is in [rust-page-contract.md](rust-page-contract.md), "Work that takes time"). The Pull sheet keeps the search, the tags and the check of the name; its Pull button closes it at once. The pull and the import are jobs of the window (`desk_state::jobs`), so they go on while the person opens other pages and sheets, and the row is there when the person comes back. Where each job's words and buttons live: images-S38 to images-S41. The Swift app keeps the progress in the sheet until it follows.
 - **The Terminal tab is a placeholder** until the kit terminal view lands (marked `KIT-SWAP` in the code); Info and Files are complete.
 - **Engine-off is read from the error.** A stopped machine or an unreachable Docker gives "<machine> is stopped" with Start; a missing machine gives "No Colima machine yet"; a missing Colima gives "Colima is not installed". Start calls the machines client, then the list is read again.
 - **Run opens New Container** on the Containers page with the reference as the selection `new?image=<reference>`.
@@ -213,7 +216,7 @@ The Rust page (`crates/desk_ui/src/images`, state in `crates/desk_state/src/imag
     Given the list is loaded
     When Import Image is pressed
     Then a sheet asks for the archive path; Import is off while the field is empty
-    And with a path the bytes are sent with "Importing x.tar… A of B", then the names Docker loaded are shown with Done
+    And with a path, Import closes the sheet at once and the load is a row in the list (images-S40)
 
   Scenario: images-S35 Terminal tab placeholder (Rust)
     Given an image is selected
@@ -228,4 +231,32 @@ The Rust page (`crates/desk_ui/src/images`, state in `crates/desk_state/src/imag
   Scenario: images-S37 A host where no image is in use still lists its images (explore test of beta.3, E4)
     Given every image is unused
     Then the "Unused" fold is open at first, so the page is never a lone header, and pressing its header neither folds it nor closes a selected image's detail
+
+  Scenario: images-S38 Pull closes the sheet at once and the pull is a row in the list (Rust, owner round 2)
+    Given the Pull Image sheet has a reference that passes its check
+    When the person presses Pull
+    Then the sheet is gone at once (an empty or malformed reference keeps Pull dimmed and the sheet open, with its words)
+    And a row stands above the list: the reference as its name, "Contacting the registry", then "Pulling postgres:16 · 12 of 40 MB" (bytes summed over the layers that said their size) with a thin bar, and a Cancel button
+    And the app stays usable: other pages and sheets open, a second pull can start, and the sidebar item Images shows the running count (a small accent number) on every page
+    And when the pull ends the row says "Pulled postgres:16" for a few seconds, the page's toast says the same, and the list reads again with the new image in it
+    And when the person comes back to Images from another page while it pulls, the row is there
+
+  Scenario: images-S39 A failed pull is a failed row with Retry and Edit… (Rust, owner round 2)
+    Given the repository does not exist
+    Then the row turns red: "Can't find acme/does-not-exist. Check the name, or sign in with docker login for a private image." and Docker's own text after it (a network failure: "Can't reach the registry for redis. Check your internet connection and try again.")
+    And Retry runs the pull again at once; Edit… takes the row away and opens the Pull sheet with the reference as typed; Dismiss takes the row away
+    And Cancel on a running row stops the pull and takes the row away
+
+  Scenario: images-S40 Import is a row in the list (Rust, owner round 2)
+    When the person presses Import in the path sheet
+    Then the sheet is gone at once and a row says "Importing x.tar… 2.1 MB of 4.0 MB" with a bar and Cancel
+    And when it ends the row says what Docker loaded ("Imported redis:8") and the list reads again
+    And a bad archive turns the row into a failed row with the reason in plain words ("Docker could not load this file: unexpected EOF. Choose an archive made by docker save") and Retry and Dismiss (no Edit…: there is nothing typed to edit; choosing another file is Import again)
+
+  Scenario: images-S41 The window's jobs outlive the page (Rust, owner round 2)
+    Given a pull is running and the person opens Containers
+    Then the pull is not stopped (the page's effects stop with its view; the jobs are the window's)
+    And when Images is built again, the row is in the list, running or done
 ```
+
+Rust ids added: `images.jobs` (the rows above the list), `images.job.<n>` (the row; its text is "name — words"), `images.job.<n>.cancel|retry|edit|dismiss`; the sidebar's running count is `shell.running.images`. Gone from the Rust sheet: `images-pull-layer-<id>`, `images-pull-close`, `images-pull-retry`, `images-import-done`, `images-import-close`, `images-import-another`. Named states for pictures: `pull-job-running`, `pull-job-failed`, `pull-job-done`, `import-job-running`, `import-job-failed` (they replace `pull-progress`, `pull-done`, `pull-failed`, `import-sending`, `import-done`, `import-failed`).

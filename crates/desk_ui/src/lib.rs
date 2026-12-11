@@ -9,6 +9,7 @@
 //!
 //! A page job writes only `src/<page>/**` (here) and `desk_state/src/<page>.rs`; the contract is in `docs/rust-page-contract.md`.
 
+pub mod job_row;
 pub mod launch;
 pub mod pages;
 pub mod placeholder;

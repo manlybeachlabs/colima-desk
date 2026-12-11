@@ -10,9 +10,10 @@
 use crate::app::Page;
 use crate::compose::{PresentationAction, Presents, Reduce, Reducer, ReducerExt};
 use crate::deps::NavigationRequest;
+use crate::jobs::{finished_ids, Job, JobId, JobKind, JobPage, Jobs, JobsAction, JobsState};
 use crate::{case_path, Effect, Shared};
 use desk_model::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
@@ -227,23 +228,11 @@ pub enum SheetLoad {
     Failed(String),
 }
 
-/// A create once Create is pressed: the form becomes the steps of the create.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Phase {
-    Form,
-    Creating,
-    Failed(DeskError),
-}
-
 /// A question asked over the sheet.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Confirm {
-    StopCreating,
-    DeleteAndTryAgain,
     /// The one notice before Kubernetes turns on or off for a running machine.
-    Kubernetes {
-        turning_on: bool,
-    },
+    Kubernetes { turning_on: bool },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -254,15 +243,13 @@ pub struct SheetState {
     pub host: Option<HostResources>,
     pub existing_names: Vec<String>,
     pub load: SheetLoad,
-    pub is_saving: bool,
-    pub save_error: Option<String>,
     /// Edit only: the machine runs now (a save restarts it, else starts it).
     pub machine_running: bool,
     pub new_mount_path: String,
     pub advanced_open: bool,
-    pub phase: Phase,
     pub confirm: Option<Confirm>,
-    pub leftover: bool,
+    /// What was typed before a failed row's Edit…: the sheet opens with it instead of the defaults (or the machine's own settings).
+    pub typed: Option<MachineConfig>,
     /// Where docker commands go now, for the toggle's help.
     pub docker_target: Option<String>,
     /// Macs offer Krunkit and Apple Virtualization; Linux only QEMU (D-039; no vz or krunkit on Linux).
@@ -283,14 +270,11 @@ impl SheetState {
             host: None,
             existing_names: vec![],
             load: SheetLoad::Loading,
-            is_saving: false,
-            save_error: None,
             machine_running: false,
             new_mount_path: String::new(),
             advanced_open: false,
-            phase: Phase::Form,
             confirm: None,
-            leftover: false,
+            typed: None,
             docker_target: None,
             mac_engines,
         }
@@ -302,16 +286,12 @@ impl SheetState {
         self.is_new() && self.existing_names.is_empty()
     }
     pub fn title(&self) -> String {
-        match &self.phase {
-            Phase::Form => if self.is_new() {
-                "New Machine"
-            } else {
-                "Edit Machine"
-            }
-            .into(),
-            Phase::Creating => format!("Creating {}", self.config.name),
-            Phase::Failed(_) => format!("Couldn't create {}", self.config.name),
+        if self.is_new() {
+            "New Machine"
+        } else {
+            "Edit Machine"
         }
+        .into()
     }
     pub fn estimate(&self) -> Option<&'static str> {
         self.is_new().then(|| {
@@ -387,7 +367,6 @@ impl SheetState {
     }
     pub fn can_save(&self) -> bool {
         self.load == SheetLoad::Ready
-            && !self.is_saving
             && !self.config.name.is_empty()
             && self.name_problem().is_none()
             && self.has_changes()
@@ -410,16 +389,10 @@ impl SheetState {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SheetDelegate {
-    Saved(String),
     Cancelled,
+    /// The checks passed: the sheet closes at once and the page runs the create in the list (a background job).
     Create(MachineConfig),
-    Hide(String),
-    StopCreating(String),
-    TryAgain {
-        config: MachineConfig,
-        delete_first: bool,
-    },
-    /// A running machine's Kubernetes changed and the notice was confirmed: the page runs the edit.
+    /// The same for Save on an edit (a running machine restarts to apply it; Kubernetes was confirmed first when it changed).
     ApplyEdit(MachineConfig),
 }
 
@@ -451,22 +424,11 @@ pub enum SheetAction {
     MountTypeChanged(MountType),
     ActivateToggled(bool),
     AdvancedToggled,
-    /// The page reports the end of the create.
-    CreateFinished {
-        error: Option<DeskError>,
-        leftover: bool,
-    },
-    HideTapped,
-    StopCreatingTapped,
-    KeepCreatingTapped,
-    StopCreatingConfirmed,
-    TryAgainTapped,
-    DeleteAndTryAgainConfirmed,
+    /// The Cancel of the question over the sheet.
+    ConfirmCancelled,
     CloseTapped,
     SaveTapped,
     KubernetesConfirmed,
-    Saved,
-    SaveFailed(String),
     CancelTapped,
     Delegate(SheetDelegate),
 }
@@ -491,7 +453,7 @@ fn sheet_logic(s: &mut SheetState, action: SheetAction) -> Effect<SheetAction> {
             if let Some(c) = config {
                 s.original = Some(c.clone());
                 s.config = c;
-            } else {
+            } else if s.typed.is_none() {
                 // A small Mac brings the defaults down (S39).
                 s.config.cpus = s.config.cpus.min(host.cpu_count.max(1));
                 s.config.memory_gib = s
@@ -499,6 +461,9 @@ fn sheet_logic(s: &mut SheetState, action: SheetAction) -> Effect<SheetAction> {
                     .memory_gib
                     .min(((host.memory_bytes / GIB) as f64).max(1.0));
                 s.config.activate = s.existing_names.is_empty();
+            }
+            if let Some(typed) = s.typed.take() {
+                s.config = typed;
             }
             s.host = Some(host);
             s.load = SheetLoad::Ready;
@@ -608,84 +573,27 @@ fn sheet_logic(s: &mut SheetState, action: SheetAction) -> Effect<SheetAction> {
             s.advanced_open = !s.advanced_open;
             Effect::none()
         }
-        CreateFinished { error, leftover } => {
-            match error {
-                None => {
-                    let name = s.config.name.clone();
-                    return Effect::send(Delegate(SheetDelegate::Saved(name)));
-                }
-                Some(e) => {
-                    s.phase = Phase::Failed(e);
-                    s.leftover = leftover;
-                }
-            }
-            Effect::none()
-        }
-        HideTapped => Effect::send(Delegate(SheetDelegate::Hide(s.config.name.clone()))),
-        StopCreatingTapped => {
-            s.confirm = Some(Confirm::StopCreating);
-            Effect::none()
-        }
-        KeepCreatingTapped => {
+        ConfirmCancelled => {
             s.confirm = None;
             Effect::none()
         }
-        StopCreatingConfirmed => {
-            s.confirm = None;
-            Effect::send(Delegate(SheetDelegate::StopCreating(s.config.name.clone())))
-        }
-        TryAgainTapped => {
-            if s.leftover {
-                s.confirm = Some(Confirm::DeleteAndTryAgain);
-                Effect::none()
-            } else {
-                s.phase = Phase::Creating;
-                Effect::send(Delegate(SheetDelegate::TryAgain {
-                    config: s.config.clone(),
-                    delete_first: false,
-                }))
-            }
-        }
-        DeleteAndTryAgainConfirmed => {
-            s.confirm = None;
-            s.phase = Phase::Creating;
-            Effect::send(Delegate(SheetDelegate::TryAgain {
-                config: s.config.clone(),
-                delete_first: true,
-            }))
-        }
-        CloseTapped | CancelTapped => {
-            if s.phase == Phase::Creating {
-                s.confirm = Some(Confirm::StopCreating);
-                return Effect::none();
-            }
-            Effect::send(Delegate(SheetDelegate::Cancelled))
-        }
+        CloseTapped | CancelTapped => Effect::send(Delegate(SheetDelegate::Cancelled)),
         SaveTapped => {
             if !s.can_save() {
                 return Effect::none();
             }
             if s.is_new() {
-                s.phase = Phase::Creating;
                 return Effect::send(Delegate(SheetDelegate::Create(s.config.clone())));
             }
             if let Some(on) = s.kubernetes_changed() {
                 s.confirm = Some(Confirm::Kubernetes { turning_on: on });
                 return Effect::none();
             }
-            s.is_saving = true;
-            s.save_error = None;
-            Effect::none() // the page runs the edit and answers Saved or SaveFailed
+            Effect::send(Delegate(SheetDelegate::ApplyEdit(s.config.clone())))
         }
         KubernetesConfirmed => {
             s.confirm = None;
             Effect::send(Delegate(SheetDelegate::ApplyEdit(s.config.clone())))
-        }
-        Saved => Effect::send(Delegate(SheetDelegate::Saved(s.config.name.clone()))),
-        SaveFailed(m) => {
-            s.is_saving = false;
-            s.save_error = Some(m);
-            Effect::none()
         }
         Delegate(_) => Effect::none(),
     }
@@ -794,11 +702,17 @@ pub struct MachinesState {
     pub delete: Presents<DeleteState>,
     pub kube_notice: Presents<KubeNotice>,
     pub sheet: Presents<SheetState>,
+    /// The app's background jobs: a create or an edit the sheet's button started runs there, not in the sheet.
+    pub jobs: Jobs,
+    /// The finished or failed jobs this page has already reacted to (a reload, a toast).
+    jobs_seen: BTreeSet<JobId>,
+    /// The question over the list: stop a create, or delete the partly made machine and try again.
+    pub question: Option<CreateQuestion>,
     pub detail: DetailState,
     pub toast: Option<String>,
-    /// Seconds since the create the page runs began (for "0:07").
+    /// Seconds since the create began (for "0:07"): the job's own clock.
     pub create_elapsed: u64,
-    /// The name of the create the page runs (it outlives the sheet).
+    /// The name of the create that runs now (the store's job: it outlives the sheet and the page).
     pub creating: Option<String>,
     /// What the create being run makes (the step view says it under its title).
     pub creating_config: Option<MachineConfig>,
@@ -810,7 +724,75 @@ pub struct MachinesState {
     pub error_details_open: bool,
 }
 
+/// A question over the Machines list about a create.
+#[derive(Clone, Debug, PartialEq)]
+pub enum CreateQuestion {
+    /// Stop creating this machine (its job): the partly made machine is deleted.
+    Stop(JobId),
+    /// Colima left a partly made machine: delete it and run the create again.
+    DeleteAndTryAgain(JobId),
+}
+
 impl MachinesState {
+    /// The window's jobs (the page's view hands them in; a state made by a test has a store of its own).
+    pub fn with_jobs(mut self, jobs: Jobs) -> Self {
+        self.jobs = jobs;
+        self.sync_jobs();
+        self
+    }
+
+    /// The jobs the Machines list shows as rows of their own: a failed create or edit, and a create whose machine is not in the list
+    /// yet. A machine that is in the list shows its progress in its own row (the operation list), as before.
+    pub fn job_rows(&self) -> Vec<Job> {
+        self.jobs
+            .rows(JobPage::Machines)
+            .into_iter()
+            .filter(|j| match &j.phase {
+                crate::jobs::JobPhase::Failed(_) => true,
+                crate::jobs::JobPhase::Running => {
+                    matches!(j.kind, JobKind::CreateMachine { .. })
+                        && self.machine(&j.kind.title()).is_none()
+                }
+                crate::jobs::JobPhase::Done(_) => false,
+            })
+            .collect()
+    }
+
+    /// The create that runs now, from the store.
+    pub fn creating_job(&self) -> Option<Job> {
+        self.jobs
+            .rows(JobPage::Machines)
+            .into_iter()
+            .find(|j| j.is_running() && matches!(j.kind, JobKind::CreateMachine { .. }))
+    }
+
+    /// `creating`, its configuration and its clock follow the store's running create.
+    pub fn sync_jobs(&mut self) {
+        self.sync_from(&self.jobs.state());
+    }
+
+    fn sync_from(&mut self, jobs: &JobsState) {
+        let job = jobs
+            .rows(JobPage::Machines)
+            .into_iter()
+            .find(|j| j.is_running() && matches!(j.kind, JobKind::CreateMachine { .. }));
+        match job {
+            Some(Job {
+                kind: JobKind::CreateMachine { config, .. },
+                elapsed,
+                ..
+            }) => {
+                self.creating = Some(config.name.clone());
+                self.creating_config = Some(*config);
+                self.create_elapsed = elapsed;
+            }
+            _ => {
+                self.creating = None;
+                self.creating_config = None;
+            }
+        }
+    }
+
     pub fn new(target: Shared<Option<TargetId>>) -> Self {
         MachinesState {
             target,
@@ -827,6 +809,9 @@ impl MachinesState {
             delete: Presents::none(),
             kube_notice: Presents::none(),
             sheet: Presents::none(),
+            jobs: Jobs::default(),
+            jobs_seen: BTreeSet::new(),
+            question: None,
             detail: DetailState::default(),
             toast: None,
             create_elapsed: 0,
@@ -957,16 +942,19 @@ pub enum Action {
         mode: SheetMode,
         result: Result<SheetLoadReply, DeskError>,
     },
-    CreateFinished {
-        name: String,
-        result: Result<(), DeskError>,
-        leftover: bool,
-    },
-    EditFinished {
-        name: String,
-        result: Result<(), DeskError>,
-    },
-    Tick,
+    /// The app's jobs changed (the page follows them while it is on show).
+    JobsChanged(JobsState),
+    /// "Cancel…" on the machine being created: the question first.
+    StopCreatingTapped,
+    KeepCreatingTapped,
+    StopCreatingConfirmed,
+    /// A failed row's Retry (a question first when a partly made machine is left).
+    RetryJobTapped(JobId),
+    DeleteAndTryAgainConfirmed,
+    /// A failed row's Edit…: the sheet again, with what was typed.
+    EditJobTapped(JobId),
+    /// A failed row's Dismiss.
+    DismissJobTapped(JobId),
     DetailLoaded {
         name: String,
         config: Option<MachineConfig>,
@@ -1010,7 +998,7 @@ enum CancelID {
     Usage,
     Logs,
     Terminal,
-    Ticker,
+    Jobs,
     Toast,
     Target,
 }
@@ -1150,16 +1138,6 @@ fn open_terminal(name: String) -> Effect<Action> {
     .cancellable(CancelID::Terminal, true)
 }
 
-fn ticker() -> Effect<Action> {
-    Effect::run_with("create clock", |deps, send| async move {
-        loop {
-            deps.clock.sleep(Duration::from_secs(1)).await;
-            send.send(Action::Tick);
-        }
-    })
-    .cancellable(CancelID::Ticker, true)
-}
-
 fn toast(state: &mut MachinesState, text: impl Into<String>) -> Effect<Action> {
     state.toast = Some(text.into());
     Effect::run_with("toast timeout", |deps, send| async move {
@@ -1261,7 +1239,10 @@ fn logic(state: &mut MachinesState, action: Action) -> Effect<Action> {
                     .and_then(|c| c.into_iter().find(|c| c.is_current).map(|c| c.name));
                 send.send(Action::DockerTargetLoaded(t));
             });
-            Effect::merge([load(state), ops, docker])
+            let follow = Effect::observe_jobs("follow jobs", &state.jobs, Action::JobsChanged)
+                .cancellable(CancelID::Jobs, true);
+            state.sync_jobs();
+            Effect::merge([load(state), ops, docker, follow])
         }
         Action::OnDisappear => Effect::merge([
             Effect::cancel(CancelID::Target),
@@ -1269,7 +1250,7 @@ fn logic(state: &mut MachinesState, action: Action) -> Effect<Action> {
             Effect::cancel(CancelID::Usage),
             Effect::cancel(CancelID::Logs),
             Effect::cancel(CancelID::Terminal),
-            Effect::cancel(CancelID::Ticker),
+            Effect::cancel(CancelID::Jobs),
             Effect::cancel(CancelID::Detail),
             Effect::cancel(CancelID::Load),
         ]),
@@ -1526,134 +1507,89 @@ fn logic(state: &mut MachinesState, action: Action) -> Effect<Action> {
             };
             sheet_effect_for(name)
         }
-        Action::Sheet(PresentationAction::Presented(SheetAction::SaveTapped)) => {
-            // The child already marked it saving (an edit); run the edit.
-            let Some(s) = state.sheet.as_ref() else {
-                return Effect::none();
-            };
-            if s.is_new() || !s.is_saving {
-                return Effect::none();
-            }
-            run_edit(s.config.clone(), true)
-        }
         Action::Sheet(PresentationAction::Presented(SheetAction::Delegate(d))) => match d {
             SheetDelegate::Cancelled => {
                 state.sheet.dismiss();
                 Effect::none()
             }
-            SheetDelegate::Saved(name) => {
+            // The sheet's checks passed: it closes at once and the work shows in the list.
+            SheetDelegate::Create(config) => {
                 state.sheet.dismiss();
-                state.creating = None;
-                let text = if state.machines.is_empty() {
-                    format!("{name} is ready. docker commands now use it.")
-                } else {
-                    format!("{name} is ready")
-                };
-                Effect::merge([
-                    toast(state, text),
-                    load(state),
-                    Effect::cancel(CancelID::Ticker),
-                ])
-            }
-            SheetDelegate::Hide(_) => {
-                state.sheet.dismiss();
-                Effect::none()
-            }
-            SheetDelegate::Create(config)
-            | SheetDelegate::TryAgain {
-                config,
-                delete_first: false,
-            } => run_create(state, config, false),
-            SheetDelegate::TryAgain {
-                config,
-                delete_first: true,
-            } => run_create(state, config, true),
-            SheetDelegate::StopCreating(name) => {
-                state.sheet.dismiss();
-                state.creating = None;
-                let id = state.op_of(&name).map(|o| o.id.clone());
-                Effect::merge([
-                    Effect::cancel(CancelID::Ticker),
-                    Effect::run_with("stop create", move |deps, send| async move {
-                        if let Some(id) = id {
-                            let _ = deps.clients.operations.cancel(&id).await;
-                        }
-                        let _ = deps
-                            .clients
-                            .machines
-                            .delete(&TargetId::colima(&name), true)
-                            .await;
-                        send.send(Action::RetryTapped);
-                    }),
-                ])
+                start_create(state, config)
             }
             SheetDelegate::ApplyEdit(config) => {
                 state.sheet.dismiss();
-                run_edit(config, false)
+                let name = config.name.clone();
+                state.row_errors.remove(&name);
+                start_job(
+                    state,
+                    JobKind::EditMachine {
+                        config: Box::new(config),
+                    },
+                );
+                Effect::none()
             }
         },
         Action::Sheet(_) => Effect::none(),
-        Action::CreateFinished {
-            name,
-            result,
-            leftover,
-        } => {
-            let mut fx = vec![load(state)];
-            if state.sheet.is_presented() {
-                let a = match &result {
-                    Ok(()) => SheetAction::CreateFinished {
-                        error: None,
-                        leftover: false,
-                    },
-                    Err(e) => SheetAction::CreateFinished {
-                        error: Some(e.clone()),
-                        leftover,
-                    },
-                };
-                fx.push(Effect::send(Action::Sheet(PresentationAction::Presented(
-                    a,
-                ))));
-            } else {
-                state.creating = None;
-                fx.push(Effect::cancel(CancelID::Ticker));
-                match result {
-                    Ok(()) => {
-                        let text = format!("{name} is ready");
-                        fx.push(toast(state, text));
-                    }
-                    Err(e) => {
-                        let text = failure_text(&e);
-                        state.row_errors.insert(name, text.clone());
-                        fx.push(toast(state, text));
-                    }
-                }
+        Action::JobsChanged(jobs) => jobs_changed(state, &jobs),
+        Action::StopCreatingTapped => {
+            if let Some(job) = state.creating_job() {
+                state.question = Some(CreateQuestion::Stop(job.id));
             }
-            Effect::merge(fx)
+            Effect::none()
         }
-        Action::EditFinished { name, result } => match result {
-            Ok(()) => {
-                if state.sheet.is_presented() {
-                    Effect::send(Action::Sheet(PresentationAction::Presented(
-                        SheetAction::Saved,
-                    )))
-                } else {
-                    Effect::merge([load(state), toast(state, format!("{name} is ready"))])
-                }
+        Action::KeepCreatingTapped => {
+            state.question = None;
+            Effect::none()
+        }
+        Action::StopCreatingConfirmed => {
+            state.question = None;
+            if let Some(job) = state.creating_job() {
+                state.jobs.send(JobsAction::Cancel(job.id));
             }
-            Err(e) => {
-                let text = failure_text(&e);
-                if state.sheet.is_presented() {
-                    Effect::send(Action::Sheet(PresentationAction::Presented(
-                        SheetAction::SaveFailed(text),
-                    )))
-                } else {
-                    state.row_errors.insert(name, text.clone());
-                    toast(state, text)
-                }
+            state.sync_jobs();
+            // The partly made machine goes: read the list again.
+            load(state)
+        }
+        Action::RetryJobTapped(id) => {
+            let Some(job) = state.jobs.state().job(id).cloned() else {
+                return Effect::none();
+            };
+            if job.leftover {
+                state.question = Some(CreateQuestion::DeleteAndTryAgain(id));
+                return Effect::none();
             }
+            retry_job(state, id)
+        }
+        Action::DeleteAndTryAgainConfirmed => match state.question.take() {
+            Some(CreateQuestion::DeleteAndTryAgain(id)) => retry_job(state, id),
+            _ => Effect::none(),
         },
-        Action::Tick => {
-            state.create_elapsed += 1;
+        Action::EditJobTapped(id) => {
+            let Some(job) = state.jobs.state().job(id).cloned().filter(|j| j.can_edit()) else {
+                return Effect::none();
+            };
+            let (config, new) = match job.kind {
+                JobKind::CreateMachine { config, .. } => (*config, true),
+                JobKind::EditMachine { config } => (*config, false),
+                _ => return Effect::none(),
+            };
+            state.jobs.send(JobsAction::Dismiss(id));
+            let name = config.name.clone();
+            let mut sheet = SheetState::new(
+                if new {
+                    SheetMode::Create
+                } else {
+                    SheetMode::Edit(name.clone())
+                },
+                state.mac_engines,
+            );
+            sheet.typed = Some(config);
+            state.sheet.present(sheet);
+            sheet_effect_for((!new).then_some(name))
+        }
+        Action::DismissJobTapped(id) => {
+            state.jobs.send(JobsAction::Dismiss(id));
             Effect::none()
         }
         Action::DetailLoaded {
@@ -1794,53 +1730,71 @@ fn logic(state: &mut MachinesState, action: Action) -> Effect<Action> {
     }
 }
 
-fn run_create(
-    state: &mut MachinesState,
-    config: MachineConfig,
-    delete_first: bool,
-) -> Effect<Action> {
+/// Create is pressed (after the sheet's checks): the machine is chosen and shown as it is made, and the job runs in the store.
+fn start_create(state: &mut MachinesState, config: MachineConfig) -> Effect<Action> {
     let name = config.name.clone();
-    state.creating = Some(name.clone());
-    state.creating_config = Some(config.clone());
-    state.create_elapsed = 0;
     state.row_errors.remove(&name);
     state.selection = Some(name.clone());
     state.target.set(Some(TargetId::colima(&name)));
     state.detail = DetailState::default();
-    let run = Effect::run_with("create machine", move |deps, send| async move {
-        if delete_first {
-            let _ = deps
-                .clients
-                .machines
-                .delete(&TargetId::colima(&name), true)
-                .await;
-        }
-        let result = deps.clients.machines.create(config).await.map(|_| ());
-        let leftover = if result.is_err() {
-            deps.clients
-                .machines
-                .list()
-                .await
-                .map(|l| l.iter().any(|m| m.name == name))
-                .unwrap_or(false)
-        } else {
-            false
-        };
-        send.send(Action::CreateFinished {
-            name,
-            result,
-            leftover,
-        });
-    });
-    Effect::merge([run, ticker()])
+    start_job(
+        state,
+        JobKind::CreateMachine {
+            config: Box::new(config),
+            delete_first: false,
+        },
+    );
+    Effect::none()
 }
 
-fn run_edit(config: MachineConfig, _from_sheet: bool) -> Effect<Action> {
-    let name = config.name.clone();
-    Effect::run_with("edit machine", move |deps, send| async move {
-        let result = deps.clients.machines.edit(config).await;
-        send.send(Action::EditFinished { name, result });
-    })
+fn start_job(state: &mut MachinesState, kind: JobKind) {
+    let name = kind.title();
+    state.jobs.send(JobsAction::Start {
+        kind,
+        target: TargetId::colima(&name),
+        host_name: name,
+    });
+    state.sync_jobs();
+}
+
+fn retry_job(state: &mut MachinesState, id: JobId) -> Effect<Action> {
+    let name = state.jobs.state().job(id).map(|j| j.kind.title());
+    if let Some(name) = name {
+        state.row_errors.remove(&name);
+    }
+    state.jobs.send(JobsAction::Retry(id));
+    state.sync_jobs();
+    Effect::none()
+}
+
+/// A job changed: the creating machine and its clock follow it; a job of this page that finished or failed since the last time reads the
+/// list again, and a finished one says so.
+fn jobs_changed(state: &mut MachinesState, jobs: &JobsState) -> Effect<Action> {
+    state.sync_from(jobs);
+    let now: BTreeSet<JobId> = jobs
+        .rows(JobPage::Machines)
+        .iter()
+        .filter(|j| !j.is_running())
+        .map(|j| j.id)
+        .collect();
+    // A job that runs again (Retry) is news again when it ends.
+    state.jobs_seen.retain(|id| now.contains(id));
+    let fresh: Vec<JobId> = now
+        .into_iter()
+        .filter(|id| !state.jobs_seen.contains(id))
+        .collect();
+    if fresh.is_empty() {
+        return Effect::none();
+    }
+    let mut fx = vec![load(state)];
+    let done = finished_ids(jobs, JobPage::Machines);
+    for id in fresh {
+        state.jobs_seen.insert(id);
+        if let (true, Some(job)) = (done.contains(&id), jobs.job(id)) {
+            fx.push(toast(state, job.line()));
+        }
+    }
+    Effect::merge(fx)
 }
 
 fn kubernetes_edit(state: &MachinesState, name: &str, on: bool) -> Effect<Action> {
@@ -1854,5 +1808,13 @@ fn kubernetes_edit(state: &MachinesState, name: &str, on: bool) -> Effect<Action
     if !on {
         config.kubernetes_version = None;
     }
-    run_edit(config, false)
+    // The restart runs in the store, so it goes on while another page is open.
+    state.jobs.send(JobsAction::Start {
+        kind: JobKind::EditMachine {
+            config: Box::new(config),
+        },
+        target: TargetId::colima(name),
+        host_name: name.to_string(),
+    });
+    Effect::none()
 }

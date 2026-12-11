@@ -1,0 +1,72 @@
+{
+  "name": "volumes-background",
+  "tags": [
+    "volumes",
+    "sheet",
+    "background",
+    "bg1"
+  ],
+  "steps": [
+    {
+      "launch": {
+        "world": "busy-20",
+        "page": "volumes",
+        "appearance": "light"
+      }
+    },
+    {
+      "waitFor": "page.volumes"
+    },
+    {
+      "note": "Create closes the sheet at once; the work is a row above the list (owner round 2)"
+    },
+    {
+      "press": "volumes-new"
+    },
+    {
+      "waitFor": "volumes-new-name"
+    },
+    {
+      "type": "bgvol"
+    },
+    {
+      "key": "enter"
+    },
+    {
+      "expectAbsent": "volumes-new-name"
+    },
+    {
+      "waitFor": "volumes.job.1"
+    },
+    {
+      "note": "The app stays usable: open another page while it works, then come back"
+    },
+    {
+      "press": "sidebar.images"
+    },
+    {
+      "waitFor": "page.images"
+    },
+    {
+      "press": "sidebar.volumes"
+    },
+    {
+      "waitFor": "page.volumes"
+    },
+    {
+      "note": "The volume is in the list (the row said Created for a few seconds); search for it, the list is long"
+    },
+    {
+      "press": "volumes.search"
+    },
+    {
+      "type": "bgvol"
+    },
+    {
+      "waitFor": "volumes-row-bgvol"
+    },
+    {
+      "quit": {}
+    }
+  ]
+}

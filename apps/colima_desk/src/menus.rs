@@ -407,7 +407,13 @@ mod tests {
         assert!(seen.contains("cmd-,"));
         assert!(seen.contains("cmd-q"));
         assert!(seen.contains("cmd-1"));
-        assert!(seen.contains("ctrl-cmd-s"));
+        // Toggle Sidebar is ⌃⌘S on the Mac and Ctrl+B elsewhere (`sidebar_chord`): the chord of the system the test runs on.
+        let sidebar = if Platform::current().is_mac() {
+            "ctrl-cmd-s"
+        } else {
+            "cmd-b"
+        };
+        assert!(seen.contains(sidebar), "{sidebar} missing: {seen:?}");
     }
 
     #[test]

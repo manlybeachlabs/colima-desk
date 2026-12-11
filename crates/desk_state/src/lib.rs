@@ -28,6 +28,7 @@ pub mod first_run;
 pub mod fleet;
 pub mod images;
 pub mod install;
+pub mod jobs;
 pub mod kube;
 pub mod machines;
 pub mod menubar;
@@ -52,6 +53,7 @@ pub use deps::{
 };
 pub use effect::{CancelId, Effect, Sender};
 pub use host::{DetachedHost, FnHost, HostClient, HostRequest, RecordingHost, Reply};
+pub use jobs::{Job, JobId, JobKind, JobPage, JobPhase, Jobs, JobsAction, JobsState};
 pub use select::{Selection, Sort, SortDir};
 pub use shared::Shared;
 pub use store::{Engine, Spawn, Store, Subscription, ThreadSpawn};

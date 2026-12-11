@@ -65,6 +65,14 @@ pub fn picture(spec: &Spec) -> Result<RgbaImage> {
     let appearance = spec.appearance;
     cx.update(|app| -> Result<()> {
         register_fonts(app).context("registering the bundled fonts")?;
+        // Pictures are drawn in Inter at the design's size, the same on every machine (the baselines); `COLIMA_DESK_FONT=<family>` and
+        // `COLIMA_DESK_TEXT_SCALE=<n>` draw them as the app draws on a desktop with that UI font ("Ubuntu Sans" and 1.128 for Ubuntu).
+        if let Some(family) = std::env::var("COLIMA_DESK_FONT")
+            .ok()
+            .filter(|f| !f.trim().is_empty())
+        {
+            castle_kit::use_text_family(app.text_system(), Some(&family));
+        }
         castle_kit::gpui_base::init(app);
         app.set_global(Theme::new(appearance));
         Ok(())

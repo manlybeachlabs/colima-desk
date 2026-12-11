@@ -126,6 +126,9 @@ pub struct Shell {
     pub(crate) root: RootState,
     /// The slots of the page on show (a new handle each time a page is built).
     pub(crate) slots: ToolbarSlots,
+    /// The window's background jobs (`desk_state::jobs`).
+    pub(crate) jobs: desk_state::Jobs,
+    _jobs_task: Option<gpui::Task<()>>,
     page_view: AnyView,
     /// What the page view was built for: the page, the target (none for a page that follows the shared target, which is built once),
     /// and why there is no target.
@@ -224,6 +227,25 @@ impl Shell {
         window.focus(&focus, cx);
         let slots = ToolbarSlots::new();
         let navigator = desk_state::Navigator::new();
+        // The window's background jobs live as long as the window: a page that goes takes none of them with it. A picture's clock
+        // stands still, so a finished row stays for the shot.
+        let jobs = desk_state::Jobs::new(
+            if env.state.is_some() {
+                Deps::live(env.clients.clone()).with_test_clock()
+            } else {
+                Deps::live(env.clients.clone())
+            },
+            std::sync::Arc::new(crate::runtime::GpuiSpawn::new(cx)),
+        );
+        // The sidebar's running counts follow the jobs.
+        let changes = jobs.changes();
+        let jobs_task = cx.spawn(async move |this, cx| {
+            while changes.recv().await.is_ok() {
+                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                    break;
+                }
+            }
+        });
         let state = ShellState {
             page: first,
             sidebar_open: shell_state.as_deref() != Some("sidebar-hidden"),
@@ -288,9 +310,12 @@ impl Shell {
                 &slots,
                 cx.entity_id(),
                 &navigator,
+                &jobs,
                 window,
                 cx,
             ),
+            jobs: jobs.clone(),
+            _jobs_task: Some(jobs_task),
             root,
             slots,
             built_for: (first, None, Some(NoTarget::Loading), None),
@@ -339,6 +364,7 @@ impl Shell {
         slots: &ToolbarSlots,
         owner: EntityId,
         navigator: &desk_state::Navigator,
+        jobs: &desk_state::Jobs,
         window: &mut Window,
         cx: &mut gpui::App,
     ) -> AnyView {
@@ -352,6 +378,7 @@ impl Shell {
             no_target,
             state,
             toolbar: slots.clone(),
+            jobs: jobs.clone(),
         };
         (entry(page).view)(&page_env, window, cx)
     }
@@ -418,6 +445,11 @@ impl Shell {
 
     pub fn page(&self) -> PageId {
         PageId::from_id(self.root.shell.page.id()).unwrap_or(PageId::Containers)
+    }
+
+    /// The window's background jobs (what a sheet's main button started); the sidebar counts the running ones.
+    pub fn jobs(&self) -> desk_state::Jobs {
+        self.jobs.clone()
     }
 
     /// The navigator the shell listens on (the pages get it as `PageEnv::toolbar.navigator()`).
@@ -1043,6 +1075,7 @@ impl Render for Shell {
                 &self.slots,
                 cx.entity_id(),
                 &self.navigator,
+                &self.jobs,
                 window,
                 cx,
             );

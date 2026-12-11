@@ -329,7 +329,8 @@ pub fn menu_row(
 }
 
 fn sized(el: gpui::Div, points: f32) -> gpui::Div {
-    el.text_size(px(points)).font_family("Inter")
+    el.text_size(px(castle_tokens::scaled(points)))
+        .font_family(castle_tokens::text_family())
 }
 
 /// One row of a choice menu (`ChoiceRowView`): the title (16 pt) with a sentence (15 pt) under it, the accent check on the chosen

@@ -21,8 +21,7 @@ use castle_tokens::{color, metrics, TextStyle};
 use desk_model::TargetId;
 use desk_state::images::{
     arch_badge, direction, fmt, is_engine_off, Action, DetailTab, Dialog, FilesAction, ImageRow,
-    ImagesState, ImportAction, ImportPhase, Layer, Phase, PullAction, PullPhase, PullState,
-    RefCheck, SortField,
+    ImagesState, Phase, PullAction, PullState, RefCheck, SortField,
 };
 use desk_state::{PresentationAction, Reducer};
 use gpui::{
@@ -40,7 +39,6 @@ enum SheetKind {
     Prune,
     Pull,
     ImportPath,
-    Importing,
 }
 
 type Step = fn(&mut ImagesState);
@@ -110,7 +108,7 @@ impl ImagesView {
             }
         })
         .detach();
-        let mut state = ImagesState::new(env.target_handle.clone());
+        let mut state = ImagesState::new(env.target_handle.clone()).with_jobs(env.jobs.clone());
         let script = env.state.as_deref().map(script_for).unwrap_or_default();
         let forced_loading = env.state.as_deref() == Some("loading");
         let focus = cx.focus_handle();
@@ -252,8 +250,6 @@ impl ImagesView {
             Some(SheetKind::Pull)
         } else if self.state.import_path.is_some() {
             Some(SheetKind::ImportPath)
-        } else if self.state.importing.is_presented() {
-            Some(SheetKind::Importing)
         } else {
             None
         }
@@ -614,6 +610,27 @@ impl ImagesView {
                 &theme,
             ));
         }
+        // What the Pull and Import buttons started and is still going (or failed): rows above the list, so the app stays usable.
+        let actions = {
+            let row_action =
+                |make: fn(desk_state::JobId) -> Action| -> crate::job_row::JobRowAction {
+                    let me = me.clone();
+                    Rc::new(move |id, _, app| {
+                        me.update(app, |v, cx| v.dispatch(make(id), cx));
+                    })
+                };
+            crate::job_row::JobRowActions {
+                retry: row_action(Action::RetryJob),
+                edit: row_action(Action::EditJob),
+                cancel: row_action(Action::CancelJob),
+                dismiss: row_action(Action::DismissJob),
+            }
+        };
+        if let Some(jobs) =
+            crate::job_row::job_rows("images", &self.state.job_rows(), &actions, window, cx)
+        {
+            left = left.child(jobs);
+        }
         left = left.child(div().flex_1().min_h_0().child(table));
         let _ = direction(&self.state);
         let detail = self
@@ -883,74 +900,6 @@ impl ImagesView {
                     )
                     .into_any_element()
             }
-            SheetKind::Importing => {
-                let Some(imp) = self.state.importing.as_ref() else {
-                    return div().into_any_element();
-                };
-                let theme = cx.theme();
-                let name = imp
-                    .file
-                    .file_name()
-                    .map(|n| n.to_string_lossy().to_string())
-                    .unwrap_or_default();
-                let close = click(Action::Importing(PresentationAction::Presented(
-                    ImportAction::CloseTapped,
-                )));
-                let (message, buttons, bar): (String, Vec<SheetButton>, Option<f64>) =
-                    match &imp.phase {
-                        ImportPhase::Choosing => (format!("Importing {name}…"), vec![], None),
-                        ImportPhase::Sending { sent, total } => (
-                            if *total > 0 {
-                                format!(
-                                    "Importing {name}… {} of {}",
-                                    fmt::disk(*sent),
-                                    fmt::disk(*total)
-                                )
-                            } else {
-                                format!("Importing {name}…")
-                            },
-                            vec![SheetButton::new("Cancel", SheetRole::Cancel, close)
-                                .test_id("images-import-cancel")],
-                            (*total > 0).then(|| *sent as f64 / *total as f64),
-                        ),
-                        ImportPhase::Done(made) => (
-                            if made.is_empty() {
-                                "The image is loaded.".to_string()
-                            } else {
-                                format!("Loaded {}", made.join(", "))
-                            },
-                            vec![SheetButton::new("Done", SheetRole::Action, close)
-                                .default_button(true)
-                                .answers_escape(true)
-                                .test_id("images-import-done")],
-                            Some(1.0),
-                        ),
-                        ImportPhase::Failed(why) => (
-                            why.clone(),
-                            vec![
-                                SheetButton::new("Close", SheetRole::Cancel, close)
-                                    .test_id("images-import-close"),
-                                SheetButton::new(
-                                    "Choose Another File…",
-                                    SheetRole::Action,
-                                    click(Action::Importing(PresentationAction::Presented(
-                                        ImportAction::ChooseAnotherTapped,
-                                    ))),
-                                )
-                                .default_button(true)
-                                .test_id("images-import-another"),
-                            ],
-                            None,
-                        ),
-                    };
-                let mut sheet = Sheet::new("images-import-sheet", "Import Image", SheetWidth::Form)
-                    .message(message)
-                    .buttons(buttons);
-                if let Some(f) = bar {
-                    sheet = sheet.child(shared::bar(f, &theme).into_any_element());
-                }
-                sheet.into_any_element()
-            }
         }
     }
 
@@ -969,220 +918,138 @@ impl ImagesView {
             move |e: &gpui::ClickEvent, w: &mut Window, app: &mut App| c(e, w, app)
         };
         let mut sheet = Sheet::new("images-pull-sheet", "Pull Image", SheetWidth::Read);
-        match &pull.phase {
-            PullPhase::Form => {
-                let mut body = div().flex().flex_col().gap(px(metrics::S8)).child(
-                    castle_kit::forms::LabelledField::new(
-                        "images-pull-reference",
-                        "Image",
-                        &self.pull_ref,
-                    )
-                    .problem(match pull.check() {
-                        RefCheck::Problem(why) => Some(why),
-                        _ => None,
-                    })
-                    .build(window, cx),
+        {
+            let mut body = div().flex().flex_col().gap(px(metrics::S8)).child(
+                castle_kit::forms::LabelledField::new(
+                    "images-pull-reference",
+                    "Image",
+                    &self.pull_ref,
+                )
+                .problem(match pull.check() {
+                    RefCheck::Problem(why) => Some(why),
+                    _ => None,
+                })
+                .build(window, cx),
+            );
+            if let Some(notice) = &pull.hub_notice {
+                body = body.child(
+                    text_style(div(), TextStyle::Body)
+                        .text_color(theme.color(&color::ORANGE_INK))
+                        .child(notice.clone())
+                        .test_id("images-pull-offline"),
                 );
-                if let Some(notice) = &pull.hub_notice {
-                    body = body.child(
-                        text_style(div(), TextStyle::Body)
-                            .text_color(theme.color(&color::ORANGE_INK))
-                            .child(notice.clone())
-                            .test_id("images-pull-offline"),
-                    );
-                }
-                if !pull.results.is_empty() {
-                    let mut list = div()
-                        .flex()
-                        .flex_col()
-                        .rounded(px(metrics::RADIUS_CARD))
-                        .bg(theme.color(&color::CARD))
-                        .border(px(0.5))
-                        .border_color(theme.color(&color::SEP));
-                    for (n, result) in pull.results.iter().enumerate() {
-                        let c = send(
-                            me,
-                            sheet_action(PullAction::ResultTapped(result.clone())),
-                            d,
-                        );
-                        list = list.child(
-                            div()
-                                .id(SharedString::from(format!("images-pull-result-{n}")))
-                                .px(px(12.0))
-                                .py(px(7.0))
-                                .cursor_pointer()
-                                .on_click(move |e, w, a| c(e, w, a))
-                                .flex()
-                                .flex_col()
-                                .child(
-                                    div()
-                                        .flex()
-                                        .flex_row()
-                                        .gap(px(8.0))
-                                        .child(
-                                            text_style(div(), TextStyle::BodyMedium)
-                                                .text_color(theme.color(&color::TEXT))
-                                                .child(result.name.clone()),
-                                        )
-                                        .children(result.official.then(|| {
-                                            castle_kit::text_badge(
-                                                "Official",
-                                                Tone::Accent,
-                                                false,
-                                                &theme,
-                                            )
-                                        })),
-                                )
-                                .child(
-                                    text_style(div(), TextStyle::Caption)
-                                        .text_color(theme.color(&color::TEXT2))
-                                        .truncate()
-                                        .child(result.description.clone()),
-                                )
-                                .test_id(format!("images-pull-result-{n}")),
-                        );
-                    }
-                    body = body.child(list);
-                } else if pull.is_searching {
-                    body = body.child(
-                        text_style(div(), TextStyle::Caption)
-                            .text_color(theme.color(&color::TEXT3))
-                            .child("Searching Docker Hub…"),
-                    );
-                }
-                if !pull.tags.is_empty() {
-                    let chosen = pull.selected_tag();
-                    body = body
-                        .child(castle_kit::validation::field_label("Tag", &theme))
-                        .child(
-                            div()
-                                .flex()
-                                .flex_row()
-                                .flex_wrap()
-                                .gap(px(6.0))
-                                .children(pull.tags.iter().take(14).map(|t| {
-                                    let c =
-                                        send(me, sheet_action(PullAction::TagPicked(t.clone())), d);
-                                    let on = chosen.as_deref() == Some(t.as_str());
-                                    div()
-                                        .id(SharedString::from(format!("images-pull-tag-{t}")))
-                                        .px(px(10.0))
-                                        .h(px(24.0))
-                                        .rounded_full()
-                                        .flex()
-                                        .items_center()
-                                        .cursor_pointer()
-                                        .bg(theme.color(if on {
-                                            &color::ACCENT_SOFT
-                                        } else {
-                                            &color::FILL
-                                        }))
-                                        .on_click(move |e, w, a| c(e, w, a))
-                                        .child(
-                                            text_style(div(), TextStyle::Caption)
-                                                .text_color(theme.color(if on {
-                                                    &color::LINK
-                                                } else {
-                                                    &color::TEXT
-                                                }))
-                                                .child(t.clone()),
-                                        )
-                                }))
-                                .test_id("images-pull-tags"),
-                        );
-                }
-                sheet = sheet.child(body.into_any_element()).buttons(vec![
-                    SheetButton::new("Cancel", SheetRole::Cancel, click(sheet_action_close()))
-                        .test_id("images-pull-cancel"),
-                    SheetButton::new(
-                        "Pull",
-                        SheetRole::Action,
-                        click(sheet_action(PullAction::PullTapped)),
-                    )
-                    .default_button(true)
-                    .enabled(pull.can_pull())
-                    .test_id("images-pull-start"),
-                ]);
             }
-            PullPhase::Pulling => {
-                let reference = pull.reference.trim().to_string();
-                let mut body = div()
+            if !pull.results.is_empty() {
+                let mut list = div()
                     .flex()
                     .flex_col()
-                    .gap(px(metrics::S8))
-                    .child(
-                        text_style(div(), TextStyle::CalloutSemibold)
-                            .text_color(theme.color(&color::TEXT))
-                            .child(format!("Pulling {reference}")),
-                    )
-                    .child(
-                        text_style(div(), TextStyle::Body)
-                            .text_color(theme.color(&color::TEXT2))
-                            .child(pull.overall.clone())
-                            .test_id("images-pull-overall"),
-                    )
-                    .child(shared::bar(pull.overall_fraction().unwrap_or(0.0), &theme));
-                if !pull.layers.is_empty() {
-                    body = body.child(layers_card(&pull.layers, &theme));
+                    .rounded(px(metrics::RADIUS_CARD))
+                    .bg(theme.color(&color::CARD))
+                    .border(px(0.5))
+                    .border_color(theme.color(&color::SEP));
+                for (n, result) in pull.results.iter().enumerate() {
+                    let c = send(
+                        me,
+                        sheet_action(PullAction::ResultTapped(result.clone())),
+                        d,
+                    );
+                    list = list.child(
+                        div()
+                            .id(SharedString::from(format!("images-pull-result-{n}")))
+                            .px(px(12.0))
+                            .py(px(7.0))
+                            .cursor_pointer()
+                            .on_click(move |e, w, a| c(e, w, a))
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .gap(px(8.0))
+                                    .child(
+                                        text_style(div(), TextStyle::BodyMedium)
+                                            .text_color(theme.color(&color::TEXT))
+                                            .child(result.name.clone()),
+                                    )
+                                    .children(result.official.then(|| {
+                                        castle_kit::text_badge(
+                                            "Official",
+                                            Tone::Accent,
+                                            false,
+                                            &theme,
+                                        )
+                                    })),
+                            )
+                            .child(
+                                text_style(div(), TextStyle::Caption)
+                                    .text_color(theme.color(&color::TEXT2))
+                                    .truncate()
+                                    .child(result.description.clone()),
+                            )
+                            .test_id(format!("images-pull-result-{n}")),
+                    );
                 }
-                sheet = sheet
-                    .child(body.into_any_element())
-                    .buttons(vec![SheetButton::new(
-                        "Cancel",
-                        SheetRole::Cancel,
-                        click(sheet_action(PullAction::CancelTapped)),
-                    )
-                    .test_id("images-pull-cancel")]);
+                body = body.child(list);
+            } else if pull.is_searching {
+                body = body.child(
+                    text_style(div(), TextStyle::Caption)
+                        .text_color(theme.color(&color::TEXT3))
+                        .child("Searching Docker Hub…"),
+                );
             }
-            PullPhase::Done(tagged) => {
-                sheet = sheet
-                    .message(format!("Pulled {tagged}"))
-                    .buttons(vec![SheetButton::new(
-                        "Done",
-                        SheetRole::Action,
-                        click(sheet_action(PullAction::CloseTapped)),
-                    )
-                    .default_button(true)
-                    .answers_escape(true)
-                    .test_id("images-pull-close")]);
+            if !pull.tags.is_empty() {
+                let chosen = pull.selected_tag();
+                body = body
+                    .child(castle_kit::validation::field_label("Tag", &theme))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .flex_wrap()
+                            .gap(px(6.0))
+                            .children(pull.tags.iter().take(14).map(|t| {
+                                let c = send(me, sheet_action(PullAction::TagPicked(t.clone())), d);
+                                let on = chosen.as_deref() == Some(t.as_str());
+                                div()
+                                    .id(SharedString::from(format!("images-pull-tag-{t}")))
+                                    .px(px(10.0))
+                                    .h(px(24.0))
+                                    .rounded_full()
+                                    .flex()
+                                    .items_center()
+                                    .cursor_pointer()
+                                    .bg(theme.color(if on {
+                                        &color::ACCENT_SOFT
+                                    } else {
+                                        &color::FILL
+                                    }))
+                                    .on_click(move |e, w, a| c(e, w, a))
+                                    .child(
+                                        text_style(div(), TextStyle::Caption)
+                                            .text_color(theme.color(if on {
+                                                &color::LINK
+                                            } else {
+                                                &color::TEXT
+                                            }))
+                                            .child(t.clone()),
+                                    )
+                            }))
+                            .test_id("images-pull-tags"),
+                    );
             }
-            PullPhase::Failed(f) => {
-                let body = div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(metrics::S8))
-                    .child(
-                        text_style(div(), TextStyle::CalloutSemibold)
-                            .text_color(theme.color(&color::TEXT))
-                            .child(f.title.clone()),
-                    )
-                    .child(
-                        text_style(div(), TextStyle::Body)
-                            .text_color(theme.color(&color::TEXT2))
-                            .child(f.hint.clone()),
-                    )
-                    .child(
-                        text_style(div(), TextStyle::Caption)
-                            .text_color(theme.color(&color::TEXT3))
-                            .child(format!("Details: {}", f.details)),
-                    )
-                    .test_id("images-pull-failed");
-                sheet = sheet.child(body.into_any_element()).buttons(vec![
-                    SheetButton::new(
-                        "Cancel",
-                        SheetRole::Cancel,
-                        click(sheet_action(PullAction::CloseTapped)),
-                    )
+            sheet = sheet.child(body.into_any_element()).buttons(vec![
+                SheetButton::new("Cancel", SheetRole::Cancel, click(sheet_action_close()))
                     .test_id("images-pull-cancel"),
-                    SheetButton::new(
-                        "Try Again",
-                        SheetRole::Action,
-                        click(sheet_action(PullAction::RetryTapped)),
-                    )
-                    .default_button(true)
-                    .test_id("images-pull-retry"),
-                ]);
-            }
+                SheetButton::new(
+                    "Pull",
+                    SheetRole::Action,
+                    click(sheet_action(PullAction::PullTapped)),
+                )
+                .default_button(true)
+                .enabled(pull.can_pull())
+                .test_id("images-pull-start"),
+            ]);
         }
         sheet.into_any_element()
     }
@@ -1190,52 +1057,6 @@ impl ImagesView {
 
 fn sheet_action_close() -> Action {
     Action::Pull(PresentationAction::Presented(PullAction::CloseTapped))
-}
-
-fn layers_card(layers: &[Layer], theme: &castle_kit::Theme) -> gpui::Div {
-    let mut card = div()
-        .flex()
-        .flex_col()
-        .rounded(px(metrics::RADIUS_CARD))
-        .bg(theme.color(&color::CARD))
-        .border(px(0.5))
-        .border_color(theme.color(&color::SEP));
-    for (i, l) in layers.iter().enumerate() {
-        let mut row = div()
-            .h(px(30.0))
-            .px(px(12.0))
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap(px(12.0))
-            .child(
-                text_style(div(), TextStyle::Mono)
-                    .text_color(theme.color(&color::TEXT2))
-                    .w(px(110.0))
-                    .child(l.id.clone()),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .child(shared::bar(l.fraction().unwrap_or(0.0), theme)),
-            )
-            .child(
-                text_style(div(), TextStyle::Caption)
-                    .text_color(theme.color(if l.is_done() {
-                        &color::GREEN_INK
-                    } else {
-                        &color::TEXT2
-                    }))
-                    .w(px(110.0))
-                    .text_right()
-                    .child(l.words()),
-            );
-        if i + 1 < layers.len() {
-            row = row.border_b(px(0.5)).border_color(theme.color(&color::SEP));
-        }
-        card = card.child(row.test_id(format!("images-pull-layer-{}", l.id)));
-    }
-    card
 }
 
 /// The Files tab with its folders pressable: shared with Volumes.
@@ -1375,72 +1196,13 @@ pub fn script_for(name: &str) -> Vec<Step> {
             );
             s.pull.present(p);
         }],
-        "pull-progress" => vec![|s| {
-            let mut p = PullState::new(target_of(s), "postgres:16");
-            p.phase = PullPhase::Pulling;
-            p.overall = "Pulling from postgres".into();
-            let layer = |id: &str, status: &str, c: Option<i64>, t: Option<i64>| Layer {
-                id: id.into(),
-                status: status.into(),
-                current: c,
-                total: t,
-            };
-            p.layers = vec![
-                layer("a3b1c9d2e4f5", "Pull complete", None, None),
-                layer(
-                    "b7c2d8e1f3a4",
-                    "Downloading",
-                    Some(5_000_000),
-                    Some(8_000_000),
-                ),
-                layer(
-                    "c9d3e5f7a1b2",
-                    "Downloading",
-                    Some(1_000_000),
-                    Some(8_000_000),
-                ),
-                layer("d1e4f6a8b3c5", "Pulling fs layer", None, None),
-            ];
-            s.pull.present(p);
-        }],
-        "pull-done" => vec![|s| {
-            let mut p = PullState::new(target_of(s), "postgres:16");
-            p.phase = PullPhase::Done("postgres:16".into());
-            s.pull.present(p);
-        }],
-        "pull-failed" => vec![|s| {
-            let mut p = PullState::new(target_of(s), "acme/does-not-exist");
-            p.phase = PullPhase::Failed(desk_state::images::PullFailure {
-                title: "Can't find acme/does-not-exist".into(),
-                hint: "Check the name, or sign in with docker login for a private image.".into(),
-                details: "pull access denied for acme/does-not-exist, repository does not exist"
-                    .into(),
-            });
-            s.pull.present(p);
-        }],
+        // The sheet is closed: the pull is a row above the list (a picture's own store never runs the work).
+        "pull-job-running" => vec![|s| seed_job(s, Seed::PullRunning)],
+        "pull-job-failed" => vec![|s| seed_job(s, Seed::PullFailed)],
+        "pull-job-done" => vec![|s| seed_job(s, Seed::PullDone)],
         "import-path" => vec![|s| s.import_path = Some(String::new())],
-        "import-sending" => vec![|s| {
-            s.importing.present(import_state(
-                s,
-                ImportPhase::Sending {
-                    sent: 2_100_000,
-                    total: 4_000_000,
-                },
-            ))
-        }],
-        "import-done" => vec![|s| {
-            s.importing
-                .present(import_state(s, ImportPhase::Done(vec!["redis:8".into()])))
-        }],
-        "import-failed" => vec![|s| {
-            s.importing.present(import_state(
-                s,
-                ImportPhase::Failed(
-                    "Docker could not unpack this file: unexpected EOF. Choose a .tar archive."
-                        .into(),
-                ),
-            ))
-        }],
+        "import-job-running" => vec![|s| seed_job(s, Seed::ImportRunning)],
+        "import-job-failed" => vec![|s| seed_job(s, Seed::ImportFailed)],
         "engine-off.stopped" | "engine-off.stopped-other" => {
             vec![|s| s.phase = Phase::Failed(desk_model::DeskError::machine_not_running("default"))]
         }
@@ -1505,12 +1267,80 @@ fn hub(name: &str, description: &str, official: bool) -> desk_model::HubImage {
     }
 }
 
-fn import_state(s: &ImagesState, phase: ImportPhase) -> desk_state::images::ImportState {
-    desk_state::images::ImportState {
+enum Seed {
+    PullRunning,
+    PullFailed,
+    PullDone,
+    ImportRunning,
+    ImportFailed,
+}
+
+/// A picture: one job row in a store that runs nothing, in the state the picture's name says.
+fn seed_job(s: &mut ImagesState, seed: Seed) {
+    use desk_model::{DeskError, ErrorCode, PullProgress, UploadProgress};
+    use desk_state::jobs::{JobKind, Jobs, JobsAction as J};
+    let jobs = Jobs::manual(desk_state::Deps::test()).0;
+    let kind = match seed {
+        Seed::PullRunning | Seed::PullDone => JobKind::PullImage {
+            reference: "postgres:16".into(),
+        },
+        Seed::PullFailed => JobKind::PullImage {
+            reference: "acme/does-not-exist".into(),
+        },
+        Seed::ImportRunning | Seed::ImportFailed => JobKind::ImportImage {
+            file: "/tmp/redis.tar".into(),
+        },
+    };
+    jobs.send(J::Start {
+        kind,
         target: target_of(s),
-        file: "/tmp/redis.tar".into(),
-        phase,
+        host_name: "default".into(),
+    });
+    let id = jobs.state().jobs[0].id;
+    match seed {
+        Seed::PullRunning => {
+            for (layer, c, t) in [
+                ("a3b1c9d2e4f5", 8_000_000, 8_000_000),
+                ("b7c2d8e1f3a4", 5_000_000, 8_000_000),
+                ("c9d3e5f7a1b2", 1_000_000, 24_000_000),
+            ] {
+                jobs.send(J::Pulled(
+                    id,
+                    PullProgress {
+                        layer: Some(layer.into()),
+                        status: "Downloading".into(),
+                        current_bytes: Some(c),
+                        total_bytes: Some(t),
+                    },
+                ));
+            }
+        }
+        Seed::PullFailed => jobs.send(J::Failed(
+            id,
+            DeskError::new(
+                ErrorCode::ImageNotFound,
+                "pull access denied for acme/does-not-exist, repository does not exist",
+            ),
+        )),
+        Seed::PullDone => jobs.send(J::Succeeded(id, "Pulled postgres:16".into())),
+        Seed::ImportRunning => jobs.send(J::Sent(
+            id,
+            UploadProgress {
+                sent_bytes: 2_100_000,
+                total_bytes: 4_000_000,
+                made: None,
+            },
+        )),
+        Seed::ImportFailed => jobs.send(J::Failed(
+            id,
+            DeskError::new(
+                ErrorCode::CommandFailed,
+                "Docker could not unpack this file: unexpected EOF",
+            )
+            .with_recovery("Choose a .tar archive"),
+        )),
     }
+    s.jobs = jobs;
 }
 
 fn sample_files() -> desk_state::images::FilesState {
@@ -1564,13 +1394,13 @@ pub const STATES: &[&str] = &[
     "pull-results",
     "pull-tags",
     "pull-offline",
-    "pull-progress",
-    "pull-done",
-    "pull-failed",
+    // The sheet closed, its work a row above the list: running, failed, done.
+    "pull-job-running",
+    "pull-job-failed",
+    "pull-job-done",
     "import-path",
-    "import-sending",
-    "import-done",
-    "import-failed",
+    "import-job-running",
+    "import-job-failed",
     "engine-off.stopped",
     "engine-off.stopped-other",
     "engine-off.none",

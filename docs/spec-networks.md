@@ -87,14 +87,18 @@ Feature: Create
     And "Create" is dimmed while the name is empty, has a character a network name cannot have, or is already taken
     And the problem shows in one sentence under the field
 
-  Scenario: networks-S13 Creating a network adds it and selects it
+  Scenario: networks-S13 Creating runs in the list and selects the network (changed in round 2: background work)
     Given the name "backend" is free
     When the person presses Create
-    Then the sheet closes, "backend" is in the list and selected, and a toast says "Created backend"
+    Then the sheet closes at once and the list shows a row "backend" with "Creating…" (id `networks.job.<n>`)
+    And when done the row says "Created backend" for a few seconds, the list reloads, "backend" is listed and, if nothing was selected, selected, and a toast says "Created backend"
+    And the person can use the page, or any other page, while the row runs
 
-  Scenario: networks-S14 A failed create stays in the sheet
+  Scenario: networks-S14 A failed create shows in the list (changed in round 2)
     Given the engine refuses the new network
-    Then the sheet stays open with the engine's sentence under the form
+    Then the row says "Could not create backend" with the engine's sentence and offers Retry, Edit… and Dismiss
+    And Edit… opens the sheet again with every field kept (name, driver, subnet, gateway, internal) and removes the row
+    And checks the page can make by itself (empty or bad name, name taken, bad subnet) stay in the sheet and keep Create dimmed
 
 Feature: Prune
 
@@ -184,7 +188,7 @@ The Rust page (`crates/desk_ui/src/networks`, state in `crates/desk_state/src/ne
   Scenario: networks-S30 New Network takes a name, driver and subnet (Rust)
     Given the New Network sheet is open
     Then Create is off until a name is typed; a bad subnet says "Use an IPv4 range like 172.30.30.0/24" and keeps Create off
-    And creating adds the network, selects it and shows "Created <name>"
+    And creating closes the sheet, runs as a list row, then adds the network, selects it and shows "Created <name>"
 
   Scenario: networks-S31 Built-in networks cannot be deleted (Rust)
     Given bridge, host or none is selected

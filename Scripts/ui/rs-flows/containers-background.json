@@ -1,0 +1,25 @@
+{
+ "name": "containers-background",
+ "tags": ["containers", "sheet", "background", "bg1"],
+ "steps": [
+  {"launch": {"world": "busy-20", "page": "containers", "appearance": "light"}},
+  {"waitFor": "page.containers"},
+  {"note": "Create closes the sheet at once; the work is a row above the list (owner round 2)"},
+  {"press": "containers-new"},
+  {"waitFor": "containers.new.image"},
+  {"type": "redis:7"},
+  {"press": "containers.new.create"},
+  {"expectAbsent": "containers.new.image"},
+  {"waitFor": "containers.job.1"},
+  {"expectPage": "containers"},
+  {"note": "The app stays usable: open another page and a sheet while it pulls"},
+  {"press": "sidebar.images"},
+  {"waitFor": "page.images"},
+  {"press": "sidebar.containers"},
+  {"waitFor": "page.containers"},
+  {"note": "Back: the row is there (running, or done for a few seconds)"},
+  {"waitFor": "containers.job.1"},
+  {"expectPage": "containers"},
+  {"quit": {}}
+ ]
+}

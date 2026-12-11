@@ -234,129 +234,130 @@ fn open_sheet(s: &mut Store, names: &[&str]) -> Vec<FleetTarget> {
     targets
 }
 
-fn set_row(st: &mut FleetState, id: &TargetId, state: TargetState) {
-    let r = st
-        .progress
-        .as_mut()
-        .unwrap()
-        .rows
-        .iter_mut()
-        .find(|r| &r.id == id)
-        .unwrap();
-    r.state = state;
-}
-
-/// What the runner says for this request on a fresh world: the events in order (without the Waiting ones) and the results.
-fn replay(
-    op: &FleetOp,
-    targets: &[FleetTarget],
-    limit: usize,
-) -> (Vec<FleetEvent>, Vec<(TargetId, TargetState)>) {
-    let events: Arc<Mutex<Vec<FleetEvent>>> = Arc::default();
-    let sink = events.clone();
-    let request = FleetRequest::new(op.clone(), targets.to_vec()).with_limit(limit);
-    let results = block_on(desk_core::fleet::run(
-        &world(),
-        &request,
-        &CancelToken::new(),
-        &move |e| sink.lock().unwrap().push(e),
-    ));
-    let events = events
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|FleetEvent::State(_, s)| *s != TargetState::Waiting)
-        .cloned()
-        .collect();
-    (events, results)
-}
-
-/// Receives every event of a run, then its end and the delegate.
-fn receive_run(s: &mut Store, events: Vec<FleetEvent>, results: Vec<(TargetId, TargetState)>) {
-    for e in events {
-        let FleetEvent::State(id, state) = e.clone();
-        s.receive(A::RunEvent(e), move |st| set_row(st, &id, state));
+/// A store whose page follows the app's jobs (over a manual executor the test steps with `settle`). Exhaustivity is off: the jobs'
+/// own actions are tested in `jobs.rs`; here what counts is the page's state and the job rows it shows.
+fn store_with_jobs(clients: DeskClients) -> (Store, Arc<crate::testing::ManualExecutor>) {
+    let deps = Deps::test()
+        .with_clients(clients.clone())
+        .with_test_clock()
+        .with_notifier(Arc::new(RecordingNotifier::new()));
+    let (jobs, exec) = Jobs::manual(deps.clone());
+    let state = FleetState {
+        rows: rows_of(&clients),
+        ..FleetState::default()
     }
-    let r = results.clone();
-    s.receive(A::RunFinished(results), move |st| {
-        for (id, state) in r {
-            set_row(st, &id, state);
-        }
-        st.progress.as_mut().unwrap().finished = true;
-    });
-    s.receive(A::Delegate(Delegate::RunFinished), |_| {});
+    .with_jobs(jobs);
+    let mut store = TcaStore::with_reducer(state, reducer(), deps);
+    store.exhaustivity(Exhaustivity::Off);
+    (store, exec)
 }
 
-fn progress_for(
-    op: &FleetOp,
-    targets: &[FleetTarget],
-    limit: usize,
-    prod: &[TargetId],
-) -> ProgressSheet {
-    ProgressSheet::of(
-        &FleetRequest::new(op.clone(), targets.to_vec()).with_limit(limit),
-        prod,
-    )
+/// Steps the jobs' executor and the page's until `done` holds.
+fn settle(
+    s: &mut Store,
+    exec: &crate::testing::ManualExecutor,
+    done: impl Fn(&FleetState) -> bool,
+) {
+    for _ in 0..200 {
+        exec.run_until_stalled();
+        s.skip_received();
+        if done(s.state()) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 #[test]
-fn connections_s35_prune_runs_on_each_host_with_its_own_result() {
-    let (mut s, _) = store();
-    let targets = open_sheet(&mut s, &["build-box", "lab-tls"]);
-    let op = FleetOp::PruneImages { all: false };
-    let sheet = progress_for(&op, &targets, 3, &[]);
-    s.send(A::choose(ChooseAction::RunTapped), move |st| {
-        st.choose.dismiss();
-        st.progress.present(sheet);
+fn connections_s35_run_closes_the_sheet_at_once_and_the_run_is_a_row_above_the_table() {
+    let (mut s, exec) = store_with_jobs(world());
+    s.send(A::OnAppear, |_| {});
+    open_sheet(&mut s, &["build-box", "lab-tls"]);
+    s.send(A::choose(ChooseAction::RunTapped), |_| {});
+    // The sheet is gone before any work has run; the row says what runs.
+    assert!(!s.state().choose.is_presented());
+    assert!(!s.state().progress.is_presented());
+    let rows = s.state().job_rows();
+    assert_eq!(rows.len(), 1);
+    assert!(rows[0].is_running());
+    assert_eq!(rows[0].title(), "Prune images on 2 connections");
+    assert_eq!(rows[0].line(), "0 of 2 done");
+    assert!(rows[0].can_cancel());
+    // The work runs on each host with its own result; the row says the summary and the list is read again.
+    let id = rows[0].id;
+    settle(&mut s, &exec, |st| {
+        st.job_rows().iter().all(|j| j.is_done())
     });
-    let (events, results) = replay(&op, &targets, 3);
-    receive_run(&mut s, events, results);
-    s.finish();
-    let p = s.state().progress.as_ref().unwrap();
+    let row = s.state().job_rows()[0].clone();
+    assert!(row.is_done(), "{row:?}");
+    assert_eq!(row.line(), "2 done");
+    assert_eq!(row.fraction, Some(1.0));
+    assert!(
+        s.state().jobs_seen.contains(&id),
+        "the page read its list again"
+    );
+    // Details opens the per-target sheet; Done closes it; the row stays until it is dismissed.
+    s.send(A::DetailsTapped(id), |_| {});
+    let p = s.state().progress.as_ref().unwrap().clone();
     assert!(p.finished && !p.cancelled);
     assert_eq!(p.summary(), "2 done");
-    s.send(A::progress(ProgressAction::DoneTapped), |st| {
-        st.progress.dismiss()
-    });
-    s.finish();
+    assert_eq!(p.rows.len(), 2);
+    s.send(A::progress(ProgressAction::DoneTapped), |_| {});
+    assert!(!s.state().progress.is_presented());
+    assert_eq!(s.state().job_rows().len(), 1);
+    s.send(A::DismissTapped(id), |_| {});
+    assert!(s.state().job_rows().is_empty());
+    s.skip_in_flight();
 }
 
 #[test]
-fn connections_s36_one_failure_is_named_in_the_summary() {
-    let (mut s, _) = store();
-    let targets = open_sheet(&mut s, &["prod-1", "build-box", "staging-2"]);
+fn connections_s36_one_failure_is_named_in_the_row_and_retry_runs_only_that_one() {
+    let (mut s, exec) = store_with_jobs(world());
+    s.send(A::OnAppear, |_| {});
     // prod-1 is tagged prod: the run asks a second time first (connections-S38 has the words).
-    let op = FleetOp::PruneImages { all: false };
-    let prod = ids(&["prod-1"]);
-    let sheet = progress_for(&op, &targets, 3, &prod);
-    s.send(A::choose(ChooseAction::RunTapped), |st| {
-        st.choose.dismiss();
-        st.pending = Some(FleetRequest::new(
-            FleetOp::PruneImages { all: false },
-            st.selected_targets(),
-        ));
-        st.confirm.present(
-            AlertState::new("Prune images on prod-1?")
-                .message("prod-1 is tagged prod. The action also runs on 2 other connections.")
-                .button("Run", ButtonRole::Destructive, Some(ConfirmAlert::Run))
-                .button("Cancel", ButtonRole::Cancel, None),
-        );
+    open_sheet(&mut s, &["prod-1", "build-box", "staging-2"]);
+    s.send(A::choose(ChooseAction::RunTapped), |_| {});
+    assert!(s.state().confirm.is_presented());
+    assert!(
+        s.state().job_rows().is_empty(),
+        "nothing runs before the answer"
+    );
+    s.send(A::confirm_run(), |_| {});
+    assert!(!s.state().confirm.is_presented());
+    assert_eq!(s.state().job_rows().len(), 1, "the answer starts the run");
+    settle(&mut s, &exec, |st| {
+        st.job_rows().iter().all(|j| !j.is_running())
     });
-    s.send(A::confirm_run(), move |st| {
-        st.pending = None;
-        st.confirm = Presents::none();
-        st.progress.present(sheet);
-    });
-    let (events, results) = replay(&op, &targets, 3);
-    receive_run(&mut s, events, results);
-    s.finish();
-    let p = s.state().progress.as_ref().unwrap();
+    let row = s.state().job_rows()[0].clone();
+    assert!(row.is_failed(), "{row:?}");
     assert_eq!(
-        p.summary(),
+        row.line(),
         "2 done, 1 failed: staging-2: Connection timed out after 10 s"
     );
+    // Details: one row per target, the prod one marked.
+    s.send(A::DetailsTapped(row.id), |_| {});
+    let p = s.state().progress.as_ref().unwrap().clone();
     assert_eq!(p.failed(), 1);
     assert!(p.rows[0].prod, "the prod row is marked");
+    s.send(A::progress(ProgressAction::DoneTapped), |_| {});
+    // Retry runs the target that failed again, and only it.
+    s.send(A::RetryTapped(row.id), |_| {});
+    let again = s.state().job_rows()[0].clone();
+    assert!(again.is_running());
+    assert_eq!(again.title(), "Prune images on staging-2");
+    assert_eq!(again.line(), "0 of 1 done");
+    settle(&mut s, &exec, |st| {
+        st.job_rows().iter().all(|j| !j.is_running())
+    });
+    let row = s.state().job_rows()[0].clone();
+    assert!(row.is_failed());
+    assert_eq!(
+        row.line(),
+        "1 failed: staging-2: Connection timed out after 10 s"
+    );
+    s.send(A::DismissTapped(row.id), |_| {});
+    assert!(s.state().job_rows().is_empty());
+    s.skip_in_flight();
 }
 
 #[test]
@@ -372,12 +373,12 @@ fn connections_s38_prod_asks_a_second_time() {
         alert.message.as_deref(),
         Some("prod-1 and gke-prod are tagged prod.")
     );
-    assert!(!s.state().progress.is_presented());
+    assert!(s.state().job_rows().is_empty());
     s.send(A::Confirm(PresentationAction::Dismiss), |st| {
         st.pending = None;
         st.confirm = Presents::none();
     });
-    assert!(!s.state().progress.is_presented());
+    assert!(s.state().job_rows().is_empty());
     // Checking changes nothing: no question.
     open_sheet_again(&mut s);
     s.send(
@@ -390,9 +391,9 @@ fn connections_s38_prod_asks_a_second_time() {
     );
     s.send(A::choose(ChooseAction::RunTapped), |_| {});
     assert!(!s.state().confirm.is_presented());
-    assert!(s.state().progress.is_presented());
+    assert_eq!(s.state().job_rows().len(), 1);
     s.skip_received();
-    s.finish();
+    s.skip_in_flight();
 }
 
 fn open_sheet_again(s: &mut Store) {
@@ -443,55 +444,53 @@ impl Images for Hang {
 fn connections_s37_cancel_stops_what_runs_and_what_waits() {
     let mut clients = world();
     clients.images = Arc::new(Hang(clients.images.clone()));
-    let (mut s, _) = store_with(clients);
-    let targets = open_sheet(&mut s, &["build-box", "lab-tls", "staging-2"]);
-    let op = FleetOp::PruneImages { all: false };
-    let sheet = progress_for(&op, &targets, 1, &[]);
+    let (mut s, exec) = store_with_jobs(clients);
+    s.send(A::OnAppear, |_| {});
+    open_sheet(&mut s, &["build-box", "lab-tls", "staging-2"]);
     s.send(
         A::choose(ChooseAction::Binding(binding!(ChooseSheet, limit, 1usize))),
-        |st| st.choose.as_mut().unwrap().limit = 1,
+        |_| {},
     );
-    s.send(A::choose(ChooseAction::RunTapped), move |st| {
-        st.choose.dismiss();
-        st.progress.present(sheet);
-    });
-    // One at a time: only the first starts.
-    let first = targets[0].id.clone();
-    s.receive(
-        A::RunEvent(FleetEvent::State(first.clone(), TargetState::Running(None))),
-        move |st| set_row(st, &first, TargetState::Running(None)),
-    );
-    assert_eq!(
-        s.state().progress.as_ref().unwrap().summary(),
-        "0 of 3 finished"
-    );
-    s.send(A::progress(ProgressAction::CancelTapped), |st| {
-        let p = st.progress.as_mut().unwrap();
-        for r in &mut p.rows {
-            r.state = TargetState::Cancelled;
-        }
-        p.finished = true;
-        p.cancelled = true;
-    });
-    s.finish();
+    s.send(A::choose(ChooseAction::RunTapped), |_| {});
+    // One at a time: only the first starts, and it never ends.
+    exec.run_until_stalled();
+    s.skip_received();
+    let row = s.state().job_rows()[0].clone();
+    assert!(row.is_running() && row.can_cancel());
+    assert_eq!(row.line(), "0 of 3 done");
+    s.send(A::CancelTapped(row.id), |_| {});
+    exec.run_until_stalled();
+    s.skip_received();
+    // The row tells what happened and keeps its Details.
+    let row = s.state().job_rows()[0].clone();
+    assert!(row.is_done(), "{row:?}");
+    assert_eq!(row.line(), "3 cancelled");
+    s.send(A::DetailsTapped(row.id), |_| {});
     let p = s.state().progress.as_ref().unwrap();
     assert_eq!(p.summary(), "3 cancelled");
     assert!(p.cancelled);
+    s.skip_in_flight();
 }
 
+/// The run belongs to the app, not to the page: it goes on when the page goes, and the page built again shows its row.
 #[test]
-fn connections_s37_escape_while_running_cancels_and_closes() {
+fn connections_s37_leaving_the_page_does_not_stop_the_run() {
     let mut clients = world();
     clients.images = Arc::new(Hang(clients.images.clone()));
-    let (mut s, _) = store_with(clients);
+    let (mut s, exec) = store_with_jobs(clients);
+    s.send(A::OnAppear, |_| {});
     open_sheet(&mut s, &["build-box"]);
-    s.exhaustivity(Exhaustivity::Off);
     s.send(A::choose(ChooseAction::RunTapped), |_| {});
-    assert!(s.state().progress.is_presented());
-    s.send(A::Progress(PresentationAction::Dismiss), |_| {});
-    assert!(!s.state().progress.is_presented());
-    // The run behind it was stopped: nothing is left running.
-    s.finish();
+    exec.run_until_stalled();
+    s.send(A::OnDisappear, |_| {});
+    s.skip_in_flight();
+    let jobs = s.state().jobs.clone();
+    // A page built again over the same jobs.
+    let back = FleetState::default().with_jobs(jobs);
+    let rows = back.job_rows();
+    assert_eq!(rows.len(), 1);
+    assert!(rows[0].is_running());
+    assert_eq!(rows[0].title(), "Prune images on build-box");
 }
 
 /// A Connections client that reports the named hosts as down, over the fake world's answers.
