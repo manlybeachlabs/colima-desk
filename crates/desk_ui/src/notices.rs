@@ -13,15 +13,15 @@ use castle_kit::{
     icon, test_id::TestIdExt as _, text_style, Button, ButtonRole, ButtonSize, ThemeExt as _,
 };
 use castle_tokens::{color, metrics, TextStyle};
+use desk_model::TargetKind;
 use desk_state::connections::notices::{
     reducer, Button as Pressed, Create, Delegate, NoticeAction, NoticeKind, NoticeState,
 };
 use desk_state::shell::{NoTarget, NoticeReason, PageNotice, ShellAction, ShellPage};
 use desk_state::{Deps, Reducer};
-use desk_model::TargetKind;
 use gpui::{
-    div, prelude::*, px, AnyElement, AnyView, App, Context, Entity, EntityId,
-    Global, IntoElement, Render, WeakEntity, Window,
+    div, prelude::*, px, AnyElement, AnyView, App, Context, Entity, EntityId, Global, IntoElement,
+    Render, WeakEntity, Window,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -181,7 +181,11 @@ impl NoticeView {
         cx.notify();
     }
 
-    fn press(&self, button: Pressed, cx: &mut Context<Self>) -> impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static {
+    fn press(
+        &self,
+        button: Pressed,
+        cx: &mut Context<Self>,
+    ) -> impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static {
         let view = cx.entity().downgrade();
         move |_, _, cx| {
             view.update(cx, |this, cx| {
@@ -212,16 +216,25 @@ impl Render for NoticeView {
         );
 
         let mut row = div().flex().items_center().gap(px(metrics::S12));
-        let mut card_foot = div().flex().items_center().justify_between().gap(px(metrics::S12));
+        let mut card_foot = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(metrics::S12));
         let slots = ["primary", "secondary", "tertiary"];
         // The first button is the default one; the Commands card puts its buttons at its foot, the copy on the left, the default on the right.
         let mut built: Vec<(Pressed, AnyElement)> = vec![];
         for (i, (button, label)) in buttons.iter().enumerate() {
             let id = format!("{prefix}.{}", slots[i.min(2)]);
-            let creating = *button == Pressed::CreateContext && self.state.create == Create::Creating;
+            let creating =
+                *button == Pressed::CreateContext && self.state.create == Create::Creating;
             let el = Button::new(
                 id.clone(),
-                if i == 0 { ButtonRole::Primary } else { ButtonRole::Secondary },
+                if i == 0 {
+                    ButtonRole::Primary
+                } else {
+                    ButtonRole::Secondary
+                },
             )
             .size(ButtonSize::Large)
             .label(label.clone())
@@ -263,7 +276,11 @@ impl Render for NoticeView {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(icon(glyph_of(&self.state.kind), 18.0, theme.color(&color::TEXT2))),
+                    .child(icon(
+                        glyph_of(&self.state.kind),
+                        18.0,
+                        theme.color(&color::TEXT2),
+                    )),
             )
             .child(
                 text_style(div(), TextStyle::Title)
@@ -291,7 +308,11 @@ impl Render for NoticeView {
                 let created = matches!(self.state.create, Create::Created(_));
                 card = card.child(
                     text_style(div(), TextStyle::Body)
-                        .text_color(theme.color(if created { &color::GREEN_INK } else { &color::TEXT }))
+                        .text_color(theme.color(if created {
+                            &color::GREEN_INK
+                        } else {
+                            &color::TEXT
+                        }))
                         .child(line.clone())
                         .test_id(format!("{prefix}.context-line"))
                         .text(line),

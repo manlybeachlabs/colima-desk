@@ -127,13 +127,38 @@ fn connections_s30_every_state_draws(cx: &mut TestAppContext) {
     for state in desk_ui::connections::STATES {
         // The states of the management of many hosts are made on the world of 54 connections.
         let many = [
-            "sort-status", "sort-used", "group-kind", "group-none", "chip-unreachable", "chip-ci", "search", "select-nas",
-            "select-prod-db", "menu-more", "menu-group", "menu-sort", "copied", "terminal", "edit-hand", "edit-config", "edit-tls",
-            "duplicate", "duplicate-same", "remove-many", "remove-many-prod", "select-several", "add-ssh-ticked",
-            "add-ssh-ticked-tested", "add-ssh-filter",
+            "sort-status",
+            "sort-used",
+            "group-kind",
+            "group-none",
+            "chip-unreachable",
+            "chip-ci",
+            "search",
+            "select-nas",
+            "select-prod-db",
+            "menu-more",
+            "menu-group",
+            "menu-sort",
+            "copied",
+            "terminal",
+            "edit-hand",
+            "edit-config",
+            "edit-tls",
+            "duplicate",
+            "duplicate-same",
+            "remove-many",
+            "remove-many-prod",
+            "select-several",
+            "add-ssh-ticked",
+            "add-ssh-ticked-tested",
+            "add-ssh-filter",
         ]
         .contains(state);
-        let (_shell, vcx) = open(cx, if many { "busy-54-linux" } else { "remote" }, Some(state));
+        let (_shell, vcx) = open(
+            cx,
+            if many { "busy-54-linux" } else { "remote" },
+            Some(state),
+        );
         let table = ids(vcx);
         assert!(
             table.iter().any(|e| e.id == "page.connections"),
@@ -151,11 +176,15 @@ fn connections_s30_every_state_draws(cx: &mut TestAppContext) {
             "menu-group" => "connections.group-menu",
             "menu-sort" => "connections.sort-menu",
             "copied" | "terminal" => "connections.detail.info",
-            "edit-hand" | "edit-config" | "edit-tls" | "duplicate" | "duplicate-same" => "connections.edit.save",
+            "edit-hand" | "edit-config" | "edit-tls" | "duplicate" | "duplicate-same" => {
+                "connections.edit.save"
+            }
             "remove-many" | "remove-many-prod" => "connections.alert.remove",
-            "add-ssh-ticked" | "add-ssh-ticked-tested" | "add-ssh-filter" => "connections.sheet.add",
-            "sort-status" | "sort-used" | "group-kind" | "group-none" | "chip-unreachable" | "chip-ci" | "search"
-            | "select-several" => "connections-list",
+            "add-ssh-ticked" | "add-ssh-ticked-tested" | "add-ssh-filter" => {
+                "connections.sheet.add"
+            }
+            "sort-status" | "sort-used" | "group-kind" | "group-none" | "chip-unreachable"
+            | "chip-ci" | "search" | "select-several" => "connections-list",
             "select-nas" | "select-prod-db" => "connections.detail",
             s if s.starts_with("add-") => "connections.sheet.add",
             _ => "connections-row-prod-1",
@@ -213,14 +242,30 @@ fn connections_s56_many_hosts_states_draw(cx: &mut TestAppContext) {
         .count();
     assert!(rows >= 8, "the first screen has rows: {rows}");
     assert!(rows < 30, "only the rows on screen are drawn: {rows} of 54");
-    for id in ["connections.search", "connections.tag.all", "connections.group", "connections.sort", "connections-list"] {
+    for id in [
+        "connections.search",
+        "connections.tag.all",
+        "connections.group",
+        "connections.sort",
+        "connections-list",
+    ] {
         assert!(table.iter().any(|e| e.id == id), "{id} is not drawn");
     }
     // The chips show their counts.
-    let all = table.iter().find(|e| e.id == "connections.tag.all").unwrap();
+    let all = table
+        .iter()
+        .find(|e| e.id == "connections.tag.all")
+        .unwrap();
     assert!(all.text.contains("All 54"), "{}", all.text);
     // Each state of the page draws on the world of 54.
-    for state in ["sort-status", "group-kind", "menu-more", "edit-config", "remove-many-prod", "add-ssh-ticked"] {
+    for state in [
+        "sort-status",
+        "group-kind",
+        "menu-more",
+        "edit-config",
+        "remove-many-prod",
+        "add-ssh-ticked",
+    ] {
         let (_shell, vcx) = open(cx, "busy-54-linux", Some(state));
         assert!(has(vcx, "page.connections"), "{state}: no page");
     }

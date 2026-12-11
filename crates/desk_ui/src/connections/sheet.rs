@@ -228,10 +228,9 @@ pub fn add_sheet(
                     let shown = sheet.ssh.shown_hosts();
                     if shown.is_empty() {
                         list = list.child(
-                            div().p(px(metrics::S16)).child(hint(
-                                "No host in ~/.ssh/config matches.",
-                                &theme,
-                            )),
+                            div()
+                                .p(px(metrics::S16))
+                                .child(hint("No host in ~/.ssh/config matches.", &theme)),
                         );
                     }
                     for h in shown {
@@ -275,10 +274,15 @@ pub fn add_sheet(
                         let tick_row = {
                             let me = me.downgrade();
                             let alias = h.alias.clone();
-                            Rc::new(move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut gpui::App| {
-                                let alias = alias.clone();
-                                me.update(cx, |this, cx| this.dispatch(A::sheet(SheetAction::SshTicked(alias)), cx)).ok();
-                            })
+                            Rc::new(
+                                move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut gpui::App| {
+                                    let alias = alias.clone();
+                                    me.update(cx, |this, cx| {
+                                        this.dispatch(A::sheet(SheetAction::SshTicked(alias)), cx)
+                                    })
+                                    .ok();
+                                },
+                            )
                         };
                         let result: Option<AnyElement> = match &test {
                             TestState::Idle => None,
@@ -311,13 +315,20 @@ pub fn add_sheet(
                             TestState::Idle => String::new(),
                             TestState::Testing => "Testing…".to_string(),
                             TestState::Done(r) => match r.reachability {
-                                Reachability::Reachable { latency_ms } => format!("Reachable · {latency_ms} ms"),
+                                Reachability::Reachable { latency_ms } => {
+                                    format!("Reachable · {latency_ms} ms")
+                                }
                                 _ => "Reachable".to_string(),
                             },
                             TestState::Failed(e) => e.message.clone(),
                         };
                         let result = result.map(|r| {
-                            div().flex_none().child(r).test_id(result_id).text(result_text).into_any_element()
+                            div()
+                                .flex_none()
+                                .child(r)
+                                .test_id(result_id)
+                                .text(result_text)
+                                .into_any_element()
                         });
                         list = list.child(
                             div()
@@ -338,8 +349,16 @@ pub fn add_sheet(
                                         .truncate()
                                         .text_color(theme.color(name_ink))
                                         .child(h.alias.clone())
-                                        .id(SharedString::from(format!("connections-host-name-{}", h.alias)))
-                                        .when(!pattern && !added, |d| d.cursor_pointer().on_click({ let t = tick_row.clone(); move |e, w, cx| t(e, w, cx) })),
+                                        .id(SharedString::from(format!(
+                                            "connections-host-name-{}",
+                                            h.alias
+                                        )))
+                                        .when(!pattern && !added, |d| {
+                                            d.cursor_pointer().on_click({
+                                                let t = tick_row.clone();
+                                                move |e, w, cx| t(e, w, cx)
+                                            })
+                                        }),
                                 )
                                 .child(
                                     text_style(div(), TextStyle::Body)
@@ -348,8 +367,16 @@ pub fn add_sheet(
                                         .truncate()
                                         .text_color(theme.color(&color::TEXT2))
                                         .child(host_address(h))
-                                        .id(SharedString::from(format!("connections-host-address-{}", h.alias)))
-                                        .when(!pattern && !added, |d| d.cursor_pointer().on_click({ let t = tick_row.clone(); move |e, w, cx| t(e, w, cx) })),
+                                        .id(SharedString::from(format!(
+                                            "connections-host-address-{}",
+                                            h.alias
+                                        )))
+                                        .when(!pattern && !added, |d| {
+                                            d.cursor_pointer().on_click({
+                                                let t = tick_row.clone();
+                                                move |e, w, cx| t(e, w, cx)
+                                            })
+                                        }),
                                 )
                                 .children(result)
                                 .when(added, |d| {
@@ -459,15 +486,12 @@ pub fn add_sheet(
                     }))
                     .into_any_element()
             });
-            body.extend(
-                test_line(
-                    "connections.sheet.test-result",
-                    &sheet.ssh.test,
-                    &theme,
-                    extra,
-                )
-                .into_iter(),
-            );
+            body.extend(test_line(
+                "connections.sheet.test-result",
+                &sheet.ssh.test,
+                &theme,
+                extra,
+            ));
         }
         SheetTab::Kubernetes => {
             body.push(field_label("Kubeconfig file", &theme).into_any_element());
@@ -692,7 +716,11 @@ pub fn add_sheet(
         buttons.push(
             SheetButton::new(
                 if sheet.ssh.test == TestState::Testing
-                    || sheet.ssh.tests.values().any(|t| matches!(t, TestState::Testing))
+                    || sheet
+                        .ssh
+                        .tests
+                        .values()
+                        .any(|t| matches!(t, TestState::Testing))
                 {
                     "Testing…".to_string()
                 } else {
@@ -770,14 +798,16 @@ pub fn edit_sheet(
     );
     let from_config = matches!(edit.kind, EditKind::SshConfig(_));
     if edit.address_editable() {
-        col = col.child(field_label("Address (user@host:port)", &theme)).child(
-            div().child(
-                text_field(&this.edit_address)
-                    .error(edit.address_problem().is_some())
-                    .test_id("connections.edit.address")
-                    .build(window, cx),
-            ),
-        );
+        col = col
+            .child(field_label("Address (user@host:port)", &theme))
+            .child(
+                div().child(
+                    text_field(&this.edit_address)
+                        .error(edit.address_problem().is_some())
+                        .test_id("connections.edit.address")
+                        .build(window, cx),
+                ),
+            );
         if let Some(p) = edit.address_problem() {
             col = col.child(problem(p, &theme).test_id("connections.edit.address-problem"));
         }
@@ -817,14 +847,16 @@ pub fn edit_sheet(
         }
     }
     if edit.socket_editable() {
-        col = col.child(field_label("Docker socket on the host", &theme)).child(
-            div().child(
-                text_field(&this.edit_socket)
-                    .mono(true)
-                    .test_id("connections.edit.socket")
-                    .build(window, cx),
-            ),
-        );
+        col = col
+            .child(field_label("Docker socket on the host", &theme))
+            .child(
+                div().child(
+                    text_field(&this.edit_socket)
+                        .mono(true)
+                        .test_id("connections.edit.socket")
+                        .build(window, cx),
+                ),
+            );
     }
     col = col
         .child(field_label("Tags", &theme))
@@ -846,22 +878,26 @@ pub fn edit_sheet(
                 .text(p),
         );
     }
-    Sheet::new("connections-edit-sheet", "Edit connection", SheetWidth::Form)
-        .buttons(vec![
-            SheetButton::new("Cancel", SheetRole::Cancel, sender(&me, A::dismiss_edit()))
-                .test_id("connections.edit.cancel"),
-            SheetButton::new(
-                "Save",
-                SheetRole::Action,
-                sender(
-                    &me,
-                    A::edit(desk_state::connections::EditAction::SaveTapped),
-                ),
-            )
-            .default_button(true)
-            .enabled(ok)
-            .test_id("connections.edit.save"),
-        ])
-        .child(col.into_any_element())
-        .into_any_element()
+    Sheet::new(
+        "connections-edit-sheet",
+        "Edit connection",
+        SheetWidth::Form,
+    )
+    .buttons(vec![
+        SheetButton::new("Cancel", SheetRole::Cancel, sender(&me, A::dismiss_edit()))
+            .test_id("connections.edit.cancel"),
+        SheetButton::new(
+            "Save",
+            SheetRole::Action,
+            sender(
+                &me,
+                A::edit(desk_state::connections::EditAction::SaveTapped),
+            ),
+        )
+        .default_button(true)
+        .enabled(ok)
+        .test_id("connections.edit.save"),
+    ])
+    .child(col.into_any_element())
+    .into_any_element()
 }

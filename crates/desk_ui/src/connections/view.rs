@@ -97,7 +97,7 @@ impl ConnectionsView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let filter = new_single_line("Filter connections", window, cx);
+        let filter = new_single_line("Search name, address or tag", window, cx);
         let typed = new_single_line("deploy@203.0.113.7:2222", window, cx);
         let socket = new_single_line("/var/run/docker.sock", window, cx);
         let kube_path = new_single_line("~/.kube/config", window, cx);
@@ -170,7 +170,11 @@ impl ConnectionsView {
             |t| A::sheet(SheetAction::SshHostFilterChanged(t)),
             window,
         );
-        watch(&ssh_tag, |t| A::sheet(SheetAction::SshTagChanged(t)), window);
+        watch(
+            &ssh_tag,
+            |t| A::sheet(SheetAction::SshTagChanged(t)),
+            window,
+        );
         let table = cx.new(TableState::new);
         subs.push(cx.subscribe_in(
             &table,
@@ -642,9 +646,7 @@ impl ConnectionsView {
                             .flex_none()
                             .w(px(DETAIL_WIDTH))
                             .h_full()
-                            .child(detail.unwrap_or_else(|| {
-                                self.no_detail(cx)
-                            })),
+                            .child(detail.unwrap_or_else(|| self.no_detail(cx))),
                     ),
             )
             .into_any_element()
@@ -671,10 +673,12 @@ impl ConnectionsView {
     fn list_header(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let me = cx.entity();
         let filter = self.filter.clone();
-        let search = div()
-            .w(px(250.0))
-            .flex_none()
-            .child(text_field(&filter).icon("search").test_id("connections.search").build(window, cx));
+        let search = div().w(px(250.0)).flex_none().child(
+            text_field(&filter)
+                .icon("search")
+                .test_id("connections.search")
+                .build(window, cx),
+        );
         let narrowed_by_chip = self.state.tag.is_some() || self.state.only_unreachable;
         let mut chips = div().flex().flex_wrap().items_center().gap(px(metrics::S4));
         let all = format!("All {}", self.state.rows.len());
@@ -689,7 +693,8 @@ impl ConnectionsView {
                 .text(all),
         );
         for (tag, count) in self.state.tag_counts() {
-            let on = self.state.tag.as_deref() == Some(tag.as_str()) && !self.state.only_unreachable;
+            let on =
+                self.state.tag.as_deref() == Some(tag.as_str()) && !self.state.only_unreachable;
             let id = format!("connections.tag.{tag}");
             let label = format!("{tag} {count}");
             chips = chips.child(
@@ -807,7 +812,11 @@ impl ConnectionsView {
         let me = me.downgrade();
         Rc::new(move |_, cx| {
             me.update(cx, |this, cx| {
-                let open = if this.menu == Some(menu) { None } else { Some(menu) };
+                let open = if this.menu == Some(menu) {
+                    None
+                } else {
+                    Some(menu)
+                };
                 this.set_menu(open, cx)
             })
             .ok();
@@ -884,13 +893,15 @@ impl ConnectionsView {
                     t.set_sort(Some(want), cx);
                 }
             });
-            let sortable = |id: &'static str, title: &'static str| {
-                Column::new(id, title).sortable(true)
-            };
+            let sortable =
+                |id: &'static str, title: &'static str| Column::new(id, title).sortable(true);
             Table::new("connections", &self.table)
                 .columns([
                     Column::new("star", "").width(34.0).sortable(false),
-                    sortable("name", "Name").width(140.0).min_width(110.0).grow(),
+                    sortable("name", "Name")
+                        .width(140.0)
+                        .min_width(110.0)
+                        .grow(),
                     sortable("address", "Address").width(140.0),
                     sortable("status", "Status").width(140.0),
                     sortable("engine", "Engine").width(120.0),
@@ -1106,12 +1117,21 @@ impl ConnectionsView {
                 } => socket.clone(),
                 _ => None,
             };
-            facts.push(("Docker socket", socket.unwrap_or_else(|| "Default".into()), None));
+            facts.push((
+                "Docker socket",
+                socket.unwrap_or_else(|| "Default".into()),
+                None,
+            ));
         } else {
             facts.push(("Kind", kind_word(c).to_string(), None));
         }
         if let Some(v) = &row.engine_version {
-            let os = c.facts.os.as_deref().map(|o| format!(" on {o}")).unwrap_or_default();
+            let os = c
+                .facts
+                .os
+                .as_deref()
+                .map(|o| format!(" on {o}"))
+                .unwrap_or_default();
             facts.push(("Engine", format!("Docker {v}{os}"), None));
         }
         if let Some(v) = &row.kube_version {
@@ -1445,7 +1465,9 @@ impl ConnectionsView {
             }
             _ => {}
         }
-        pane.child(list).test_id("connections.detail").into_any_element()
+        pane.child(list)
+            .test_id("connections.detail")
+            .into_any_element()
     }
 
     /// The overlay of the open sheet (Add, Edit) or alert (Remove), if any.

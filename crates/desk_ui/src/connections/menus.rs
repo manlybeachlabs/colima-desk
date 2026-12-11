@@ -82,7 +82,8 @@ pub fn menu_button(spec: MenuButton, window: &mut Window, cx: &mut App) -> AnyEl
     )
     // Return or Space presses it once, on the key press and before GPUI's own click.
     .capture_key_down(move |e, window, cx| {
-        if matches!(e.keystroke.key.as_str(), "enter" | "space") && !e.keystroke.modifiers.modified()
+        if matches!(e.keystroke.key.as_str(), "enter" | "space")
+            && !e.keystroke.modifiers.modified()
         {
             press(window, cx);
             window.prevent_default();
@@ -165,7 +166,8 @@ pub fn dot_chip(
         cx,
     )
     .capture_key_down(move |e, window, cx| {
-        if matches!(e.keystroke.key.as_str(), "enter" | "space") && !e.keystroke.modifiers.modified()
+        if matches!(e.keystroke.key.as_str(), "enter" | "space")
+            && !e.keystroke.modifiers.modified()
         {
             press_key(window, cx);
             window.prevent_default();

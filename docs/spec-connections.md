@@ -326,9 +326,9 @@ Feature: Many connections (design O3)
     And Remove 4 removes each one, tells how many went ("Removed 4 connections") and ends Select mode; a failure on one is named in a banner and the others still go
 
   Scenario: connections-S53 Add many from ~/.ssh/config
-    Given ~/.ssh/config has 31 hosts and patterns
+    Given ~/.ssh/config has 28 hosts and 3 patterns
     When the SSH tab of Add connection shows
-    Then a filter field "Filter ~/.ssh/config — 31 hosts" and Select All stand over the list; every Host has a checkbox, a host already in the list says "Added", a pattern ("*.internal") is grey, says "pattern — not a host" and cannot be ticked
+    Then the title "Hosts in ~/.ssh/config · 28 hosts" (the entries that are not patterns), a filter field "Filter ~/.ssh/config" and Select All (Select None while some are ticked) stand over the list; every Host has a checkbox, a host already in the list says "Added", a pattern ("*.internal") is grey, says "pattern — not a host" and cannot be ticked
     And a field "Tag the 4 new hosts:" and the buttons "Test 4" and "Add 4 Hosts" (the default) follow the number ticked; the typed user@host:port stays below the list and counts as one
     And Select All ticks every host that is not added yet and matches the filter; Add stores each with the tag typed and with the alias it came from
     And the third tab is named "Docker contexts" (it imports those)

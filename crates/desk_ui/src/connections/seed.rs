@@ -186,7 +186,10 @@ pub fn state_for(name: Option<&str>, clients: &DeskClients) -> Option<Connection
         }
         "select-several" => {
             s.send(A::Fleet(desk_state::fleet::FleetAction::SelectPressed));
-            let ids: Vec<TargetId> = ["prod-1", "prod-2", "nas"].iter().map(|n| s.id(n)).collect();
+            let ids: Vec<TargetId> = ["prod-1", "prod-2", "nas"]
+                .iter()
+                .map(|n| s.id(n))
+                .collect();
             s.send(A::Fleet(desk_state::fleet::FleetAction::SelectionSet(ids)));
         }
         "edit" => s.send(A::EditPressed(s.id("build-box"))),

@@ -1574,10 +1574,12 @@ fn logic(state: &mut KubeState, action: KubeAction) -> Effect<KubeAction> {
                 deps.navigator.open(request);
             })
         }
-        A::SwitchToClusterTapped => Effect::fire_and_forget("open connections", |deps| async move {
-            deps.navigator
-                .open(NavigationRequest::page(Page::Connections));
-        }),
+        A::SwitchToClusterTapped => {
+            Effect::fire_and_forget("open connections", |deps| async move {
+                deps.navigator
+                    .open(NavigationRequest::page(Page::Connections));
+            })
+        }
         A::EnableTapped => {
             let Some(cluster) = state.cluster().cloned() else {
                 return Effect::none();

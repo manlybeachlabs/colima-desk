@@ -312,7 +312,9 @@ pub fn reducer() -> impl Reducer<State = NoticeState, Action = NoticeAction> {
 
 /// Every Docker context this computer has that the clients can tell: the local ones (`System`) and the `ssh://` and `tcp://` ones
 /// (`Connections::importable_docker_contexts`, which leaves out those that point at a connection already stored).
-pub async fn all_contexts(clients: &desk_model::DeskClients) -> Result<Vec<DeskContext>, DeskError> {
+pub async fn all_contexts(
+    clients: &desk_model::DeskClients,
+) -> Result<Vec<DeskContext>, DeskError> {
     let local = clients.system.docker_contexts().await;
     let remote = clients.connections.importable_docker_contexts().await;
     match (local, remote) {
@@ -391,7 +393,9 @@ fn pressed(state: &mut NoticeState, button: Button) -> Effect<NoticeAction> {
             }
             _ => Effect::none(),
         },
-        Button::AddCluster => open(NavigationRequest::page(Page::Connections).with_selection("add")),
+        Button::AddCluster => {
+            open(NavigationRequest::page(Page::Connections).with_selection("add"))
+        }
         Button::SwitchToThisComputer => match state.local.clone() {
             Some(id) => Effect::send(NoticeAction::Delegate(Delegate::SelectTarget(id))),
             None => Effect::none(),
@@ -408,9 +412,11 @@ fn pressed(state: &mut NoticeState, button: Button) -> Effect<NoticeAction> {
             Effect::run_with("create docker context", move |deps, send| async move {
                 // Never overwrite: the list is read again right before, whatever the notice knew.
                 let result = match all_contexts(&deps.clients).await {
-                    Ok(list) if list.iter().any(|c| c.name == name) => Err(DeskError::invalid_input(
-                        format!("A Docker context named {name} exists already"),
-                    )),
+                    Ok(list) if list.iter().any(|c| c.name == name) => {
+                        Err(DeskError::invalid_input(format!(
+                            "A Docker context named {name} exists already"
+                        )))
+                    }
                     _ => {
                         // The demo adds nothing to the machine: it logs what the real app would run.
                         eprintln!(
@@ -619,8 +625,7 @@ mod tests {
             st.copy_text(),
             "docker context create prod-1-desk --docker host=ssh://deploy@10.0.1.10\ndocker --context prod-1-desk ps"
         );
-        let mut s =
-            TcaStore::with_reducer(st, reducer(), Deps::test().with_clients(clients()));
+        let mut s = TcaStore::with_reducer(st, reducer(), Deps::test().with_clients(clients()));
         s.send(NoticeAction::Pressed(Button::CreateContext), |st| {
             st.create = Create::Creating
         });

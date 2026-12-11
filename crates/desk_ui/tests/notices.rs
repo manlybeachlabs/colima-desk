@@ -61,9 +61,7 @@ fn find(id: &str) -> Option<test_id::Entry> {
 }
 
 fn text(id: &str) -> String {
-    find(id)
-        .unwrap_or_else(|| panic!("the id {id}"))
-        .text
+    find(id).unwrap_or_else(|| panic!("the id {id}")).text
 }
 
 fn click(cx: &mut VisualTestContext, id: &str) {
@@ -90,7 +88,10 @@ const EKS: &str = "kube/eks-staging";
 #[gpui::test]
 fn notices_s01_a_docker_page_on_a_cluster_says_it_has_no_docker(app: &mut TestAppContext) {
     let (shell, cx) = open(app, PageId::Containers, "remote", EKS);
-    assert_eq!(text("containers.notice.no-docker"), "eks-staging has no Docker");
+    assert_eq!(
+        text("containers.notice.no-docker"),
+        "eks-staging has no Docker"
+    );
     assert_eq!(text("containers.notice.primary"), "Show Pods");
     assert_eq!(text("containers.notice.secondary"), "Switch Host…");
     // The other Docker pages say the same in their own ids.
@@ -121,7 +122,10 @@ fn notices_s02_pods_on_a_host_without_colima_offers_install_switch_and_add(
     app: &mut TestAppContext,
 ) {
     let (shell, cx) = open(app, PageId::Pods, "remote", PROD);
-    assert_eq!(text("pods.notice.no-kubernetes"), "prod-1 has no Kubernetes");
+    assert_eq!(
+        text("pods.notice.no-kubernetes"),
+        "prod-1 has no Kubernetes"
+    );
     assert_eq!(text("pods.notice.primary"), "Install Colima on prod-1…");
     assert_eq!(text("pods.notice.secondary"), "Switch to a Cluster…");
     assert_eq!(text("pods.notice.tertiary"), "Add a Cluster…");
@@ -163,7 +167,10 @@ fn notices_s05_commands_on_an_ssh_host_shows_the_context_commands(app: &mut Test
         text("commands.notice.command.1"),
         "docker context create prod-1 --docker host=ssh://deploy@prod-1"
     );
-    assert_eq!(text("commands.notice.command.2"), "docker --context prod-1 ps");
+    assert_eq!(
+        text("commands.notice.command.2"),
+        "docker --context prod-1 ps"
+    );
     assert_eq!(text("commands.notice.primary"), "Create the Context");
     assert_eq!(text("commands.notice.secondary"), "Copy Commands");
     click(cx, "commands.notice.primary");
