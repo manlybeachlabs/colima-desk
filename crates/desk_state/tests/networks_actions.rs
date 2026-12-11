@@ -11,8 +11,10 @@ use desk_state::networks::{
     reducer, Action, CreateAction, CreateDelegate, CreateNetworkState, NetworkSort, NetworksState,
     Phase,
 };
+use desk_state::testing::ManualExecutor;
 use desk_state::{
-    ConstantDate, Deps, Exhaustivity, PresentationAction, Presents, Shared, TcaStore,
+    ConstantDate, Deps, Exhaustivity, Jobs, JobsAction, PresentationAction, Presents, Shared,
+    TcaStore,
 };
 use futures_lite::future::block_on;
 use std::sync::Arc;
@@ -43,10 +45,23 @@ fn deps(clients: &DeskClients, nav: &Navigator) -> Deps {
 }
 /// A store on a fake world, from `state`.
 fn store_from(name: &str, state: NetworksState) -> (Store, DeskClients, Navigator) {
+    let (store, clients, nav, _, _) = store_jobs(name, state);
+    (store, clients, nav)
+}
+/// The same, with the app's jobs the page follows over a manual executor: `exec.run_until_stalled()` runs the work of a row.
+fn store_jobs(
+    name: &str,
+    state: NetworksState,
+) -> (Store, DeskClients, Navigator, Jobs, Arc<ManualExecutor>) {
     let clients = world(name);
     let nav = Navigator::new();
-    let store = TcaStore::with_reducer(state, reducer(), deps(&clients, &nav));
-    (store, clients, nav)
+    let deps = deps(&clients, &nav);
+    let (jobs, exec) = Jobs::manual(deps.clone());
+    let store = TcaStore::with_reducer(state.with_jobs(jobs.clone()), reducer(), deps);
+    (store, clients, nav, jobs, exec)
+}
+fn rows(store: &Store) -> Vec<desk_state::Job> {
+    store.state().job_rows()
 }
 fn store_in(name: &str) -> (Store, DeskClients, Navigator) {
     store_from(name, NetworksState::new(Shared::new(Some(target()))))
@@ -98,16 +113,12 @@ fn finish_ok(store: &mut Store) {
 
 // ---- the Create sheet: every CreateAction -----------------------------------------------------------------------------------------
 
-/// Create sheet: typing a name sets it and drops an old failure
+/// Create sheet: typing a name sets it
 #[test]
-fn networks_s100_create_name_changed_sets_the_name_and_drops_the_failure() {
-    let mut start = sheet_state(busy_list());
-    start.create.as_mut().unwrap().failure = Some(failure());
-    let (mut store, _, _) = store_from("busy-20", start);
+fn networks_s100_create_name_changed_sets_the_name() {
+    let (mut store, _, _) = store_from("busy-20", sheet_state(busy_list()));
     store.send(sheet(CreateAction::NameChanged("app-net".into())), |s| {
-        let c = s.create.as_mut().unwrap();
-        c.name = "app-net".into();
-        c.failure = None;
+        s.create.as_mut().unwrap().name = "app-net".into();
     });
     store.finish();
 }
@@ -153,14 +164,13 @@ fn networks_s103_create_ipv6_changed_sets_the_flag() {
     store.finish();
 }
 
-/// Create sheet: typing a subnet sets it and drops an old failure; a bad range keeps Create off (Swift S21)
+/// Create sheet: typing a subnet sets it; a bad range keeps Create off (Swift S21)
 #[test]
 fn networks_s104_create_subnet_changed_sets_it_and_a_bad_range_keeps_create_off() {
     let mut start = sheet_state(busy_list());
     {
         let c = start.create.as_mut().unwrap();
         c.name = "app-net".into();
-        c.failure = Some(failure());
     }
     let (mut store, _, _) = store_from("busy-20", start);
     store.send(
@@ -168,7 +178,6 @@ fn networks_s104_create_subnet_changed_sets_it_and_a_bad_range_keeps_create_off(
         |s| {
             let c = s.create.as_mut().unwrap();
             c.subnet = "172.30.0.0".into();
-            c.failure = None;
         },
     );
     let c = store.state().create.as_ref().unwrap();
@@ -207,23 +216,14 @@ fn networks_s105_create_submit_with_a_bad_name_does_nothing() {
     store.finish();
 }
 
-/// Create sheet: Submit creates the network, the sheet hands it to the page, which adds it, selects it and says so
+/// Create sheet: Submit closes the sheet at once; the row runs in the list, ends done, and the page reads the list, chooses the new
+/// network and says so
 #[test]
-fn networks_s106_create_submit_adds_the_network_and_selects_it() {
-    let (mut store, clients, _) = store_in("busy-20");
+fn networks_s106_create_submit_closes_the_sheet_and_the_row_runs_in_the_list() {
+    let (mut store, clients, _, jobs, exec) =
+        store_jobs("busy-20", NetworksState::new(Shared::new(Some(target()))));
     let list = load(&mut store, &clients);
     let taken: Vec<String> = list.iter().map(|n| n.name.clone()).collect();
-    // What the fake world makes of the same spec (same clock, same ids).
-    let made = block_on(world("busy-20").networks.create(
-        &target(),
-        NetworkCreateSpec {
-            name: "app-net".into(),
-            driver: "macvlan".into(),
-            ipv6: true,
-            subnet: Some("172.31.0.0/24".into()),
-        },
-    ))
-    .unwrap();
     store.send(Action::NewTapped, |s| {
         s.create
             .present(CreateNetworkState::new(target(), taken.clone()))
@@ -244,97 +244,129 @@ fn networks_s106_create_submit_adds_the_network_and_selects_it() {
         sheet(CreateAction::SubnetChanged(" 172.31.0.0/24 ".into())),
         |s| s.create.as_mut().unwrap().subnet = " 172.31.0.0/24 ".into(),
     );
-    store.send(sheet(CreateAction::Submit), |s| {
-        s.create.as_mut().unwrap().is_creating = true
-    });
-    store.receive(sheet(CreateAction::CreateResponse(Ok(made.clone()))), |s| {
-        s.create.as_mut().unwrap().is_creating = false
-    });
-    let m = made.clone();
+    store.send(sheet(CreateAction::Submit), |_| {});
+    let spec = NetworkCreateSpec {
+        name: "app-net".into(),
+        driver: "macvlan".into(),
+        ipv6: true,
+        subnet: Some("172.31.0.0/24".into()),
+    };
     store.receive(
-        sheet(CreateAction::Delegate(CreateDelegate::Created(
-            made.clone(),
+        sheet(CreateAction::Delegate(CreateDelegate::Submitted(
+            spec.clone(),
         ))),
-        move |s| {
-            s.networks.push(m.clone());
-            s.selection = Some(m.id.clone());
-            s.create = Presents::none();
-            s.toast = Some("Created app-net".into());
-        },
+        |s| s.create = Presents::none(),
     );
-    assert_eq!(made.driver, "macvlan");
-    assert_eq!(made.subnet.as_deref(), Some("172.31.0.0/24"));
-    assert_eq!(store.state().selected().unwrap().name, "app-net");
+    // The sheet is gone and the work has not run: the row says "Creating…".
+    let row = rows(&store).remove(0);
+    assert!(row.is_running() && !row.can_cancel());
+    assert_eq!(
+        (row.title().as_str(), row.line().as_str()),
+        ("app-net", "Creating…")
+    );
+    // The work runs: the row is done.
+    exec.run_until_stalled();
+    let row = rows(&store).remove(0);
+    assert_eq!(row.line(), "Created app-net");
+    // The page hears it: a toast, the list is read again, the new network is chosen.
+    let id = row.id;
+    store.send(Action::JobsChanged(jobs.state()), move |s| {
+        s.jobs_seen.insert(id);
+        s.toast = Some("Created app-net".into());
+        s.select_after = Some("app-net".into());
+    });
+    let after = block_on(clients.networks.list(&target())).unwrap();
+    let made = named(&after, "app-net");
+    assert_eq!(
+        (made.driver.as_str(), made.subnet.as_deref()),
+        ("macvlan", Some("172.31.0.0/24"))
+    );
+    let (m, expected) = (made.clone(), after.clone());
+    store.receive(Action::Loaded(Ok(after)), move |s| {
+        s.phase = Phase::Loaded;
+        s.networks = expected;
+        s.select_after = None;
+        s.selection = Some(m.id.clone());
+    });
     store.advance(TOAST_FOR);
     store.receive(Action::ToastExpired, |s| s.toast = None);
     store.finish();
 }
 
-/// Create sheet: a failed create stays in the sheet with the error and can be retried after an edit
+/// A failed create is a failed row with the engine's words, Retry and Edit…; Retry runs it again; Edit… opens the sheet with everything
+/// that was typed, and the row goes
 #[test]
-fn networks_s107_create_response_error_keeps_the_sheet_with_the_failure() {
+fn networks_s107_create_failed_is_a_row_with_retry_and_edit() {
     // The error world fails every call; the page is preloaded.
     let mut start = sheet_state(busy_list());
-    start.create.as_mut().unwrap().name = "app-net".into();
-    let (mut store, clients, _) = store_from("error", start);
+    {
+        let c = start.create.as_mut().unwrap();
+        c.name = "app-net".into();
+        c.shows_advanced = true;
+        c.subnet = "172.30.30.0/24".into();
+    }
+    let (mut store, clients, _, _, exec) = store_jobs("error", start);
     let error = block_on(clients.networks.list(&target())).unwrap_err();
-    store.send(sheet(CreateAction::Submit), |s| {
-        s.create.as_mut().unwrap().is_creating = true
-    });
-    let e = error.clone();
+    store.send(sheet(CreateAction::Submit), |_| {});
+    let spec = NetworkCreateSpec {
+        name: "app-net".into(),
+        driver: "bridge".into(),
+        ipv6: false,
+        subnet: Some("172.30.30.0/24".into()),
+    };
     store.receive(
-        sheet(CreateAction::CreateResponse(Err(error.clone()))),
-        move |s| {
-            let c = s.create.as_mut().unwrap();
-            c.is_creating = false;
-            c.failure = Some(e.clone());
-        },
+        sheet(CreateAction::Delegate(CreateDelegate::Submitted(spec))),
+        |s| s.create = Presents::none(),
     );
-    assert!(store.state().create.is_presented());
-    assert!(store.state().create.as_ref().unwrap().failure.is_some());
-    // Typing again drops the failure.
-    store.send(sheet(CreateAction::NameChanged("app-net2".into())), |s| {
-        let c = s.create.as_mut().unwrap();
-        c.name = "app-net2".into();
-        c.failure = None;
+    exec.run_until_stalled();
+    let row = rows(&store).remove(0);
+    assert!(row.is_failed() && row.can_edit());
+    assert_eq!(row.line(), desk_state::jobs::failure_words(&error));
+    // Retry: the row runs again, and fails again on this world.
+    store.send(Action::RetryJob(row.id), |_| {});
+    assert!(rows(&store)[0].is_running());
+    exec.run_until_stalled();
+    assert!(rows(&store)[0].is_failed());
+    // Edit…: the sheet again with what was typed, and the row is gone.
+    let taken: Vec<String> = busy_list().iter().map(|n| n.name.clone()).collect();
+    store.send(Action::EditJob(row.id), move |s| {
+        let mut c = CreateNetworkState::new(target(), taken.clone());
+        c.name = "app-net".into();
+        c.shows_advanced = true;
+        c.subnet = "172.30.30.0/24".into();
+        s.create.present(c);
     });
+    assert!(rows(&store).is_empty());
     store.finish();
 }
 
-/// Create sheet: a create the engine refuses (a name that appeared meanwhile) shows its message
+/// A failed row goes with Dismiss; a refused name (taken meanwhile) is a failed row with the engine's words and a cancel is no failure
 #[test]
-fn networks_s108_create_response_error_from_a_name_taken_meanwhile() {
-    // The sheet was opened before `bridge`... was known: it does not list it as taken, the engine says no.
-    let mut start = loaded_state(busy_list());
-    start.create = Presents::some(CreateNetworkState::new(target(), vec![]));
-    start.create.as_mut().unwrap().name = "bridge".into();
-    let (mut store, _, _) = store_from("busy-20", start);
-    store.send(sheet(CreateAction::Submit), |s| {
-        s.create.as_mut().unwrap().is_creating = true
+fn networks_s108_dismiss_takes_a_failed_row_away_and_a_cancel_shows_no_failure() {
+    let (mut store, _, _, jobs, exec) = store_jobs("busy-20", loaded_state(busy_list()));
+    // The sheet did not know `bridge` was taken (it appeared meanwhile): the engine says no.
+    jobs.send(JobsAction::Start {
+        kind: desk_state::JobKind::NewNetwork {
+            spec: NetworkCreateSpec::new("bridge"),
+        },
+        target: target(),
+        host_name: "default".into(),
     });
-    let e = DeskError::invalid_input("A network named bridge exists");
-    let ee = e.clone();
-    store.receive(sheet(CreateAction::CreateResponse(Err(e))), move |s| {
-        let c = s.create.as_mut().unwrap();
-        c.is_creating = false;
-        c.failure = Some(ee.clone());
+    exec.run_until_stalled();
+    let row = rows(&store).remove(0);
+    assert!(row.is_failed(), "{}", row.line());
+    store.send(Action::DismissJob(row.id), |_| {});
+    assert!(rows(&store).is_empty());
+    jobs.send(JobsAction::Start {
+        kind: desk_state::JobKind::NewNetwork {
+            spec: NetworkCreateSpec::new("again"),
+        },
+        target: target(),
+        host_name: "default".into(),
     });
-    assert_eq!(
-        store
-            .state()
-            .create
-            .as_ref()
-            .unwrap()
-            .failure
-            .as_ref()
-            .unwrap()
-            .message,
-        "A network named bridge exists"
-    );
-    // Changing the subnet also drops the failure and Create is allowed again.
-    store.send(sheet(CreateAction::SubnetChanged("".into())), |s| {
-        s.create.as_mut().unwrap().failure = None
-    });
+    let id = rows(&store)[0].id;
+    jobs.send(JobsAction::Failed(id, DeskError::cancelled("Cancelled")));
+    assert!(rows(&store).is_empty());
     store.finish();
 }
 
@@ -351,7 +383,7 @@ fn networks_s109_create_cancel_closes_the_sheet() {
     store.finish();
 }
 
-/// Create sheet: the delegate actions reach the page too when sent directly (Cancelled, Created)
+/// Create sheet: the delegate actions reach the page too when sent directly (Cancelled, Submitted)
 #[test]
 fn networks_s110_create_delegate_actions_are_handled_by_the_page() {
     let list = busy_list();
@@ -360,24 +392,15 @@ fn networks_s110_create_delegate_actions_are_handled_by_the_page() {
         sheet(CreateAction::Delegate(CreateDelegate::Cancelled)),
         |s| s.create = Presents::none(),
     );
-    // A Created while the sheet was closed meanwhile is an issue the store reports; so open it again first.
-    let (mut store2, _, _) = store_from("busy-20", sheet_state(list.clone()));
-    let made = Network {
-        name: "app-net".into(),
-        ..named(&list, "shop_default")
-    };
-    let m = made.clone();
+    // Submitted closes the sheet and starts the row.
+    let (mut store2, _, _) = store_from("busy-20", sheet_state(list));
     store2.send(
-        sheet(CreateAction::Delegate(CreateDelegate::Created(made))),
-        move |s| {
-            s.networks.push(m.clone());
-            s.selection = Some(m.id.clone());
-            s.create = Presents::none();
-            s.toast = Some("Created app-net".into());
-        },
+        sheet(CreateAction::Delegate(CreateDelegate::Submitted(
+            NetworkCreateSpec::new("app-net"),
+        ))),
+        |s| s.create = Presents::none(),
     );
-    store2.advance(TOAST_FOR);
-    store2.receive(Action::ToastExpired, |s| s.toast = None);
+    assert_eq!(rows(&store2).len(), 1);
     store.finish();
     store2.finish();
 }
@@ -392,18 +415,19 @@ fn networks_s111_create_dismiss_closes_the_sheet() {
     store.finish();
 }
 
-/// Create sheet: Submit while a create is running does nothing (no second create)
+/// Create sheet: Submit with a bad subnet does nothing (no row)
 #[test]
-fn networks_s112_create_submit_while_creating_does_nothing() {
+fn networks_s112_create_submit_with_a_bad_subnet_does_nothing() {
     let mut start = sheet_state(busy_list());
     {
         let c = start.create.as_mut().unwrap();
         c.name = "app-net".into();
-        c.is_creating = true;
+        c.subnet = "nope".into();
     }
     let (mut store, _, _) = store_from("busy-20", start);
     assert!(!store.state().create.as_ref().unwrap().can_submit());
     store.send(sheet(CreateAction::Submit), |_| {});
+    assert!(rows(&store).is_empty());
     store.finish();
 }
 
@@ -439,7 +463,7 @@ fn networks_s114_on_appear_with_no_machine_stays_idle() {
     store.send(Action::OnAppear, |_| {});
     assert_eq!(store.state().subtitle(), "Loading");
     // Only the watch on the shared target runs (it lives as long as the page).
-    assert_eq!(store.in_flight(), ["target changed"]);
+    assert_eq!(store.in_flight(), ["target changed", "follow jobs"]);
     store.skip_in_flight();
     store.finish();
 }
@@ -608,7 +632,7 @@ fn networks_s123_target_changed_to_none_empties_the_page_and_stops_listening() {
         s.phase = Phase::Idle;
     });
     // The events effect was cancelled: only the watch on the shared target is left (it lives as long as the page).
-    assert_eq!(store.in_flight(), ["target changed"]);
+    assert_eq!(store.in_flight(), ["target changed", "follow jobs"]);
     store.skip_in_flight();
     store.finish();
 }

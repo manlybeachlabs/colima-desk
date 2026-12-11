@@ -1,0 +1,25 @@
+{
+ "name": "images-background",
+ "tags": ["images", "sheet", "background", "bg1"],
+ "steps": [
+  {"launch": {"world": "busy-20", "page": "images", "appearance": "light"}},
+  {"waitFor": "page.images"},
+  {"note": "Pull closes the sheet at once; the pull is a row above the list (owner round 2)"},
+  {"press": "images-pull"},
+  {"waitFor": "images-pull-reference-field"},
+  {"type": "redis:8"},
+  {"press": "images-pull-start"},
+  {"expectAbsent": "images-pull-reference-field"},
+  {"waitFor": "images.job.1"},
+  {"expectPage": "images"},
+  {"note": "The app stays usable: open another page while it pulls, then come back"},
+  {"press": "sidebar.containers"},
+  {"waitFor": "page.containers"},
+  {"press": "sidebar.images"},
+  {"waitFor": "page.images"},
+  {"note": "Back: the row is there (running, or done for a few seconds)"},
+  {"waitFor": "images.job.1"},
+  {"expectPage": "images"},
+  {"quit": {}}
+ ]
+}

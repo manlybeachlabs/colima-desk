@@ -5,8 +5,12 @@
 use crate::app::Page;
 use crate::deps::NavigationRequest;
 use crate::images::{fmt, EngineOffTap, TOAST_FOR};
+use crate::jobs::{
+    finished_ids, Job, JobId, JobKind, JobPage, JobPhase, Jobs, JobsAction, JobsState,
+};
 use crate::{case_path, Effect, PresentationAction, Presents, Reduce, ReducerExt, Shared};
 use desk_model::{DeskError, Network, NetworkCreateSpec, PruneResult, TargetId};
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 const EVENTS_COALESCE: Duration = Duration::from_millis(400);
@@ -58,8 +62,6 @@ pub struct CreateNetworkState {
     pub taken_names: Vec<String>,
     pub name: String,
     pub driver_index: usize,
-    pub is_creating: bool,
-    pub failure: Option<DeskError>,
     pub shows_advanced: bool,
     pub ipv6: bool,
     pub subnet: String,
@@ -72,12 +74,20 @@ impl CreateNetworkState {
             taken_names,
             name: String::new(),
             driver_index: 0,
-            is_creating: false,
-            failure: None,
             shows_advanced: false,
             ipv6: false,
             subnet: String::new(),
         }
+    }
+    /// The sheet again with what was typed before (a failed row's Edit…).
+    pub fn from_spec(target: TargetId, taken_names: Vec<String>, spec: &NetworkCreateSpec) -> Self {
+        let mut s = Self::new(target, taken_names);
+        s.name = spec.name.clone();
+        s.driver_index = DRIVERS.iter().position(|d| *d == spec.driver).unwrap_or(0);
+        s.ipv6 = spec.ipv6;
+        s.subnet = spec.subnet.clone().unwrap_or_default();
+        s.shows_advanced = s.ipv6 || !s.subnet.is_empty();
+        s
     }
     pub fn trimmed_name(&self) -> String {
         self.name.trim().to_string()
@@ -131,14 +141,14 @@ impl CreateNetworkState {
         !self.trimmed_name().is_empty()
             && self.problem().is_none()
             && self.subnet_problem().is_none()
-            && !self.is_creating
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
 #[allow(clippy::large_enum_variant)]
 pub enum CreateDelegate {
-    Created(Network),
+    /// The checks passed: the page closes the sheet and runs this in the list.
+    Submitted(NetworkCreateSpec),
     Cancelled,
 }
 
@@ -150,7 +160,6 @@ pub enum CreateAction {
     Ipv6Changed(bool),
     SubnetChanged(String),
     Submit,
-    CreateResponse(Result<Network, DeskError>),
     Cancel,
     Delegate(CreateDelegate),
 }
@@ -159,7 +168,6 @@ fn create_logic(state: &mut CreateNetworkState, action: CreateAction) -> Effect<
     match action {
         CreateAction::NameChanged(name) => {
             state.name = name;
-            state.failure = None;
             Effect::none()
         }
         CreateAction::DriverSelected(i) => {
@@ -176,30 +184,15 @@ fn create_logic(state: &mut CreateNetworkState, action: CreateAction) -> Effect<
         }
         CreateAction::SubnetChanged(s) => {
             state.subnet = s;
-            state.failure = None;
             Effect::none()
         }
         CreateAction::Submit => {
             if !state.can_submit() {
                 return Effect::none();
             }
-            state.is_creating = true;
-            state.failure = None;
-            let (target, spec) = (state.target.clone(), state.spec());
-            Effect::run_with("create network", move |deps, send| async move {
-                send.send(CreateAction::CreateResponse(
-                    deps.clients.networks.create(&target, spec).await,
-                ));
-            })
-        }
-        CreateAction::CreateResponse(Ok(n)) => {
-            state.is_creating = false;
-            Effect::send(CreateAction::Delegate(CreateDelegate::Created(n)))
-        }
-        CreateAction::CreateResponse(Err(e)) => {
-            state.is_creating = false;
-            state.failure = Some(e);
-            Effect::none()
+            Effect::send(CreateAction::Delegate(CreateDelegate::Submitted(
+                state.spec(),
+            )))
         }
         CreateAction::Cancel => Effect::send(CreateAction::Delegate(CreateDelegate::Cancelled)),
         CreateAction::Delegate(_) => Effect::none(),
@@ -225,6 +218,12 @@ pub struct NetworksState {
     pub notice: Option<DeskError>,
     pub toast: Option<String>,
     pub create: Presents<CreateNetworkState>,
+    /// The app's background jobs: what Create's button starts runs there, not in the sheet (`docs/spec-networks.md`).
+    pub jobs: Jobs,
+    /// The finished jobs this page has reacted to already (a reload, a toast).
+    pub jobs_seen: BTreeSet<JobId>,
+    /// The name of a network a finished job made: chosen when the list that has it arrives (when nothing else is chosen).
+    pub select_after: Option<String>,
     pub inactive_open: bool,
     pub search_focused: bool,
     pub engine_starting: bool,
@@ -259,10 +258,27 @@ impl NetworksState {
             notice: None,
             toast: None,
             create: Presents::none(),
+            jobs: Jobs::default(),
+            jobs_seen: BTreeSet::new(),
+            select_after: None,
             inactive_open: false,
             search_focused: false,
             engine_starting: false,
         }
+    }
+    /// The window's jobs (the page's view hands them in; a state made by a test has a store of its own).
+    pub fn with_jobs(mut self, jobs: Jobs) -> Self {
+        self.jobs = jobs;
+        self
+    }
+    /// The rows in progress, failed or done for this target, oldest first: they stand above the list.
+    pub fn job_rows(&self) -> Vec<Job> {
+        let target = self.target.get();
+        self.jobs
+            .rows(JobPage::Networks)
+            .into_iter()
+            .filter(|j| Some(&j.target) == target.as_ref())
+            .collect()
     }
     pub fn is_filtering(&self) -> bool {
         !self.filter.trim().is_empty()
@@ -358,6 +374,16 @@ pub enum Action {
     InactiveFoldToggled,
     NewTapped,
     Create(PresentationAction<CreateAction>),
+    /// The app's jobs changed (the page follows them while it is on show): a finished one reloads the list.
+    JobsChanged(JobsState),
+    /// A failed row's Retry.
+    RetryJob(JobId),
+    /// A failed row's Edit…: the sheet again, with what was typed.
+    EditJob(JobId),
+    /// A running row's Cancel.
+    CancelJob(JobId),
+    /// A failed or finished row's Dismiss.
+    DismissJob(JobId),
     DeleteTapped(String),
     DeleteSelectedTapped,
     BlockedDismissed,
@@ -385,6 +411,7 @@ enum CancelID {
     Load,
     Events,
     EventsReload,
+    Jobs,
 }
 
 fn show_toast(state: &mut NetworksState, text: impl Into<String>) -> Effect<Action> {
@@ -441,6 +468,38 @@ fn open_page(page: Page, selection: Option<String>) -> Effect<Action> {
     })
 }
 
+/// A job changed: when one of this page's has finished since the last time, say so, read the list again and choose the new network
+/// when nothing else is chosen.
+fn jobs_changed(state: &mut NetworksState, jobs: &JobsState) -> Effect<Action> {
+    let fresh: Vec<_> = finished_ids(jobs, JobPage::Networks)
+        .into_iter()
+        .filter(|id| !state.jobs_seen.contains(id))
+        .collect();
+    if fresh.is_empty() {
+        return Effect::none();
+    }
+    let mut fx = vec![];
+    let mut ours = false;
+    for id in fresh {
+        state.jobs_seen.insert(id);
+        let Some(job) = jobs.job(id) else { continue };
+        if Some(&job.target) != state.target.get().as_ref() {
+            continue;
+        }
+        ours = true;
+        if let JobPhase::Done(what) = &job.phase {
+            fx.push(show_toast(state, what.clone()));
+        }
+        if let (JobKind::NewNetwork { spec }, true) = (&job.kind, state.selection.is_none()) {
+            state.select_after = Some(spec.name.clone());
+        }
+    }
+    if let (true, Some(t)) = (ours, state.target.get()) {
+        fx.push(fetch(t));
+    }
+    Effect::merge(fx)
+}
+
 fn logic(state: &mut NetworksState, action: Action) -> Effect<Action> {
     match action {
         Action::OnAppear => {
@@ -450,15 +509,18 @@ fn logic(state: &mut NetworksState, action: Action) -> Effect<Action> {
             let watch =
                 Effect::observe_shared("target changed", &state.target, Action::TargetChanged)
                     .cancellable(CancelID::Target, true);
+            let follow = Effect::observe_jobs("follow jobs", &state.jobs, Action::JobsChanged)
+                .cancellable(CancelID::Jobs, true);
             match target {
-                Some(t) => Effect::merge([watch, load, events(t)]),
-                None => Effect::merge([watch, load]),
+                Some(t) => Effect::merge([watch, follow, load, events(t)]),
+                None => Effect::merge([watch, follow, load]),
             }
         }
         Action::TargetChanged(_) => {
             state.networks.clear();
             state.phase = Phase::Idle;
             state.selection = None;
+            state.select_after = None;
             state.create.dismiss();
             let target = state.target.get();
             let load = load(state);
@@ -477,6 +539,19 @@ fn logic(state: &mut NetworksState, action: Action) -> Effect<Action> {
             state.networks = list;
             if state.selection.is_some() && state.selected().is_none() {
                 state.selection = None;
+            }
+            let made = state.select_after.clone().and_then(|n| {
+                state
+                    .networks
+                    .iter()
+                    .find(|x| x.name == n)
+                    .map(|x| x.id.clone())
+            });
+            if let Some(id) = made {
+                state.select_after = None;
+                if state.selection.is_none() {
+                    state.selection = Some(id);
+                }
             }
             Effect::none()
         }
@@ -583,13 +658,50 @@ fn logic(state: &mut NetworksState, action: Action) -> Effect<Action> {
             state.create.present(CreateNetworkState::new(target, taken));
             Effect::none()
         }
+        // The sheet's checks passed: it closes at once and the work shows in the list.
         Action::Create(PresentationAction::Presented(CreateAction::Delegate(
-            CreateDelegate::Created(network),
+            CreateDelegate::Submitted(spec),
         ))) => {
-            state.networks.push(network.clone());
-            state.selection = Some(network.id.clone());
+            let Some(target) = state.target.get() else {
+                return Effect::none();
+            };
             state.create.dismiss();
-            show_toast(state, format!("Created {}", network.name))
+            state.jobs.send(JobsAction::Start {
+                kind: JobKind::NewNetwork { spec },
+                host_name: crate::containers::place_name(&target),
+                target,
+            });
+            Effect::none()
+        }
+        Action::JobsChanged(jobs) => jobs_changed(state, &jobs),
+        Action::RetryJob(id) => {
+            state.jobs.send(JobsAction::Retry(id));
+            Effect::none()
+        }
+        Action::CancelJob(id) => {
+            state.jobs.send(JobsAction::Cancel(id));
+            Effect::none()
+        }
+        Action::DismissJob(id) => {
+            state.jobs.send(JobsAction::Dismiss(id));
+            Effect::none()
+        }
+        Action::EditJob(id) => {
+            let job = state.jobs.state().job(id).cloned();
+            if let Some(job) = job.filter(|j| j.can_edit()) {
+                let JobKind::NewNetwork { spec } = job.kind else {
+                    return Effect::none();
+                };
+                let (Some(target), true) = (state.target.get(), state.is_loaded()) else {
+                    return Effect::none();
+                };
+                state.jobs.send(JobsAction::Dismiss(id));
+                let taken = state.networks.iter().map(|n| n.name.clone()).collect();
+                state
+                    .create
+                    .present(CreateNetworkState::from_spec(target, taken, &spec));
+            }
+            Effect::none()
         }
         Action::Create(PresentationAction::Presented(CreateAction::Delegate(
             CreateDelegate::Cancelled,
@@ -793,6 +905,47 @@ mod tests {
         );
         (store, clients, nav)
     }
+    /// A store whose page follows the app's jobs (over a manual executor the test steps with `settle_jobs`).
+    fn store_with_jobs(
+        name: &str,
+    ) -> (
+        Store,
+        DeskClients,
+        std::sync::Arc<crate::testing::ManualExecutor>,
+    ) {
+        let clients = world(name);
+        let deps = Deps::test().with_clients(clients.clone()).with_test_clock();
+        let (jobs, exec) = Jobs::manual(deps.clone());
+        let mut store = TcaStore::with_reducer(
+            NetworksState::new(Shared::new(Some(target()))).with_jobs(jobs),
+            reducer(),
+            deps,
+        );
+        store.exhaustivity(Exhaustivity::Off);
+        (store, clients, exec)
+    }
+    fn settle_jobs(
+        store: &mut Store,
+        exec: &crate::testing::ManualExecutor,
+        done: impl Fn(&NetworksState) -> bool,
+    ) {
+        for _ in 0..200 {
+            exec.run_until_stalled();
+            store.skip_received();
+            if done(store.state()) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+    fn submit(store: &mut Store, name: &str) {
+        let sheet = |a| Action::Create(PresentationAction::Presented(a));
+        store.send(Action::NewTapped, |_| {});
+        assert!(store.state().create.is_presented());
+        store.send(sheet(CreateAction::NameChanged(name.into())), |_| {});
+        store.send(sheet(CreateAction::Submit), |_| {});
+        store.skip_received();
+    }
     fn load(store: &mut Store, clients: &DeskClients) -> Vec<Network> {
         let list = block_on(clients.networks.list(&target())).unwrap();
         let expected = list.clone();
@@ -917,25 +1070,62 @@ mod tests {
     }
 
     #[test]
-    fn networks_s13_creating_adds_the_network_and_selects_it() {
-        let (mut store, clients, _) = store_in("busy-20");
-        let list = load(&mut store, &clients);
-        let taken: Vec<String> = list.iter().map(|n| n.name.clone()).collect();
-        let sheet = |a| Action::Create(PresentationAction::Presented(a));
-        store.send(Action::NewTapped, |s| {
-            s.create
-                .present(CreateNetworkState::new(target(), taken.clone()))
+    fn networks_s13_create_closes_the_sheet_at_once_and_the_row_runs_in_the_list() {
+        let (mut store, _clients, exec) = store_with_jobs("busy-20");
+        store.send(Action::OnAppear, |_| {});
+        settle_jobs(&mut store, &exec, |s| s.is_loaded());
+        submit(&mut store, "app-net");
+        // The sheet is gone before any work has run; the row says "Creating…".
+        assert!(!store.state().create.is_presented());
+        let rows = store.state().job_rows();
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].is_running());
+        assert_eq!(
+            (rows[0].title().as_str(), rows[0].line().as_str()),
+            ("app-net", "Creating…")
+        );
+        // The work runs: the row is done, the list is read again and the new network is chosen.
+        settle_jobs(&mut store, &exec, |s| {
+            s.selected().is_some_and(|n| n.name == "app-net")
         });
-        store.send(sheet(CreateAction::NameChanged("app-net".into())), |s| {
-            s.create.as_mut().unwrap().name = "app-net".into()
-        });
-        store.send(sheet(CreateAction::Submit), |s| {
-            s.create.as_mut().unwrap().is_creating = true
-        });
-        store.exhaustivity(Exhaustivity::Off);
-        settle(&mut store, |s| !s.create.is_presented());
-        assert_eq!(store.state().selected().unwrap().name, "app-net");
+        assert!(store.state().job_rows()[0].is_done());
         assert_eq!(store.state().toast.as_deref(), Some("Created app-net"));
+        store.skip_in_flight();
+    }
+
+    #[test]
+    fn networks_s14_a_failed_create_is_a_row_with_retry_and_edit() {
+        let (mut store, _clients, exec) = store_with_jobs("error");
+        // The failing world cannot read a list; the page is given an empty one, as a read that worked.
+        store.send(Action::Loaded(Ok(vec![])), |_| {});
+        let sheet = |a| Action::Create(PresentationAction::Presented(a));
+        store.send(Action::NewTapped, |_| {});
+        store.send(sheet(CreateAction::NameChanged("app-net".into())), |_| {});
+        store.send(sheet(CreateAction::AdvancedToggled), |_| {});
+        store.send(
+            sheet(CreateAction::SubnetChanged("172.30.30.0/24".into())),
+            |_| {},
+        );
+        store.send(sheet(CreateAction::Submit), |_| {});
+        settle_jobs(&mut store, &exec, |s| {
+            s.job_rows().iter().any(|j| j.is_failed())
+        });
+        let row = store.state().job_rows()[0].clone();
+        assert!(row.is_failed() && row.can_edit());
+        // Retry runs it again.
+        store.send(Action::RetryJob(row.id), |_| {});
+        assert!(store.state().job_rows()[0].is_running());
+        settle_jobs(&mut store, &exec, |s| {
+            s.job_rows().iter().any(|j| j.is_failed())
+        });
+        // Edit… reopens the sheet with everything that was typed; the row goes.
+        store.send(Action::EditJob(row.id), |_| {});
+        let c = store.state().create.as_ref().unwrap();
+        assert_eq!(
+            (c.name.as_str(), c.subnet.as_str(), c.shows_advanced),
+            ("app-net", "172.30.30.0/24", true)
+        );
+        assert!(store.state().job_rows().is_empty());
         store.skip_in_flight();
     }
 

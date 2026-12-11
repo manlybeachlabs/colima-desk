@@ -993,14 +993,7 @@ fn steps_view(
             div().child(
                 Button::new("machines-creating-cancel", ButtonRole::Secondary)
                     .label("Cancel…")
-                    .on_click(move |_, _, cx| {
-                        d1(
-                            Action::Sheet(PresentationAction::Presented(
-                                SheetAction::StopCreatingTapped,
-                            )),
-                            cx,
-                        )
-                    })
+                    .on_click(move |_, _, cx| d1(Action::StopCreatingTapped, cx))
                     .build(window, cx)
                     .test_id("machines-creating-cancel")
                     .text("Cancel…"),
@@ -1205,4 +1198,57 @@ pub fn kube_dialog(n: &KubeNotice, d: &Dispatch, window: &mut Window, cx: &mut A
         window,
         cx,
     )
+}
+
+/// The question over the list about a create: stop it (the partly made machine is deleted), or delete what a failed create left and
+/// run it again.
+pub fn question_dialog(
+    q: &CreateQuestion,
+    name: &str,
+    d: &Dispatch,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    use castle_kit::{sheet::SheetRole, Sheet, SheetButton, SheetWidth};
+    let theme = cx.theme();
+    let (d1, d2) = (d.clone(), d.clone());
+    let (title, message, keep, go, keep_id, go_id, a_keep, a_go) = match q {
+        CreateQuestion::Stop(_) => (
+            format!("Stop creating {name}?"),
+            "The partly made machine is deleted.",
+            "Keep Creating",
+            "Stop and Delete",
+            "machines-question-keep-creating",
+            "machines-question-stop-delete",
+            Action::KeepCreatingTapped,
+            Action::StopCreatingConfirmed,
+        ),
+        CreateQuestion::DeleteAndTryAgain(_) => (
+            format!("Delete the partly made {name} and try again?"),
+            "Colima left a partly made machine. It is deleted with its data, then the create starts again.",
+            "Cancel",
+            "Delete and Try Again",
+            "machines-question-retry-cancel",
+            "machines-question-retry-delete",
+            Action::KeepCreatingTapped,
+            Action::DeleteAndTryAgainConfirmed,
+        ),
+    };
+    let sheet = div()
+        .child(
+            Sheet::new("machines-question", title.clone(), SheetWidth::Alert)
+                .message(message)
+                .buttons(vec![
+                    SheetButton::new(go, SheetRole::Danger, move |_, _, cx| d1(a_go.clone(), cx))
+                        .test_id(go_id),
+                    SheetButton::new(keep, SheetRole::Cancel, move |_, _, cx| {
+                        d2(a_keep.clone(), cx)
+                    })
+                    .test_id(keep_id),
+                ]),
+        )
+        .test_id("machines-question")
+        .text(title)
+        .into_any_element();
+    dialog_frame("machines-question-frame", &theme, sheet, window, cx)
 }

@@ -5,8 +5,11 @@
 //! * **Selection**: the person picks several connections (Shift for a range, Ctrl for one more: the list's own selection; a checkbox column
 //!   only while selecting).
 //! * **Run on N connections**: a sheet to choose the action (prune images, pull an image, restart containers by name or label, check
-//!   the connections) and how many run together; a prod-tagged target asks a second time; a progress sheet shows one row per target
-//!   and ends with the summary. The runner is `desk_core::fleet::run`; this file only keeps the state and starts one effect.
+//!   the connections) and how many run together; a prod-tagged target asks a second time. Run closes the sheet at once and the run is a
+//!   row above the table ("Prune images on 3 connections · 2 of 3 done", Cancel); it is a job of the app's one `Jobs` store, so it goes
+//!   on when the person opens another page (`docs/rust-page-contract.md`, "Work that takes time"). At the end the row says the summary
+//!   and has Details, which opens the progress sheet: one row per target, then the summary. The runner is `desk_core::fleet::run`, called
+//!   by the jobs store; this file keeps the sheets and sends the jobs their actions.
 //! * **Watch**: a favourite that stops answering for a minute sends one desktop notification (through `deps.notifier`) and shows a banner;
 //!   when it answers again the banner and one notification say so, once.
 //!
@@ -16,9 +19,10 @@ use crate::binding::{BindingAction, BindingReducer};
 use crate::compose::{
     AlertState, ButtonRole, Empty, PresentationAction, Presents, Reduce, Reducer, ReducerExt,
 };
+use crate::jobs::{Job, JobId, JobKind, JobPage, Jobs, JobsAction, JobsState};
 use crate::{case_path, Effect};
 use desk_model::{ConnectionStatus, DeskError, Notice, Reachability, TargetId, TargetKind};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 pub use desk_core::fleet::{
@@ -36,7 +40,8 @@ pub const MAX_LIMIT: usize = 8;
 #[derive(Hash, PartialEq, Eq, Debug)]
 enum CancelID {
     Watch,
-    Run,
+    /// The follow on the app's jobs.
+    Jobs,
 }
 
 /// The kind of action the sheet offers.
@@ -187,23 +192,29 @@ pub struct ProgressSheet {
 }
 
 impl ProgressSheet {
-    fn of(request: &FleetRequest, prod: &[TargetId]) -> Self {
-        Self {
+    /// The sheet Details opens: where each target of a finished run ended.
+    fn of_job(job: &Job, prod: &[TargetId]) -> Option<Self> {
+        let JobKind::Fleet { request } = &job.kind else {
+            return None;
+        };
+        let rows: Vec<ProgressRow> = request
+            .targets
+            .iter()
+            .zip(job.fleet.iter())
+            .map(|(t, (_, state))| ProgressRow {
+                id: t.id.clone(),
+                name: t.name.clone(),
+                prod: prod.contains(&t.id),
+                state: state.clone(),
+            })
+            .collect();
+        Some(Self {
             title: request.op.title(),
             limit: request.limit,
-            rows: request
-                .targets
-                .iter()
-                .map(|t| ProgressRow {
-                    id: t.id.clone(),
-                    name: t.name.clone(),
-                    prod: prod.contains(&t.id),
-                    state: TargetState::Waiting,
-                })
-                .collect(),
-            finished: false,
-            cancelled: false,
-        }
+            cancelled: rows.iter().any(|r| r.state == TargetState::Cancelled),
+            finished: !job.is_running(),
+            rows,
+        })
     }
 
     /// "3 done, 1 failed: staging-2: Connection timed out after 10 s" once finished; "2 of 4 finished" while it runs.
@@ -237,9 +248,7 @@ pub enum ChooseAction {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ProgressAction {
-    /// Stop the run: what runs is dropped, what waits never starts.
-    CancelTapped,
-    /// Close the sheet after the run.
+    /// Close the sheet (the run's Cancel is on its row).
     DoneTapped,
 }
 
@@ -304,7 +313,12 @@ pub struct FleetState {
     pub anchor: Option<TargetId>,
     pub choose: Presents<ChooseSheet>,
     pub confirm: Presents<AlertState<ConfirmAlert>>,
+    /// Details of a finished run (`@Presents`): opened from the run's row, never by Run.
     pub progress: Presents<ProgressSheet>,
+    /// The app's background jobs: Run starts a fleet job there, and its row is drawn above the table (`desk_state::jobs`).
+    pub jobs: Jobs,
+    /// The finished runs the page has reacted to already (it read the list again).
+    pub jobs_seen: BTreeSet<JobId>,
     /// The run the prod question is about, held until the person answers.
     pub pending: Option<FleetRequest>,
     pub watch: BTreeMap<TargetId, Down>,
@@ -323,6 +337,8 @@ impl Default for FleetState {
             choose: Presents::none(),
             confirm: Presents::none(),
             progress: Presents::none(),
+            jobs: Jobs::default(),
+            jobs_seen: BTreeSet::new(),
             pending: None,
             watch: BTreeMap::new(),
             watch_config: WatchConfig::default(),
@@ -332,6 +348,17 @@ impl Default for FleetState {
 }
 
 impl FleetState {
+    /// The window's jobs (the page's view hands them in; a state made by a test has a store of its own).
+    pub fn with_jobs(mut self, jobs: Jobs) -> Self {
+        self.jobs = jobs;
+        self
+    }
+
+    /// The runs of this page, oldest first: a row each above the table.
+    pub fn job_rows(&self) -> Vec<Job> {
+        self.jobs.rows(JobPage::Connections)
+    }
+
     pub fn is_selected(&self, id: &TargetId) -> bool {
         self.selected.contains(id)
     }
@@ -406,8 +433,13 @@ pub enum FleetAction {
     Choose(PresentationAction<ChooseAction>),
     Confirm(PresentationAction<ConfirmAlert>),
     Progress(PresentationAction<ProgressAction>),
-    RunEvent(FleetEvent),
-    RunFinished(Vec<(TargetId, TargetState)>),
+    /// The app's jobs changed (the page follows them while it is on show): a run that has ended reads the list again.
+    JobsChanged(JobsState),
+    /// A run's row: Details opens the per-target sheet, Retry runs the failed targets again, Cancel stops it, Dismiss takes the row away.
+    DetailsTapped(JobId),
+    RetryTapped(JobId),
+    CancelTapped(JobId),
+    DismissTapped(JobId),
     // Banners
     BannerDismissed(TargetId),
     Delegate(Delegate),
@@ -427,7 +459,7 @@ impl FleetAction {
 
 type Fx = Effect<FleetAction>;
 
-/// The feature's reducer: the choose sheet, the prod question and the progress sheet are presented from it.
+/// The feature's reducer: the choose sheet, the prod question and the details sheet are presented from it.
 pub fn reducer() -> impl Reducer<State = FleetState, Action = FleetAction> {
     Reduce::new(logic)
         .presents(
@@ -457,22 +489,6 @@ fn watch_effect(interval: Duration) -> Fx {
     // It waits for ever: pictures and tests that wait for the effects to settle are not held by it.
     .background()
     .cancellable(CancelID::Watch, true)
-}
-
-fn run_effect(request: FleetRequest) -> Fx {
-    Effect::run_with("run on connections", move |deps, send| async move {
-        let events = send.clone();
-        let results =
-            desk_core::fleet::run(&deps.clients, &request, &CancelToken::new(), &move |e| {
-                // Every row starts as Waiting already.
-                if !matches!(&e, FleetEvent::State(_, TargetState::Waiting)) {
-                    events.send(FleetAction::RunEvent(e));
-                }
-            })
-            .await;
-        send.send(FleetAction::RunFinished(results));
-    })
-    .cancellable(CancelID::Run, true)
 }
 
 fn notify(notice: Notice) -> Fx {
@@ -538,17 +554,51 @@ fn watch_step(state: &mut FleetState, rows: &[ConnectionStatus], at: Duration) -
     notices
 }
 
+/// Run: the sheet is already closed; the run is a job of the app, its row appears above the table.
 fn start_run(state: &mut FleetState, request: FleetRequest) -> Fx {
-    let prod = state.prod_ids();
-    state.progress.present(ProgressSheet::of(&request, &prod));
-    run_effect(request)
+    let Some(first) = request.targets.first() else {
+        return Effect::none();
+    };
+    state.jobs.send(JobsAction::Start {
+        target: first.id.clone(),
+        host_name: String::new(),
+        kind: JobKind::Fleet {
+            request: Box::new(request),
+        },
+    });
+    Effect::none()
+}
+
+/// A job changed: a run of this page that has ended since the last time makes the page read its list again (versions, counts).
+fn jobs_changed(state: &mut FleetState, jobs: &JobsState) -> Fx {
+    let ended: BTreeSet<JobId> = jobs
+        .rows(JobPage::Connections)
+        .iter()
+        .filter(|j| !j.is_running())
+        .map(|j| j.id)
+        .collect();
+    let fresh = ended.difference(&state.jobs_seen).count();
+    // A retried run is running again and counts as new when it ends.
+    state.jobs_seen = ended;
+    if fresh == 0 {
+        Effect::none()
+    } else {
+        Effect::send(FleetAction::Delegate(Delegate::RunFinished))
+    }
 }
 
 fn logic(state: &mut FleetState, action: FleetAction) -> Fx {
     use FleetAction as A;
     match action {
-        A::OnAppear => watch_effect(state.watch_config.interval),
-        A::OnDisappear => Effect::cancel(CancelID::Watch),
+        A::OnAppear => Effect::merge([
+            watch_effect(state.watch_config.interval),
+            Effect::observe_jobs("follow jobs", &state.jobs, A::JobsChanged)
+                .cancellable(CancelID::Jobs, true),
+        ]),
+        A::OnDisappear => Effect::merge([
+            Effect::cancel(CancelID::Watch),
+            Effect::cancel(CancelID::Jobs),
+        ]),
         A::Polled(Ok(rows), at) => {
             state.rows = rows.into_iter().filter(|r| !is_machine(r)).collect();
             let live: Vec<TargetId> = state.rows.iter().map(|r| r.connection.id()).collect();
@@ -677,44 +727,36 @@ fn logic(state: &mut FleetState, action: FleetAction) -> Fx {
             state.pending = None;
             Effect::none()
         }
-        A::Progress(PresentationAction::Presented(ProgressAction::CancelTapped)) => {
-            cancel_run(state)
-        }
         A::Progress(PresentationAction::Presented(ProgressAction::DoneTapped)) => {
             state.progress.dismiss();
             Effect::none()
         }
-        // Esc or a click outside: a run that goes on is stopped, a finished one closes.
-        A::Progress(PresentationAction::Dismiss) => {
-            let running = state.progress.as_ref().is_some_and(|p| !p.finished);
-            if running {
-                cancel_run(state)
-            } else {
-                Effect::none()
-            }
-        }
-        A::RunEvent(FleetEvent::State(id, new)) => {
-            if let Some(p) = state.progress.as_mut() {
-                if !p.finished {
-                    if let Some(row) = p.rows.iter_mut().find(|r| r.id == id) {
-                        row.state = new;
-                    }
-                }
+        A::Progress(PresentationAction::Dismiss) => Effect::none(),
+        A::JobsChanged(jobs) => jobs_changed(state, &jobs),
+        A::DetailsTapped(id) => {
+            let prod = state.prod_ids();
+            let sheet = state
+                .jobs
+                .state()
+                .job(id)
+                .filter(|j| !j.is_running())
+                .and_then(|j| ProgressSheet::of_job(j, &prod));
+            if let Some(sheet) = sheet {
+                state.progress.present(sheet);
             }
             Effect::none()
         }
-        A::RunFinished(results) => {
-            if let Some(p) = state.progress.as_mut() {
-                if !p.finished {
-                    for (id, new) in results {
-                        if let Some(row) = p.rows.iter_mut().find(|r| r.id == id) {
-                            row.state = new;
-                        }
-                    }
-                    p.finished = true;
-                }
-            }
-            Effect::send(A::Delegate(Delegate::RunFinished))
+        A::RetryTapped(id) => {
+            state.jobs.send(JobsAction::Retry(id));
+            Effect::none()
+        }
+        A::CancelTapped(id) => {
+            state.jobs.send(JobsAction::Cancel(id));
+            Effect::none()
+        }
+        A::DismissTapped(id) => {
+            state.jobs.send(JobsAction::Dismiss(id));
+            Effect::none()
         }
         A::BannerDismissed(id) => {
             state.banners.retain(|b| b.id != id);
@@ -722,19 +764,6 @@ fn logic(state: &mut FleetState, action: FleetAction) -> Fx {
         }
         A::Delegate(_) => Effect::none(),
     }
-}
-
-fn cancel_run(state: &mut FleetState) -> Fx {
-    if let Some(p) = state.progress.as_mut() {
-        if !p.finished {
-            for row in p.rows.iter_mut().filter(|r| !r.state.is_finished()) {
-                row.state = TargetState::Cancelled;
-            }
-            p.finished = true;
-            p.cancelled = true;
-        }
-    }
-    Effect::cancel(CancelID::Run)
 }
 
 /// "prod-1", "prod-1 and gke-prod", "a, b and c".

@@ -7,18 +7,19 @@
 use async_channel::{Receiver, Sender};
 use async_trait::async_trait;
 use desk_model::{
-    DeskClients, DeskError, DeskResult, EventStream, PruneResult, TargetId, Timestamp,
-    UploadProgress, Volume, Volumes,
+    DeskClients, DeskError, DeskResult, EventStream, PruneResult, TargetId, UploadProgress, Volume,
+    Volumes,
 };
 use desk_state::app::Page;
 use desk_state::deps::Navigator;
 use desk_state::images::{fmt, EngineOffTap, FilesAction, FilesState};
+use desk_state::testing::ManualExecutor;
 use desk_state::volumes::{
     reducer, Action, DetailTab, Dialog, NewVolumeAction, NewVolumeDelegate, NewVolumeState, Stage,
     Status, VolumeSort, VolumesState,
 };
 use desk_state::{
-    ConstantDate, Deps, Exhaustivity, PresentationAction, Presents, Shared, TcaStore,
+    ConstantDate, Deps, Exhaustivity, Jobs, PresentationAction, Presents, Shared, TcaStore,
 };
 use futures_lite::future::block_on;
 use std::path::{Path, PathBuf};
@@ -32,9 +33,6 @@ type Store = TcaStore<VolumesState, Action>;
 
 fn target() -> TargetId {
     TargetId::colima("default")
-}
-fn now() -> Timestamp {
-    Timestamp::from(UNIX_EPOCH + Duration::from_secs(1_796_115_600))
 }
 
 /// The volumes client of a fake world, seen: closed helpers are written down, an import may be fed by the test.
@@ -87,6 +85,9 @@ struct Rig {
     feed: Option<Sender<DeskResult<UploadProgress>>>,
     /// What the page asked of the desktop (a copy to the clipboard).
     host: desk_state::RecordingHost,
+    /// The app's jobs the page follows, over a manual executor: `exec.run_until_stalled()` runs the work.
+    jobs: Jobs,
+    exec: Arc<ManualExecutor>,
 }
 impl Rig {
     fn closed(&self) -> Vec<String> {
@@ -124,9 +125,12 @@ fn rig_with(world: &str, state: VolumesState, fed_import: bool) -> Rig {
         )))
         .with_navigator(nav.clone())
         .with_host(Arc::new(host.clone()));
+    let (jobs, exec) = Jobs::manual(deps.clone());
     Rig {
         host,
-        store: TcaStore::with_reducer(state, reducer(), deps),
+        jobs: jobs.clone(),
+        exec,
+        store: TcaStore::with_reducer(state.with_jobs(jobs), reducer(), deps),
         clients,
         nav,
         closed,
@@ -249,19 +253,35 @@ fn open_files(r: &mut Rig, name: &str) -> (String, Vec<desk_model::FileEntry>) {
     (id, entries)
 }
 
-// ---- the New Volume sheet: every NewVolumeAction ----------------------------------------------------------------------------------
+// ---- the New Volume sheet: every NewVolumeAction, and the rows it starts in the list -----------------------------------------------
+//
+// The sheet checks the name; its main button closes it at once and the page hands the work to the app's jobs (`desk_state::jobs`).
+// The row stands above the list: "Creating…" or "Importing notes.tar… 2.1 MB of 4.0 MB" (Cancel), then done, or failed with the
+// reason and Retry and Edit…. `r.exec` runs the jobs' work; `JobsChanged` is what the page's observer sends when a job ends.
 
-/// New Volume: typing a name sets it, drops an old failure and the name is checked while typing
+/// The rows the page shows for itself now.
+fn rows(r: &Rig) -> Vec<desk_state::Job> {
+    r.store.state().job_rows()
+}
+
+/// Runs the jobs' work until `done` holds (the fake world's streams are made on a thread of their own).
+fn drive(r: &Rig, done: impl Fn(&[desk_state::Job]) -> bool) {
+    for _ in 0..400 {
+        r.exec.run_until_stalled();
+        if done(&rows(r)) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// New Volume: typing a name sets it and the name is checked while typing
 #[test]
-fn volumes_s100_new_volume_name_changed_sets_the_name_and_drops_the_failure() {
-    let mut start = sheet_state(busy_list());
-    start.create.as_mut().unwrap().failure = Some("Boom".into());
-    let mut r = rig_from("busy-20", start);
+fn volumes_s100_new_volume_name_changed_sets_the_name_and_checks_it() {
+    let mut r = rig_from("busy-20", sheet_state(busy_list()));
     r.store
         .send(sheet(NewVolumeAction::NameChanged("scratch".into())), |s| {
-            let c = s.create.as_mut().unwrap();
-            c.name = "scratch".into();
-            c.failure = None;
+            s.create.as_mut().unwrap().name = "scratch".into();
         });
     let c = r.store.state().create.as_ref().unwrap();
     assert_eq!(
@@ -285,7 +305,7 @@ fn volumes_s100_new_volume_name_changed_sets_the_name_and_drops_the_failure() {
     r.store.finish();
 }
 
-/// New Volume: Create with a name that has a problem does nothing
+/// New Volume: Create with a name that has a problem does nothing: no row, the sheet stays with its words
 #[test]
 fn volumes_s101_new_volume_create_tapped_with_a_bad_name_does_nothing() {
     let mut r = rig_from("busy-20", sheet_state(busy_list()));
@@ -296,26 +316,17 @@ fn volumes_s101_new_volume_create_tapped_with_a_bad_name_does_nothing() {
             });
         r.store.send(sheet(NewVolumeAction::CreateTapped), |_| {});
     }
+    assert!(rows(&r).is_empty() && r.store.state().create.is_presented());
     r.store.finish();
 }
 
-/// New Volume: Create makes the volume; the sheet hands it to the page, which adds it in order, selects it and says so
+/// New Volume: Create closes the sheet at once; the row runs in the list, ends done, and the page reads the list, chooses the new
+/// volume and says so
 #[test]
-fn volumes_s102_new_volume_created_adds_the_volume_and_selects_it() {
+fn volumes_s102_new_volume_create_closes_the_sheet_and_the_row_runs_in_the_list() {
     let mut r = rig("busy-20");
     let list = load(&mut r);
     let existing: Vec<String> = list.iter().map(|v| v.name.clone()).collect();
-    let made = block_on(
-        desk_fakes::World::load("busy-20")
-            .unwrap()
-            .clients()
-            .volumes
-            .create(&target(), "notes-data"),
-    )
-    .unwrap();
-    r.store.send(Action::QueryChanged("shop".into()), |s| {
-        s.query = "shop".into()
-    });
     r.store.send(Action::NewVolumeTapped, |s| {
         s.create
             .present(NewVolumeState::new(target(), existing.clone()))
@@ -324,29 +335,41 @@ fn volumes_s102_new_volume_created_adds_the_volume_and_selects_it() {
         sheet(NewVolumeAction::NameChanged("notes-data".into())),
         |s| s.create.as_mut().unwrap().name = "notes-data".into(),
     );
-    r.store.send(sheet(NewVolumeAction::CreateTapped), |s| {
-        s.create.as_mut().unwrap().is_creating = true
-    });
-    r.store
-        .receive(sheet(NewVolumeAction::Created(made.clone())), |s| {
-            s.create.as_mut().unwrap().is_creating = false
-        });
+    r.store.send(sheet(NewVolumeAction::CreateTapped), |_| {});
     r.store.receive(
-        sheet(NewVolumeAction::Delegate(NewVolumeDelegate::Created(
-            made.clone(),
-        ))),
-        {
-            let made = made.clone();
-            move |s| {
-                s.create = Presents::none();
-                s.volumes.push(made.clone());
-                s.volumes = sorted(std::mem::take(&mut s.volumes));
-                s.selection = Some(made.name.clone());
-                s.query.clear();
-                s.toast = Some("Created notes-data".into());
-            }
-        },
+        sheet(NewVolumeAction::Delegate(NewVolumeDelegate::Submitted {
+            name: "notes-data".into(),
+            import: None,
+        })),
+        |s| s.create = Presents::none(),
     );
+    // The sheet is gone and the work has not run: the row says "Creating…".
+    let row = rows(&r).remove(0);
+    assert!(row.is_running());
+    assert_eq!(
+        (row.title().as_str(), row.line().as_str()),
+        ("notes-data", "Creating…")
+    );
+    assert!(!row.can_cancel() && !row.can_edit());
+    // The work runs: the row is done.
+    r.exec.run_until_stalled();
+    let row = rows(&r).remove(0);
+    assert_eq!(row.line(), "Created notes-data");
+    // The page hears it: a toast, the list is read again, the new volume is chosen.
+    let id = row.id;
+    r.store.send(Action::JobsChanged(r.jobs.state()), move |s| {
+        s.jobs_seen.insert(id);
+        s.toast = Some("Created notes-data".into());
+        s.select_after = Some("notes-data".into());
+    });
+    let raw = block_on(r.clients.volumes.list(&target())).unwrap();
+    let after = sorted(raw.clone());
+    r.store.receive(Action::Loaded(Ok(raw)), move |s| {
+        s.status = Status::Loaded;
+        s.volumes = after;
+        s.select_after = None;
+        s.selection = Some("notes-data".into());
+    });
     let at = r
         .store
         .state()
@@ -357,93 +380,96 @@ fn volumes_s102_new_volume_created_adds_the_volume_and_selects_it() {
     assert_eq!(r.store.state().volumes[at - 1].name, "metrics_prom-data");
     r.store.advance(TOAST_FOR);
     r.store.receive(Action::ToastCleared, |s| s.toast = None);
+    // The row goes by itself a few seconds after it is done.
     r.store.finish();
 }
 
-/// New Volume: Create is allowed with an empty name; Docker picks one
+/// New Volume: Create is allowed with an empty name; Docker picks one, and the row says which
 #[test]
 fn volumes_s103_new_volume_create_with_an_empty_name_lets_docker_pick_one() {
     let mut r = rig_from("busy-20", sheet_state(busy_list()));
-    let made = block_on(
-        desk_fakes::World::load("busy-20")
-            .unwrap()
-            .clients()
-            .volumes
-            .create(&target(), ""),
-    )
-    .unwrap();
-    assert_eq!(made.name.len(), 64);
     assert!(r.store.state().create.as_ref().unwrap().can_create());
-    r.store.send(sheet(NewVolumeAction::CreateTapped), |s| {
-        s.create.as_mut().unwrap().is_creating = true
-    });
-    r.store
-        .receive(sheet(NewVolumeAction::Created(made.clone())), |s| {
-            s.create.as_mut().unwrap().is_creating = false
-        });
+    r.store.send(sheet(NewVolumeAction::CreateTapped), |_| {});
     r.store.receive(
-        sheet(NewVolumeAction::Delegate(NewVolumeDelegate::Created(
-            made.clone(),
-        ))),
-        {
-            let made = made.clone();
-            move |s| {
-                s.create = Presents::none();
-                s.volumes.push(made.clone());
-                s.volumes = sorted(std::mem::take(&mut s.volumes));
-                s.selection = Some(made.name.clone());
-                s.toast = Some(format!("Created {}", made.name));
-            }
-        },
+        sheet(NewVolumeAction::Delegate(NewVolumeDelegate::Submitted {
+            name: String::new(),
+            import: None,
+        })),
+        |s| s.create = Presents::none(),
     );
-    r.store.advance(TOAST_FOR);
-    r.store.receive(Action::ToastCleared, |s| s.toast = None);
+    assert_eq!(rows(&r)[0].title(), "New volume");
+    r.exec.run_until_stalled();
+    let line = rows(&r)[0].line();
+    let picked = line.strip_prefix("Created ").unwrap();
+    assert_eq!(picked.len(), 64, "{line}");
     r.store.finish();
 }
 
-/// New Volume: a failed create stays in the sheet with the engine's words; typing again drops them (Swift S11)
+/// A failed create is a failed row with the engine's words, Retry and Edit…; Retry runs it again; Edit… opens the sheet with the name typed
 #[test]
-fn volumes_s104_new_volume_create_failed_keeps_the_sheet_with_the_message() {
+fn volumes_s104_new_volume_create_failed_is_a_row_with_retry_and_edit() {
     let mut start = sheet_state(busy_list());
     start.create.as_mut().unwrap().name = "notes-data".into();
     let mut r = rig_from("error", start);
     let error = block_on(r.clients.volumes.create(&target(), "notes-data")).unwrap_err();
-    r.store.send(sheet(NewVolumeAction::CreateTapped), |s| {
-        s.create.as_mut().unwrap().is_creating = true
-    });
-    let message = error.message.clone();
-    r.store
-        .receive(sheet(NewVolumeAction::CreateFailed(error)), move |s| {
-            let c = s.create.as_mut().unwrap();
-            c.is_creating = false;
-            c.failure = Some(message);
-        });
-    let c = r.store.state().create.as_ref().unwrap();
-    assert_eq!(c.problem().unwrap(), c.failure.clone().unwrap());
-    assert!(c.can_create());
-    r.store.send(
-        sheet(NewVolumeAction::NameChanged("notes-data2".into())),
-        |s| {
-            let c = s.create.as_mut().unwrap();
-            c.name = "notes-data2".into();
-            c.failure = None;
-        },
+    r.store.send(sheet(NewVolumeAction::CreateTapped), |_| {});
+    r.store.receive(
+        sheet(NewVolumeAction::Delegate(NewVolumeDelegate::Submitted {
+            name: "notes-data".into(),
+            import: None,
+        })),
+        |s| s.create = Presents::none(),
     );
+    r.exec.run_until_stalled();
+    let row = rows(&r).remove(0);
+    assert!(row.is_failed() && row.can_edit());
+    assert_eq!(row.line(), desk_state::jobs::failure_words(&error));
+    // Retry: the row runs again, and fails again on this world.
+    r.store.send(Action::RetryJob(row.id), |_| {});
+    assert!(rows(&r)[0].is_running());
+    r.exec.run_until_stalled();
+    assert!(rows(&r)[0].is_failed());
+    // Edit…: the sheet again with the name that was typed, and the row is gone.
+    let existing: Vec<String> = busy_list().iter().map(|v| v.name.clone()).collect();
+    r.store.send(Action::EditJob(row.id), move |s| {
+        s.create
+            .present(NewVolumeState::new(target(), existing.clone()).with_name("notes-data"))
+    });
+    assert!(rows(&r).is_empty());
+    assert_eq!(r.store.state().create.as_ref().unwrap().name, "notes-data");
     r.store.finish();
 }
 
-/// New Volume: a cancelled create shows no failure
+/// A failed row goes with Dismiss; a cancelled job leaves no failed row
 #[test]
-fn volumes_s105_new_volume_create_failed_with_a_cancel_shows_nothing() {
-    let mut start = sheet_state(busy_list());
-    start.create.as_mut().unwrap().is_creating = true;
-    let mut r = rig_from("busy-20", start);
-    r.store.send(
-        sheet(NewVolumeAction::CreateFailed(DeskError::cancelled(
-            "Cancelled",
-        ))),
-        |s| s.create.as_mut().unwrap().is_creating = false,
-    );
+fn volumes_s105_dismiss_takes_a_failed_row_away_and_a_cancel_shows_no_failure() {
+    let mut r = rig_from("error", loaded_state(busy_list()));
+    r.jobs.send(desk_state::JobsAction::Start {
+        kind: desk_state::JobKind::NewVolume {
+            name: "notes-data".into(),
+        },
+        target: target(),
+        host_name: "default".into(),
+    });
+    r.exec.run_until_stalled();
+    let id = rows(&r)[0].id;
+    assert!(rows(&r)[0].is_failed());
+    r.store.send(Action::DismissJob(id), |_| {});
+    assert!(rows(&r).is_empty());
+    // A cancel error is not a failure: the row is simply gone.
+    r.jobs.send(desk_state::JobsAction::Start {
+        kind: desk_state::JobKind::NewVolume {
+            name: "again".into(),
+        },
+        target: target(),
+        host_name: "default".into(),
+    });
+    let id = rows(&r)[0].id;
+    r.jobs.send(desk_state::JobsAction::Failed(
+        id,
+        DeskError::cancelled("Cancelled"),
+    ));
+    assert!(rows(&r).is_empty());
     r.store.finish();
 }
 
@@ -456,7 +482,7 @@ fn volumes_s106_new_volume_cancel_tapped_closes_the_sheet() {
         sheet(NewVolumeAction::Delegate(NewVolumeDelegate::Cancelled)),
         |s| s.create = Presents::none(),
     );
-    assert!(r.store.state().toast.is_none());
+    assert!(r.store.state().toast.is_none() && rows(&r).is_empty());
     r.store.finish();
 }
 
@@ -515,68 +541,47 @@ fn volumes_s109_new_volume_import_file_chosen_with_a_bad_name_does_nothing() {
         |_| {},
     );
     assert!(r.store.state().create.as_ref().unwrap().choosing_file);
+    assert!(rows(&r).is_empty());
     r.store.finish();
 }
 
-/// New Volume: an import shows its progress, makes the volume and the page selects it (Swift S27)
+/// New Volume: an import closes the sheet at once; its row shows the progress in the list (Swift S27) and ends done
 #[test]
-fn volumes_s110_new_volume_import_progressed_shows_progress_then_the_page_adds_the_volume() {
-    let mut r = rig("busy-20");
-    let list = load(&mut r);
-    let existing: Vec<String> = list.iter().map(|v| v.name.clone()).collect();
+fn volumes_s110_new_volume_import_shows_its_progress_in_the_list() {
+    let mut start = sheet_state(busy_list());
+    {
+        let c = start.create.as_mut().unwrap();
+        c.name = "from-tar".into();
+        c.choosing_file = true;
+    }
+    let mut r = rig_with("busy-20", start, true);
+    let feed = r.feed.clone().unwrap();
     let file: PathBuf = "/tmp/desk-no-such-dir/notes.tar".into();
-    let total = 4 << 20;
-    r.store.send(Action::NewVolumeTapped, |s| {
-        s.create
-            .present(NewVolumeState::new(target(), existing.clone()))
-    });
-    r.store.send(
-        sheet(NewVolumeAction::NameChanged("from-tar".into())),
-        |s| s.create.as_mut().unwrap().name = "from-tar".into(),
-    );
-    r.store.send(sheet(NewVolumeAction::ImportTapped), |s| {
-        s.create.as_mut().unwrap().choosing_file = true
-    });
     r.store.send(
         sheet(NewVolumeAction::ImportFileChosen(Some(file.clone()))),
-        |s| {
-            let c = s.create.as_mut().unwrap();
-            c.choosing_file = false;
-            c.import_file = Some(file.clone());
-            c.is_creating = true;
-        },
+        |s| s.create.as_mut().unwrap().choosing_file = false,
     );
-    assert_eq!(
-        r.store
-            .state()
-            .create
-            .as_ref()
-            .unwrap()
-            .import_line()
-            .unwrap(),
-        "Importing notes.tar…"
+    r.store.receive(
+        sheet(NewVolumeAction::Delegate(NewVolumeDelegate::Submitted {
+            name: "from-tar".into(),
+            import: Some(file.clone()),
+        })),
+        |s| s.create = Presents::none(),
     );
+    let row = rows(&r).remove(0);
+    assert_eq!(row.line(), "Importing notes.tar…");
+    assert!(row.can_cancel());
+    let total = 4 << 20;
     for step in 0..=4i64 {
         let p = UploadProgress {
             sent_bytes: total * step / 4,
             total_bytes: total,
             made: None,
         };
-        r.store.receive(
-            sheet(NewVolumeAction::ImportProgressed(p.clone(), now())),
-            {
-                let p = p.clone();
-                move |s| s.create.as_mut().unwrap().import_progress = Some(p)
-            },
-        );
+        feed.send_blocking(Ok(p)).unwrap();
+        r.exec.run_until_stalled();
         assert_eq!(
-            r.store
-                .state()
-                .create
-                .as_ref()
-                .unwrap()
-                .import_line()
-                .unwrap(),
+            rows(&r)[0].line(),
             format!(
                 "Importing notes.tar… {} of {}",
                 fmt::disk(total * step / 4),
@@ -584,104 +589,48 @@ fn volumes_s110_new_volume_import_progressed_shows_progress_then_the_page_adds_t
             )
         );
     }
-    let last = UploadProgress {
-        sent_bytes: total,
-        total_bytes: total,
-        made: Some(vec!["from-tar".into()]),
-    };
-    r.store.receive(
-        sheet(NewVolumeAction::ImportProgressed(last.clone(), now())),
-        {
-            let last = last.clone();
-            move |s| {
-                let c = s.create.as_mut().unwrap();
-                c.import_progress = Some(last);
-                c.is_creating = false;
-            }
-        },
-    );
-    let volume = Volume {
-        name: "from-tar".into(),
-        driver: "local".into(),
-        mountpoint: "/var/lib/docker/volumes/from-tar/_data".into(),
-        created: now(),
-        size_bytes: Some(total),
-        used_by: vec![],
-        labels: Default::default(),
-    };
-    r.store.receive(
-        sheet(NewVolumeAction::Delegate(NewVolumeDelegate::Imported(
-            volume.clone(),
-            "notes.tar".into(),
-        ))),
-        {
-            let volume = volume.clone();
-            move |s| {
-                s.create = Presents::none();
-                s.volumes.push(volume.clone());
-                s.volumes = sorted(std::mem::take(&mut s.volumes));
-                s.selection = Some("from-tar".into());
-                s.toast = Some("Imported notes.tar into from-tar".into());
-            }
-        },
-    );
-    r.store.advance(TOAST_FOR);
-    r.store.receive(Action::ToastCleared, |s| s.toast = None);
+    assert_eq!(rows(&r)[0].fraction, Some(1.0));
+    // The end of the stream: done, and the page hears it.
+    feed.close();
+    r.exec.run_until_stalled();
+    assert_eq!(rows(&r)[0].line(), "Imported notes.tar into from-tar");
     r.store.finish();
 }
 
-/// New Volume: a progress step with no volume made (and no file) only records the progress
+/// New Volume: an archive Docker cannot unpack is a failed row with its recovery hint; Edit… and a good file work
 #[test]
-fn volumes_s111_new_volume_import_progressed_without_a_made_volume_only_records() {
-    let mut r = rig_from("busy-20", sheet_state(busy_list()));
-    let p = UploadProgress {
-        sent_bytes: 1,
-        total_bytes: 2,
-        made: Some(vec!["x".into()]),
-    };
-    // `made` but no import file: nothing is added.
-    r.store.send(
-        sheet(NewVolumeAction::ImportProgressed(p.clone(), now())),
-        move |s| s.create.as_mut().unwrap().import_progress = Some(p),
-    );
-    r.store.finish();
-}
-
-/// New Volume: an archive Docker cannot unpack fails in the sheet with its recovery hint; a second try with a good one works
-#[test]
-fn volumes_s112_new_volume_import_failure_stays_in_the_sheet_with_the_hint() {
-    let mut r = rig_from("busy-20", sheet_state(busy_list()));
+fn volumes_s112_new_volume_import_failure_is_a_row_with_the_hint() {
+    let mut start = sheet_state(busy_list());
+    start.create.as_mut().unwrap().name = "from-tar".into();
+    let mut r = rig_from("busy-20", start);
     let file: PathBuf = "/tmp/desk-no-such-dir/notes.txt".into();
     r.store.send(
-        sheet(NewVolumeAction::NameChanged("from-tar".into())),
-        |s| s.create.as_mut().unwrap().name = "from-tar".into(),
-    );
-    r.store.send(
         sheet(NewVolumeAction::ImportFileChosen(Some(file.clone()))),
-        |s| {
-            let c = s.create.as_mut().unwrap();
-            c.import_file = Some(file.clone());
-            c.is_creating = true;
-        },
+        |_| {},
     );
-    let error = DeskError::invalid_input("Docker could not unpack this file: unexpected EOF")
-        .with_recovery("Choose a .tar archive");
-    r.store
-        .receive(sheet(NewVolumeAction::CreateFailed(error)), |s| {
-            let c = s.create.as_mut().unwrap();
-            c.is_creating = false;
-            c.failure = Some(
-                "Docker could not unpack this file: unexpected EOF. Choose a .tar archive.".into(),
-            );
-        });
-    let c = r.store.state().create.as_ref().unwrap();
-    assert!(c.import_line().is_none() && c.can_create());
+    r.store.receive(
+        sheet(NewVolumeAction::Delegate(NewVolumeDelegate::Submitted {
+            name: "from-tar".into(),
+            import: Some(file.clone()),
+        })),
+        |s| s.create = Presents::none(),
+    );
+    drive(&r, |rows| rows.iter().any(|j| j.is_failed()));
+    let row = rows(&r).remove(0);
+    assert!(row.is_failed());
+    assert!(row.line().contains("could not unpack"), "{}", row.line());
+    assert!(
+        row.line().ends_with("Choose a .tar archive"),
+        "{}",
+        row.line()
+    );
+    assert!(row.can_edit());
     r.store.finish();
 }
 
-/// New Volume: Cancel while an import runs stops it (the stream is dropped) and closes the sheet
+/// New Volume: Cancel on a running import row stops it (the stream is dropped) and the row goes
 #[test]
-fn volumes_s113_new_volume_cancel_tapped_stops_a_running_import() {
+fn volumes_s113_cancel_on_a_running_import_row_stops_it() {
     let mut start = sheet_state(busy_list());
     start.create.as_mut().unwrap().name = "from-tar".into();
     let mut r = rig_with("busy-20", start, true);
@@ -689,36 +638,38 @@ fn volumes_s113_new_volume_cancel_tapped_stops_a_running_import() {
     let file: PathBuf = "/tmp/from-tar.tar".into();
     r.store.send(
         sheet(NewVolumeAction::ImportFileChosen(Some(file.clone()))),
-        |s| {
-            let c = s.create.as_mut().unwrap();
-            c.import_file = Some(file.clone());
-            c.is_creating = true;
-        },
+        |_| {},
     );
-    let p = UploadProgress {
+    r.store.receive(
+        sheet(NewVolumeAction::Delegate(NewVolumeDelegate::Submitted {
+            name: "from-tar".into(),
+            import: Some(file),
+        })),
+        |s| s.create = Presents::none(),
+    );
+    feed.send_blocking(Ok(UploadProgress {
         sent_bytes: 10,
         total_bytes: 100,
         made: None,
-    };
-    feed.send_blocking(Ok(p.clone())).unwrap();
-    r.store.receive(
-        sheet(NewVolumeAction::ImportProgressed(p.clone(), now())),
-        move |s| s.create.as_mut().unwrap().import_progress = Some(p),
+    }))
+    .unwrap();
+    r.exec.run_until_stalled();
+    assert!(
+        rows(&r)[0].line().starts_with("Importing from-tar")
+            || rows(&r)[0].line().starts_with("Importing")
     );
-    r.store.send(sheet(NewVolumeAction::CancelTapped), |_| {});
-    r.store.receive(
-        sheet(NewVolumeAction::Delegate(NewVolumeDelegate::Cancelled)),
-        |s| s.create = Presents::none(),
-    );
-    // The import effect is gone: nothing runs and the feed has no reader.
-    r.store.finish();
+    let id = rows(&r)[0].id;
+    r.store.send(Action::CancelJob(id), |_| {});
+    assert!(rows(&r).is_empty());
+    r.exec.run_until_stalled();
     assert!(
         feed.is_closed(),
-        "the import stream was dropped with the effect"
+        "the import stream was dropped with the work"
     );
+    r.store.finish();
 }
 
-/// New Volume: an error in the middle of an import is the failure; a cancel error is not
+/// New Volume: an error in the middle of an import is the failure of its row
 #[test]
 fn volumes_s114_new_volume_import_stream_error_is_the_failure() {
     let mut start = sheet_state(busy_list());
@@ -728,94 +679,47 @@ fn volumes_s114_new_volume_import_stream_error_is_the_failure() {
     let file: PathBuf = "/tmp/from-tar.tar".into();
     r.store.send(
         sheet(NewVolumeAction::ImportFileChosen(Some(file.clone()))),
-        |s| {
-            let c = s.create.as_mut().unwrap();
-            c.import_file = Some(file.clone());
-            c.is_creating = true;
-        },
+        |_| {},
     );
-    let error = DeskError::invalid_input("The upload broke");
-    feed.send_blocking(Err(error.clone())).unwrap();
-    r.store
-        .receive(sheet(NewVolumeAction::CreateFailed(error)), |s| {
-            let c = s.create.as_mut().unwrap();
-            c.is_creating = false;
-            c.failure = Some("The upload broke.".into());
-        });
+    r.store.receive(
+        sheet(NewVolumeAction::Delegate(NewVolumeDelegate::Submitted {
+            name: "from-tar".into(),
+            import: Some(file),
+        })),
+        |s| s.create = Presents::none(),
+    );
+    feed.send_blocking(Err(DeskError::invalid_input("The upload broke")))
+        .unwrap();
+    r.exec.run_until_stalled();
+    let row = rows(&r).remove(0);
+    assert!(row.is_failed());
+    assert_eq!(row.line(), "The upload broke");
     r.store.finish();
 }
 
-/// New Volume: the delegate actions reach the page when sent directly: Created, Imported (replacing a row of the same name), Cancelled
+/// The page ignores a finished job of another machine (no toast, no reload) and keeps that row out of its list
 #[test]
-fn volumes_s115_new_volume_delegate_actions_are_handled_by_the_page() {
-    let list = busy_list();
-    let scratch = named(&list, "scratch");
-    // Cancelled.
-    let mut r = rig_from("busy-20", sheet_state(list.clone()));
-    r.store.send(
-        sheet(NewVolumeAction::Delegate(NewVolumeDelegate::Cancelled)),
-        |s| s.create = Presents::none(),
-    );
-    r.store.finish();
-    // Created.
-    let mut r = rig_from("busy-20", sheet_state(list.clone()));
-    let made = Volume {
-        name: "aa-new".into(),
-        ..scratch.clone()
-    };
-    r.store.send(
-        sheet(NewVolumeAction::Delegate(NewVolumeDelegate::Created(
-            made.clone(),
-        ))),
-        {
-            let made = made.clone();
-            move |s| {
-                s.create = Presents::none();
-                s.volumes.push(made.clone());
-                s.volumes = sorted(std::mem::take(&mut s.volumes));
-                s.selection = Some("aa-new".into());
-                s.toast = Some("Created aa-new".into());
-            }
+fn volumes_s115_the_page_ignores_finished_jobs_of_another_target() {
+    let mut r = rig_from("busy-20", loaded_state(busy_list()));
+    r.jobs.send(desk_state::JobsAction::Start {
+        kind: desk_state::JobKind::NewVolume {
+            name: "elsewhere".into(),
         },
+        target: TargetId::colima("other"),
+        host_name: "other".into(),
+    });
+    let id = r.jobs.state().jobs[0].id;
+    r.jobs.send(desk_state::JobsAction::Succeeded(
+        id,
+        "Created elsewhere".into(),
+    ));
+    assert!(
+        rows(&r).is_empty(),
+        "the other machine's row is not in this list"
     );
-    assert_eq!(r.store.state().volumes[0].name, "aa-new");
-    r.store.advance(TOAST_FOR);
-    r.store.receive(Action::ToastCleared, |s| s.toast = None);
-    r.store.finish();
-    // Imported over a name that exists: the row is replaced, not doubled.
-    let mut r = rig_from("busy-20", sheet_state(list.clone()));
-    let bigger = Volume {
-        size_bytes: Some(99),
-        ..scratch.clone()
-    };
-    r.store.send(
-        sheet(NewVolumeAction::Delegate(NewVolumeDelegate::Imported(
-            bigger.clone(),
-            "again.tar".into(),
-        ))),
-        {
-            let bigger = bigger.clone();
-            move |s| {
-                s.create = Presents::none();
-                s.volumes.retain(|v| v.name != "scratch");
-                s.volumes.push(bigger.clone());
-                s.volumes = sorted(std::mem::take(&mut s.volumes));
-                s.selection = Some("scratch".into());
-                s.toast = Some("Imported again.tar into scratch".into());
-            }
-        },
-    );
-    assert_eq!(
-        r.store
-            .state()
-            .volumes
-            .iter()
-            .filter(|v| v.name == "scratch")
-            .count(),
-        1
-    );
-    r.store.advance(TOAST_FOR);
-    r.store.receive(Action::ToastCleared, |s| s.toast = None);
+    r.store.send(Action::JobsChanged(r.jobs.state()), move |s| {
+        s.jobs_seen.insert(id);
+    });
     r.store.finish();
 }
 
@@ -861,8 +765,8 @@ fn volumes_s118_on_appear_without_a_machine_stays_idle() {
     let mut r = rig_from("busy-20", no_machine(VolumesState::new(Shared::new(None))));
     r.store.send(Action::OnAppear, |_| {});
     assert_eq!(r.store.state().subtitle(), "Loading");
-    // Only the watch on the shared target runs (it lives as long as the page).
-    assert_eq!(r.store.in_flight(), ["target changed"]);
+    // Only the watches on the shared target and on the app's jobs run (they live as long as the page).
+    assert_eq!(r.store.in_flight(), ["target changed", "follow jobs"]);
     r.store.skip_in_flight();
     r.store.finish();
 }
@@ -1036,7 +940,7 @@ fn volumes_s126_target_changed_to_none_empties_the_page_and_stops_listening() {
         s.volumes.clear();
         s.status = Status::Idle;
     });
-    assert_eq!(r.store.in_flight(), ["target changed"]);
+    assert_eq!(r.store.in_flight(), ["target changed", "follow jobs"]);
     r.store.skip_in_flight();
     r.store.finish();
 }

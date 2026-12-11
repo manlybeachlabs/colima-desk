@@ -12,9 +12,10 @@ use castle_kit::{
     toast, ThemeExt as _,
 };
 use castle_tokens::metrics;
-use desk_model::{ContainerAction, ContainerCreateStep, DeskError, ErrorCode, PullProgress};
+use desk_model::{ContainerAction, DeskError, ErrorCode};
 use desk_state::containers::*;
 use desk_state::containers_tabs::{ActiveTab, TabsAction, TabsState};
+use desk_state::JobKind;
 use desk_state::{Deps, Effect, PresentationAction};
 use gpui::{
     anchored, deferred, div, point, prelude::*, px, AnyView, App, Context, Entity, FocusHandle,
@@ -46,6 +47,49 @@ pub(super) struct NewUi {
     pub privileged: bool,
     /// Values a picture asks the fields to hold (applied at the next draw).
     pub prefill: Vec<(String, String)>,
+}
+
+impl NewUi {
+    /// The sheet's rows and pickers for a form that was typed before (a failed row's Edit…): the fields take their values at the next draw.
+    pub(super) fn from_form(f: &NewForm) -> NewUi {
+        let mut ui = NewUi::default();
+        if *f == NewForm::default() {
+            return ui;
+        }
+        let mut put = |k: String, v: &str| ui.prefill.push((k, v.to_string()));
+        put("image".into(), &f.image);
+        put("name".into(), &f.name);
+        put("command".into(), &f.command);
+        put("entrypoint".into(), &f.entrypoint);
+        put("workdir".into(), &f.workdir);
+        for (i, p) in f.ports.iter().enumerate() {
+            put(format!("port-{i}-host"), &p.host);
+            put(format!("port-{i}-container"), &p.container);
+        }
+        for (i, (k, v)) in f.env.iter().enumerate() {
+            put(format!("env-{i}-key"), k);
+            put(format!("env-{i}-value"), v);
+        }
+        for (i, (src, dst)) in f.volumes.iter().enumerate() {
+            put(format!("volume-{i}-source"), src);
+            put(format!("volume-{i}-target"), dst);
+        }
+        ui.ports = f.ports.len();
+        ui.env = f.env.len();
+        ui.volumes = f.volumes.len();
+        ui.port_udp = f.ports.iter().map(|p| p.udp).collect();
+        ui.platform = ["auto", "linux/arm64", "linux/amd64"]
+            .iter()
+            .position(|p| *p == f.platform)
+            .unwrap_or(0);
+        ui.restart = ["no", "always", "unless-stopped", "on-failure"]
+            .iter()
+            .position(|p| *p == f.restart)
+            .unwrap_or(0);
+        ui.auto_remove = f.auto_remove;
+        ui.privileged = f.privileged;
+        ui
+    }
 }
 
 /// A sheet's own action as the page's.
@@ -105,7 +149,7 @@ impl ContainersView {
             } else {
                 Deps::live(env.clients.clone())
             }),
-            state: ContainersState::new(env.target_handle.clone()),
+            state: ContainersState::new(env.target_handle.clone()).with_jobs(env.jobs.clone()),
             focus: cx.focus_handle(),
             ld: cx.new(ListDetailState::new),
             tab_sync: castle_kit::list_detail::TabSync::new(),
@@ -188,6 +232,12 @@ impl ContainersView {
         if !self.state.new.is_presented() && !self.new_ui.fields.borrow().is_empty() {
             // The sheet closed: the next one starts empty.
             self.new_ui = NewUi::default();
+        }
+        if let Some(sheet) = self.state.new.as_ref() {
+            // Edit… on a failed row: the sheet opens with what was typed.
+            if self.new_ui.fields.borrow().is_empty() && self.new_ui.prefill.is_empty() {
+                self.new_ui = NewUi::from_form(&sheet.initial);
+            }
         }
         self.runner
             .run_effect(effects, cx, |this, action, cx| this.dispatch(action, cx));
@@ -442,50 +492,95 @@ impl ContainersView {
                     ("volume-0-target".into(), "/var/lib/postgresql/data".into()),
                 ];
             }
-            "new-pulling" | "new-name-taken" | "new-failed" | "new-start-failed" => {
+            "new-name-taken" => {
                 self.new_ui.prefill = vec![
                     ("image".into(), "nginx:1.27".into()),
-                    ("name".into(), "web".into()),
+                    ("name".into(), "cache".into()),
                 ];
-                if name == "new-name-taken" {
-                    form.name = "cache".into();
-                    self.new_ui.prefill[1].1 = "cache".into();
+                if let Some(sheet) = self.state.new.as_mut() {
+                    sheet.name_problem =
+                        Some("A container named cache already exists on default.".into());
                 }
-                self.quiet(nw(N::Submit {
-                    form: Box::new(form),
-                    start: true,
-                }));
-                match name {
-                    "new-pulling" => self.quiet(nw(N::Step(Ok(ContainerCreateStep::Pulling(
-                        PullProgress {
-                            layer: None,
-                            status: "Downloading".into(),
-                            current_bytes: Some(40_000_000),
-                            total_bytes: Some(120_000_000),
-                        },
-                    ))))),
-                    "new-name-taken" => self.quiet(nw(N::Step(Err(DeskError::new(
-                        ErrorCode::InUse,
-                        "A container named cache already exists",
-                    ))))),
-                    "new-failed" => self.quiet(nw(N::Step(Err(DeskError::new(
-                        ErrorCode::CommandFailed,
-                        "Docker could not create the container",
-                    )
-                    .with_recovery("Check the image and try again"))))),
-                    _ => {
-                        self.quiet(nw(N::Step(Ok(ContainerCreateStep::Created {
-                            id: "x".into(),
-                        }))));
-                        self.quiet(nw(N::Started(Err(DeskError::new(
-                            ErrorCode::CommandFailed,
-                            "Port 8080 is already in use",
-                        )))));
-                    }
-                }
+            }
+            // The sheet is closed: its work shows as a row above the list (a picture's own store never runs the work).
+            "new-job-pulling"
+            | "new-job-creating"
+            | "new-job-failed"
+            | "new-job-start-failed"
+            | "new-job-done" => {
+                self.quiet(A::New(PresentationAction::Dismiss));
+                self.show_job(name);
             }
             _ => {}
         }
+        let _ = form;
+        let _ = N::HelpTapped;
+    }
+
+    /// A picture: the New Container row in the list in one of its states, from a store that runs nothing.
+    fn show_job(&mut self, name: &str) {
+        use desk_model::PullProgress;
+        use desk_state::jobs::{Jobs, JobsAction as J};
+        let Some(target) = self.state.target() else {
+            return;
+        };
+        let jobs = Jobs::manual(Deps::test().with_clients(self.env.clients.clone())).0;
+        let form = NewForm {
+            image: "nginx:1.27".into(),
+            name: "web".into(),
+            ..NewForm::default()
+        };
+        jobs.send(J::Start {
+            kind: JobKind::NewContainer {
+                form: Box::new(form),
+                start: true,
+            },
+            target,
+            host_name: "default".into(),
+        });
+        let id = jobs.state().jobs[0].id;
+        match name {
+            "new-job-pulling" => {
+                for (layer, c, t) in [("a1", 40_000_000, 40_000_000), ("b2", 0, 80_000_000)] {
+                    jobs.send(J::Pulled(
+                        id,
+                        PullProgress {
+                            layer: Some(layer.into()),
+                            status: "Downloading".into(),
+                            current_bytes: Some(c),
+                            total_bytes: Some(t),
+                        },
+                    ));
+                }
+                jobs.send(J::Pulled(
+                    id,
+                    PullProgress {
+                        layer: Some("b2".into()),
+                        status: "Downloading".into(),
+                        current_bytes: Some(12_000_000),
+                        total_bytes: Some(80_000_000),
+                    },
+                ));
+            }
+            "new-job-creating" => jobs.send(J::Words(id, "Starting…".into())),
+            "new-job-failed" => jobs.send(J::Failed(
+                id,
+                DeskError::new(
+                    ErrorCode::CommandFailed,
+                    "Docker could not create the container",
+                )
+                .with_recovery("Check the image and try again"),
+            )),
+            "new-job-start-failed" => {
+                jobs.send(J::Created(id, "x".into()));
+                jobs.send(J::Failed(
+                    id,
+                    DeskError::new(ErrorCode::CommandFailed, "Port 8080 is already in use"),
+                ));
+            }
+            _ => jobs.send(J::Succeeded(id, "Started web".into())),
+        }
+        self.state.jobs = jobs;
     }
 
     /// The view of the open tab: made when the page's tab child appears and kept while the child's key stays the same (a stream or a
@@ -785,6 +880,7 @@ mod tests {
             no_target: None,
             state: None,
             toolbar: crate::shell::ToolbarSlots::new(),
+            jobs: Default::default(),
         };
         let (view, vcx): (_, &mut VisualTestContext) =
             cx.add_window_view(move |window, cx| ContainersView::new(env, window, cx));

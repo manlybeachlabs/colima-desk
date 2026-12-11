@@ -683,23 +683,6 @@ pub fn confirm(
         .into_any_element()
 }
 
-/// A progress bar (0..=1).
-pub fn bar(fraction: f64, theme: &Theme) -> gpui::Div {
-    let f = fraction.clamp(0.0, 1.0) as f32;
-    div()
-        .h(px(5.0))
-        .w_full()
-        .rounded_full()
-        .bg(theme.color(&color::FILL))
-        .child(
-            div()
-                .h_full()
-                .rounded_full()
-                .bg(theme.color(&color::ACCENT))
-                .w(gpui::relative(f.max(0.012))),
-        )
-}
-
 /// The Files tab: the path, the way up and the entries of one folder.
 pub fn files_pane(
     id: &str,

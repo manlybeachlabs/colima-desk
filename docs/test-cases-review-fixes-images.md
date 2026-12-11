@@ -1,7 +1,7 @@
 # Images: reducer tests added by the review fixes
 
 Exhaustive `TcaStore` tests of the Images page (`crates/desk_state/tests/images_actions.rs`): every variant of `Action`, `FilesAction`,
-`PullAction`, `PullDelegate`, `ImportAction`, `ImportDelegate`, `EngineOffTap` and `Delegate` is sent or received by at least one test, each
+`PullAction`, `PullDelegate`, `EngineOffTap` and `Delegate` is sent or received by at least one test, each
 saying the exact state change. Fake worlds only. Ids are `images-Snnn` (nnn from 100 up, after the scenarios of `docs/spec-images.md`); test names are
 `images_s<nnn>_<what_in_words>`.
 
@@ -39,7 +39,7 @@ saying the exact state change. Fake worlds only. Ids are `images-Snnn` (nnn from
 | images-S130 | Show user tapped opens that container on the containers page | P1 | `images_s130_show_user_tapped_opens_that_container_on_the_containers_page` |
 | images-S131 | Run tapped asks the shell to open new container with the image | P1 | `images_s131_run_tapped_asks_the_shell_to_open_new_container_with_the_image` |
 | images-S132 | Escape closes the topmost layer first then the selection | P1 | `images_s132_escape_closes_the_topmost_layer_first_then_the_selection` |
-| images-S133 | Escape keeps the pull sheet while it pulls and clears the selection behind | P1 | `images_s133_escape_keeps_the_pull_sheet_while_it_pulls_and_clears_the_selection_behind` |
+| images-S133 | Escape clears the selection behind a running pull and leaves its row | P1 | `images_s133_escape_clears_the_selection_behind_a_running_pull_and_leaves_its_row` |
 | images-S134 | Inactive fold toggles and folding closes the detail of an unused image | P1 | `images_s134_inactive_fold_toggles_and_folding_closes_the_detail_of_an_unused_image` |
 | images-S135 | Detail tab selected switches tabs and the same tab does nothing | P1 | `images_s135_detail_tab_selected_switches_tabs_and_the_same_tab_does_nothing` |
 | images-S136 | Set search focused follows the field | P1 | `images_s136_set_search_focused_follows_the_field` |
@@ -69,24 +69,22 @@ saying the exact state change. Fake worlds only. Ids are `images-Snnn` (nnn from
 | images-S160 | Pull search failed with a rate limit and for an old query | P1 | `images_s160_pull_search_failed_with_a_rate_limit_and_for_an_old_query` |
 | images-S161 | Pull result tapped takes the name and reads its tags | P1 | `images_s161_pull_result_tapped_takes_the_name_and_reads_its_tags` |
 | images-S162 | Pull tag picked replaces the tag of the reference | P1 | `images_s162_pull_tag_picked_replaces_the_tag_of_the_reference` |
-| images-S163 | Pull tapped with a bad reference or a pull that is over does nothing | P1 | `images_s163_pull_tapped_with_a_bad_reference_or_a_pull_that_is_over_does_nothing` |
-| images-S164 | Pull tapped streams every layer to done and the list reloads | P1 | `images_s164_pull_tapped_streams_every_layer_to_done_and_the_list_reloads` |
-| images-S165 | Pull of a missing image fails with the plain sentence and keeps the reference | P1 | `images_s165_pull_of_a_missing_image_fails_with_the_plain_sentence_and_keeps_the_reference` |
-| images-S166 | Pull that cannot reach the registry says so | P1 | `images_s166_pull_that_cannot_reach_the_registry_says_so` |
-| images-S167 | Pull progress outside a pull is ignored | P1 | `images_s167_pull_progress_outside_a_pull_is_ignored` |
-| images-S168 | Pull progress adds a layer updates it and keeps the bytes it had | P1 | `images_s168_pull_progress_adds_a_layer_updates_it_and_keeps_the_bytes_it_had` |
-| images-S169 | Pull finished without a tag means latest and the page reloads | P1 | `images_s169_pull_finished_without_a_tag_means_latest_and_the_page_reloads` |
-| images-S170 | Pull finished outside a pull or cancelled changes nothing | P1 | `images_s170_pull_finished_outside_a_pull_or_cancelled_changes_nothing` |
-| images-S171 | Pull cancel tapped returns to the form and a cancel outside a pull does nothing | P1 | `images_s171_pull_cancel_tapped_returns_to_the_form_and_a_cancel_outside_a_pull_does_nothing` |
-| images-S172 | Pull close tapped closes an idle sheet and not one that pulls | P1 | `images_s172_pull_close_tapped_closes_an_idle_sheet_and_not_one_that_pulls` |
-| images-S173 | Pull delegate pulled reloads the list quietly | P1 | `images_s173_pull_delegate_pulled_reloads_the_list_quietly` |
+| images-S163 | Pull tapped with a bad reference stays in the sheet and starts nothing | P1 | `images_s163_pull_tapped_with_a_bad_reference_stays_in_the_sheet_and_starts_nothing` |
+| images-S164 | Pull tapped closes the sheet at once and the pull is a running row | P1 | `images_s164_pull_tapped_closes_the_sheet_at_once_and_the_pull_is_a_running_row` |
+| images-S165 | A finished pull toasts and reads the list again | P1 | `images_s165_a_finished_pull_toasts_and_reads_the_list_again` |
+| images-S166 | A pull that fails is a failed row with Retry, Edit… and Dismiss | P1 | `images_s166_a_pull_that_fails_is_a_failed_row_with_retry_edit_and_dismiss` |
+| images-S167 | A pull that cannot reach the registry says so | P1 | `images_s167_a_pull_that_cannot_reach_the_registry_says_so` |
+| images-S168 | Cancel on a running row stops the pull and takes the row away | P1 | `images_s168_cancel_on_a_running_row_stops_the_pull_and_takes_the_row_away` |
+| images-S169 | The row says how far the pull is ("12 of 40 MB", summed over the layers) | P1 | `images_s169_the_row_says_how_far_the_pull_is` |
+| images-S170 | Jobs changed ignores a job still running and one for another target, and hears each once | P1 | `images_s170_jobs_changed_ignores_a_job_still_running_and_one_for_another_target_and_hears_each_once` |
+| images-S171 | Retry or Edit… of a running row does nothing | P1 | `images_s171_retry_of_a_running_row_and_edit_of_a_running_row_do_nothing` |
+| images-S172 | Pull close tapped closes the sheet | P1 | `images_s172_pull_close_tapped_closes_the_sheet` |
+| images-S173 | A pull goes on after the page is gone and the row is there when it comes back | P1 | `images_s173_a_pull_goes_on_after_the_page_is_gone_and_the_row_is_there_when_it_comes_back` |
 | images-S174 | Pull delegate close dismisses the sheet | P1 | `images_s174_pull_delegate_close_dismisses_the_sheet` |
 | images-S175 | Import tapped opens the path field only when the list is read | P1 | `images_s175_import_tapped_opens_the_path_field_only_when_the_list_is_read` |
 | images-S176 | Import path changed types into the field and cancelled closes it | P1 | `images_s176_import_path_changed_types_into_the_field_and_cancelled_closes_it` |
 | images-S177 | Import file chosen without a file closes the path field | P1 | `images_s177_import_file_chosen_without_a_file_closes_the_path_field` |
-| images-S178 | Import loads an archive to done and the list reloads | P1 | `images_s178_import_loads_an_archive_to_done_and_the_list_reloads` |
-| images-S179 | Import of a file that is not an archive says why | P1 | `images_s179_import_of_a_file_that_is_not_an_archive_says_why` |
-| images-S180 | Import choose another closes the sheet and opens the path field again | P1 | `images_s180_import_choose_another_closes_the_sheet_and_opens_the_path_field_again` |
-| images-S181 | Import dismiss closes the sheet | P1 | `images_s181_import_dismiss_closes_the_sheet` |
-| images-S182 | Import delegate loaded reloads and a progress message in a failed sheet is kept out | P1 | `images_s182_import_delegate_loaded_reloads_and_a_progress_message_in_a_failed_sheet_is_kept_out` |
-| images-S183 | Import finished without a made list still says done | P1 | `images_s183_import_finished_without_a_made_list_still_says_done` |
+| images-S178 | Import file chosen closes the field and the load is a running row that ends done | P1 | `images_s178_import_file_chosen_closes_the_field_and_the_load_is_a_running_row_that_ends_done` |
+| images-S179 | Import of a file that is not an archive is a failed row that says why | P1 | `images_s179_import_of_a_file_that_is_not_an_archive_is_a_failed_row_that_says_why` |
+
+Owner round 2 (a pull and an import are jobs in the list, not progress in a sheet): s164 to s174 and s178 to s183 were rewritten; the sheet's progress phases and the Import sheet are gone, so s180 to s183 (choose another, dismiss, loaded delegate, finished without a list) have no test any more. The jobs' own words are tested in `desk_state::jobs`.

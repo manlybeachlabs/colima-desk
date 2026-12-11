@@ -2,14 +2,14 @@
 //! The New and Edit Machine sheet (twin of `MachineSheetView`, `MachineSheetSurfaces`, `CreateProgress`): the form, the steps of a
 //! create, its failure, and the questions asked over it. On Linux the Engine group offers QEMU only (no vz or krunkit).
 
-use super::detail::{dialog_frame, step_rows};
+use super::detail::dialog_frame;
 use super::page::{Dispatch, MachinesView};
 use super::words;
 use castle_kit::{
-    charts::{format, indeterminate_meter},
+    charts::indeterminate_meter,
     forms::{
         sheet_footer, FooterSpec, FormCard, LabelledField, Picker, PickerOption, SheetRow,
-        SliderRow, StepList, ToggleRow,
+        SliderRow, ToggleRow,
     },
     sheet::SheetRole,
     test_id::TestIdExt as _,
@@ -131,25 +131,12 @@ pub fn host(
     let s = view.state.sheet.as_ref()?.clone();
     view.forms.follow(&s, window, cx);
     let theme = cx.theme();
-    let elapsed = format::clock(view.state.create_elapsed);
-    let op = view
-        .state
-        .ops
-        .iter()
-        .rev()
-        .find(|o| o.target == TargetId::colima(&s.config.name) && o.kind == OperationKind::Create)
-        .cloned();
     let body = match &s.confirm {
         Some(c) => confirm(&s, c, d, window, cx),
-        None => match &s.phase {
-            Phase::Form => form(view, &s, d, window, cx),
-            Phase::Creating | Phase::Failed(_) => {
-                progress(&s, op.as_ref(), &elapsed, d, window, cx)
-            }
-        },
+        None => form(view, &s, d, window, cx),
     };
     // A question sits over the form it asks about: the form stays under it (dimmed by its own scrim).
-    let base = if s.confirm.is_some() && s.phase == Phase::Form {
+    let base = if s.confirm.is_some() {
         Some(form(view, &s, d, window, cx))
     } else {
         None
@@ -601,16 +588,6 @@ fn form(
         body = body.child(advanced(view, s, d, window, cx));
     }
 
-    if let Some(e) = &s.save_error {
-        body = body.child(
-            text_style(div(), TextStyle::Body)
-                .text_color(theme.color(&color::ORANGE_INK))
-                .child(e.clone())
-                .test_id("machines-sheet-error")
-                .text(e.clone()),
-        );
-    }
-
     let (d_save, d_cancel) = (d.clone(), d.clone());
     let buttons = sheet_footer(
         FooterSpec::new(
@@ -906,114 +883,6 @@ fn advanced(
     col.into_any_element()
 }
 
-fn progress(
-    s: &SheetState,
-    op: Option<&DeskOperation>,
-    elapsed: &str,
-    d: &Dispatch,
-    window: &mut Window,
-    cx: &mut Context<MachinesView>,
-) -> AnyElement {
-    let theme = cx.theme();
-    let failed = matches!(s.phase, Phase::Failed(_));
-    let (mut rows, line, fraction) = step_rows(op, &s.config.name, elapsed);
-    if failed {
-        // The failed step is red: the running one (or the first not done) failed.
-        if let Some(i) = rows
-            .iter()
-            .position(|r| r.status == castle_kit::forms::StepStatus::Running)
-            .or_else(|| {
-                rows.iter()
-                    .position(|r| r.status != castle_kit::forms::StepStatus::Done)
-            })
-        {
-            rows[i].status = castle_kit::forms::StepStatus::Failed;
-        }
-    }
-    let total = castle_kit::forms::steps::total_words(&rows, elapsed);
-    let mut list = StepList::new("machines-sheet-create", rows).total(total);
-    if let (Some(l), false) = (&line, failed) {
-        list = list.line(format!("Colima: {l}"));
-    }
-    if let (Some(f), false) = (fraction, failed) {
-        list = list.fraction(f);
-    }
-    let mut body = div().flex().flex_col().gap(px(metrics::S12)).child(
-        text_style(div(), TextStyle::Body)
-            .text_color(theme.color(&color::TEXT2))
-            .child(super::detail::config_line(&s.config)),
-    );
-    body = body.child(list.build(window, cx));
-    let buttons = if let Phase::Failed(e) = &s.phase {
-        let step_hint = match op
-            .and_then(|o| o.steps.iter().find(|st| st.status == StepStatus::Failed))
-            .map(|st| st.step)
-        {
-            Some(MachineStep::Download) => "Check your internet connection and try again.",
-            Some(MachineStep::Vm) => "Check free disk space and try again.",
-            _ => "Open the log for details.",
-        };
-        let msg = e.message.clone();
-        body = body
-            .child(
-                text_style(div(), TextStyle::Body)
-                    .text_color(theme.color(&color::RED_INK))
-                    .child(msg.clone())
-                    .test_id("machines-sheet-failure")
-                    .text(msg.clone()),
-            )
-            .child(lead(step_hint, cx));
-        let (d1, d2, d3, d4) = (d.clone(), d.clone(), d.clone(), d.clone());
-        let copy = msg.clone();
-        vec![
-            SheetButton::new("Copy Log", SheetRole::Secondary, move |_, _, cx| {
-                d4(Action::CopyTapped(copy.clone()), cx)
-            })
-            .test_id("machines-sheet-copy-log"),
-            SheetButton::new("Close", SheetRole::Cancel, move |_, _, cx| {
-                d1(sa(SheetAction::CloseTapped), cx)
-            })
-            .test_id("machines-sheet-close"),
-            SheetButton::new("Try Again", SheetRole::Action, move |_, _, cx| {
-                d2(sa(SheetAction::TryAgainTapped), cx);
-                let _ = &d3;
-            })
-            .default_button(true)
-            .test_id("machines-sheet-try-again"),
-        ]
-    } else {
-        let (d1, d2) = (d.clone(), d.clone());
-        body = body.child(lead(
-            if s.is_first_machine() {
-                "The first machine takes 1 to 5 minutes. Progress also shows in the menu bar."
-            } else {
-                "Colima is making the machine. You can hide this; it goes on in the list."
-            },
-            cx,
-        ));
-        vec![
-            SheetButton::new("Cancel…", SheetRole::Cancel, move |_, _, cx| {
-                d1(sa(SheetAction::StopCreatingTapped), cx)
-            })
-            .test_id("machines-sheet-cancel"),
-            SheetButton::new("Hide", SheetRole::Action, move |_, _, cx| {
-                d2(sa(SheetAction::HideTapped), cx)
-            })
-            .default_button(true)
-            .test_id("machines-sheet-hide"),
-        ]
-    };
-    div()
-        .child(
-            Sheet::new("machines-sheet", s.title(), SheetWidth::Form)
-                .buttons(buttons)
-                .child(body.into_any_element()),
-        )
-        .test_id("machines-sheet")
-        .text(s.title())
-        .into_any_element()
-}
-
 fn confirm(
     s: &SheetState,
     c: &Confirm,
@@ -1023,35 +892,28 @@ fn confirm(
 ) -> AnyElement {
     let name = s.config.name.clone();
     let (d1, d2) = (d.clone(), d.clone());
-    let (title, message, keep, go, keep_id, go_id, a_keep, a_go): (String, String, &str, &str, &str, &str, SheetAction, SheetAction) = match c {
-        Confirm::StopCreating => (
-            format!("Stop creating {name}?"),
-            "The partly made machine is deleted.".into(),
-            "Keep Creating",
-            "Stop and Delete",
-            "machines-sheet-keep-creating",
-            "machines-sheet-stop-delete",
-            SheetAction::KeepCreatingTapped,
-            SheetAction::StopCreatingConfirmed,
-        ),
-        Confirm::DeleteAndTryAgain => (
-            format!("Delete the partly made {name} and try again?"),
-            "Colima left a partly made machine. It is deleted with its data, then the create starts again.".into(),
-            "Cancel",
-            "Delete and Try Again",
-            "machines-sheet-retry-cancel",
-            "machines-sheet-retry-delete",
-            SheetAction::KeepCreatingTapped,
-            SheetAction::DeleteAndTryAgainConfirmed,
-        ),
+    let (title, message, keep, go, keep_id, go_id, a_keep, a_go): (
+        String,
+        String,
+        &str,
+        &str,
+        &str,
+        &str,
+        SheetAction,
+        SheetAction,
+    ) = match c {
         Confirm::Kubernetes { turning_on } => (
-            if *turning_on { format!("Turn on Kubernetes for {name}?") } else { format!("Turn off Kubernetes for {name}?") },
+            if *turning_on {
+                format!("Turn on Kubernetes for {name}?")
+            } else {
+                format!("Turn off Kubernetes for {name}?")
+            },
             format!("{name} restarts to apply it. Containers in it stop and start again."),
             "Cancel",
             if *turning_on { "Turn On" } else { "Turn Off" },
             "machines-sheet-kubernetes-cancel",
             "machines-sheet-kubernetes-confirm",
-            SheetAction::KeepCreatingTapped,
+            SheetAction::ConfirmCancelled,
             SheetAction::KubernetesConfirmed,
         ),
     };

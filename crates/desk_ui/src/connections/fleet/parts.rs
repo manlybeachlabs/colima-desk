@@ -4,6 +4,7 @@
 
 use super::A;
 use crate::connections::view::ConnectionsView;
+use crate::job_row::{job_rows_with, ExtraButton, JobRowAction, JobRowActions};
 use castle_kit::{
     badge::text_badge, checkbox, sentence_banner, status_dot, test_id::TestIdExt as _, text_style,
     Button, ButtonRole, ButtonSize, CheckState, SentenceTone, ThemeExt as _, Tone,
@@ -11,6 +12,7 @@ use castle_kit::{
 use castle_tokens::{color, metrics, TextStyle};
 use desk_model::TargetId;
 use desk_state::fleet::{list_words, run_title, FleetAction};
+use desk_state::JobId;
 use gpui::{
     div, prelude::*, px, AnyElement, App, ClickEvent, Context, Entity, SharedString, Window,
 };
@@ -306,4 +308,45 @@ pub(in crate::connections) fn banners(
         );
     }
     Some(col.into_any_element())
+}
+
+/// The runs of "Run on N connections", as rows above the table: a spinner, "Prune images on 3 connections", "2 of 3 done" and a thin
+/// bar, with Cancel; when it ends, the summary with Details (the per-target sheet) and Dismiss, and Retry when something failed.
+pub(in crate::connections) fn job_rows(
+    this: &mut ConnectionsView,
+    window: &mut Window,
+    cx: &mut Context<ConnectionsView>,
+) -> Option<AnyElement> {
+    let rows = this.state.fleet.job_rows();
+    if rows.is_empty() {
+        return None;
+    }
+    let me = cx.entity();
+    let act = |make: fn(JobId) -> FleetAction| -> JobRowAction {
+        let me = me.downgrade();
+        Rc::new(move |id, _: &mut Window, cx: &mut App| {
+            me.update(cx, |this, cx| this.fleet_dispatch(make(id), cx))
+                .ok();
+        })
+    };
+    let actions = JobRowActions {
+        retry: act(FleetAction::RetryTapped),
+        // A run has nothing to edit (`can_edit` is false); Details is its own button below.
+        edit: Rc::new(|_, _, _| {}),
+        cancel: act(FleetAction::CancelTapped),
+        dismiss: act(FleetAction::DismissTapped),
+    };
+    let extra = [ExtraButton {
+        suffix: "details",
+        label: "Details",
+        act: act(FleetAction::DetailsTapped),
+    }];
+    let rows = job_rows_with("connections", &rows, &actions, &extra, window, cx)?;
+    // The page's margin is 24; the rows bring 8 of their own.
+    Some(
+        div()
+            .px(px(metrics::size::PAGE_MARGIN - metrics::S8))
+            .child(rows)
+            .into_any_element(),
+    )
 }

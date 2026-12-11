@@ -95,7 +95,7 @@ impl NetworksView {
         .detach();
         let state_name = env.state.clone().unwrap_or_default();
         let mut me = Self {
-            state: NetworksState::new(env.target_handle.clone()),
+            state: NetworksState::new(env.target_handle.clone()).with_jobs(env.jobs.clone()),
             runner: EffectRunner::new(env.clients.clone()),
             toolbar: env.toolbar.clone(),
             table,
@@ -474,12 +474,30 @@ impl NetworksView {
                 cx,
             )
         };
+        // What Create started and is still going (or failed): rows above the list, so the app stays usable meanwhile.
+        let actions = {
+            let job_act = |make: fn(desk_state::JobId) -> Action| {
+                let me = me.clone();
+                Rc::new(move |id, _: &mut Window, cx: &mut App| {
+                    me.update(cx, |this, cx| this.dispatch(make(id), cx))
+                }) as Rc<dyn Fn(desk_state::JobId, &mut Window, &mut App)>
+            };
+            crate::job_row::JobRowActions {
+                retry: job_act(Action::RetryJob),
+                edit: job_act(Action::EditJob),
+                cancel: job_act(Action::CancelJob),
+                dismiss: job_act(Action::DismissJob),
+            }
+        };
+        let jobs =
+            crate::job_row::job_rows("networks", &self.state.job_rows(), &actions, window, cx);
         let left = div()
             .size_full()
             .relative()
             .flex()
             .flex_col()
             .child(shared::search_bar("networks", search, sort))
+            .children(jobs)
             .child(div().flex_1().min_h_0().child(table));
         let detail = self
             .state
@@ -805,12 +823,7 @@ impl NetworksView {
                     .child(driver),
             );
         }
-        if let Some(e) = &c.failure {
-            body = body.child(
-                validation::problem(e.message.clone(), &theme).test_id("networks-new-failure"),
-            );
-        }
-        let can = !c.trimmed_name().is_empty() && !c.is_creating && c.subnet_problem().is_none();
+        let can = c.can_submit();
         Sheet::new("networks-new-sheet", "New Network", SheetWidth::Form)
             .message("Containers on the same network reach each other by name. Compose makes one for each project, so you rarely need to make one yourself.")
             .child(body.into_any_element())
@@ -854,6 +867,35 @@ fn new_state(s: &NetworksState) -> CreateNetworkState {
     )
 }
 
+/// A picture: the Create row in the list in one of its states, from a store that runs nothing.
+fn seed_job(s: &mut NetworksState, which: &str) {
+    use desk_state::jobs::{Jobs, JobsAction as J};
+    let Some(target) = s.target.get() else {
+        return;
+    };
+    let jobs = Jobs::manual(desk_state::Deps::test()).0;
+    jobs.send(J::Start {
+        kind: desk_state::JobKind::NewNetwork {
+            spec: desk_model::NetworkCreateSpec::new("reports_net"),
+        },
+        target,
+        host_name: "default".into(),
+    });
+    let id = jobs.state().jobs[0].id;
+    match which {
+        "failed" => jobs.send(J::Failed(
+            id,
+            desk_model::DeskError::new(
+                desk_model::ErrorCode::CommandFailed,
+                "Pool overlaps with other one on this address space",
+            ),
+        )),
+        "done" => jobs.send(J::Succeeded(id, "Created reports_net".into())),
+        _ => {}
+    }
+    s.jobs = jobs;
+}
+
 fn script_for(name: &str) -> Vec<Step> {
     match name {
         "selected" => vec![|s| s.selection = by_name(s, "shop_default")],
@@ -887,15 +929,10 @@ fn script_for(name: &str) -> Vec<Step> {
             c.subnet = "not-a-range".into();
             s.create.present(c)
         }],
-        "create-sheet-failed" => vec![|s| {
-            let mut c = new_state(s);
-            c.name = "reports_net".into();
-            c.failure = Some(desk_model::DeskError::new(
-                desk_model::ErrorCode::CommandFailed,
-                "Pool overlaps with other one on this address space",
-            ));
-            s.create.present(c)
-        }],
+        // The sheet closed: its work is a row above the list (a picture's own store never runs the work).
+        "create-job-running" => vec![|s| seed_job(s, "running")],
+        "create-job-failed" => vec![|s| seed_job(s, "failed")],
+        "create-job-done" => vec![|s| seed_job(s, "done")],
         "engine-off.stopped" | "engine-off.stopped-other" => {
             vec![|s| s.phase = Phase::Failed(desk_model::DeskError::machine_not_running("default"))]
         }
@@ -978,7 +1015,9 @@ pub const STATES: &[&str] = &[
     "create-sheet",
     "create-sheet-advanced",
     "create-sheet-bad-subnet",
-    "create-sheet-failed",
+    "create-job-running",
+    "create-job-failed",
+    "create-job-done",
     "engine-off.stopped",
     "engine-off.stopped-other",
     "engine-off.none",

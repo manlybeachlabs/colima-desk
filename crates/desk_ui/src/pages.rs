@@ -205,6 +205,9 @@ pub struct PageEnv {
     /// The handle a page uses to fill the toolbar row: its round buttons, its subtitle and its search field (`ToolbarSlots`).
     /// Added after the contract was frozen; a page that never touches it keeps the row with the title and the target chip only.
     pub toolbar: ToolbarSlots,
+    /// The window's background jobs (`desk_state::jobs`): what a sheet's main button starts runs there, so it goes on while another
+    /// page is open. A page puts a clone in its state (`XState::new(..).with_jobs(env.jobs.clone())`) and draws the rows of its own page.
+    pub jobs: desk_state::Jobs,
 }
 
 /// The fixed entry point of a page, as the registry holds it.

@@ -1,6 +1,6 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
 //! Named states of the fleet feature for the pictures (`--state fleet-…`): each is reached by running the feature's own reducer over the
-//! fake world's list, with the effects left unrun (a run's events are fed in by hand, so a "running" picture stays still).
+//! fake world's list, with the effects left unrun (a run's events are fed to its job by hand, so a "running" picture stays still).
 
 use desk_model::{ConnectionStatus, DeskError, ErrorCode, Reachability, Timestamp};
 use desk_state::compose::PresentationAction;
@@ -8,7 +8,8 @@ use desk_state::fleet::{
     reducer, ChooseAction, ChooseSheet, FleetAction as A, FleetEvent, FleetState, OpKind,
     RestartBy, TargetState, DOWN_GRACE,
 };
-use desk_state::{binding, Reducer};
+use desk_state::jobs::{Jobs, JobsAction};
+use desk_state::{binding, Deps, Reducer};
 use std::time::Duration;
 
 pub const STATES: &[&str] = &[
@@ -21,6 +22,7 @@ pub const STATES: &[&str] = &[
     "fleet-failed",
     "fleet-done",
     "fleet-cancelled",
+    "fleet-details",
     "fleet-banner-down",
     "fleet-banner-back",
 ];
@@ -61,8 +63,10 @@ fn unreachable_since(since: Timestamp) -> Reachability {
 /// own seed waited for it), so nothing here waits on a client: a picture's state is never made by blocking the window's thread.
 pub fn state_for(name: Option<&str>, rows: Vec<ConnectionStatus>) -> Option<FleetState> {
     let name = name.filter(|n| STATES.contains(n))?;
+    // The run is a job of the app: a store of its own over a manual executor that never runs, fed by hand below.
+    let jobs = Jobs::manual(Deps::test()).0;
     let mut rig = Rig {
-        state: FleetState::default(),
+        state: FleetState::default().with_jobs(jobs),
     };
     rig.send(A::Polled(Ok(rows), Duration::ZERO));
     let four = ["prod-1", "build-box", "lab-tls", "staging-2"];
@@ -145,7 +149,8 @@ pub fn state_for(name: Option<&str>, rows: Vec<ConnectionStatus>) -> Option<Flee
     Some(rig.state)
 }
 
-/// The events of a prune on the four hosts, up to where the named picture stops.
+/// The events of a prune on the four hosts, up to where the named picture stops. The run's row is the picture (Details, for
+/// `fleet-details`, opens the sheet over it).
 fn progress(rig: &mut Rig, name: &str) {
     // The question for prod-1 is answered first (it is tagged prod).
     rig.send(A::confirm_run());
@@ -156,8 +161,11 @@ fn progress(rig: &mut Rig, name: &str) {
         id("lab-tls"),
         id("staging-2"),
     );
+    let job = rig.state.jobs.state().jobs[0].id;
     let ev = |rig: &mut Rig, i: &desk_model::TargetId, s: TargetState| {
-        rig.send(A::RunEvent(FleetEvent::State(i.clone(), s)));
+        rig.state
+            .jobs
+            .send(JobsAction::Fleet(job, FleetEvent::State(i.clone(), s)));
     };
     let done = |text: &str| TargetState::Done(text.to_string());
     let timeout = TargetState::Failed(
@@ -171,14 +179,14 @@ fn progress(rig: &mut Rig, name: &str) {
             ev(rig, &build, TargetState::Running(None));
             ev(rig, &lab, TargetState::Running(None));
         }
-        "fleet-done" | "fleet-failed" => {
+        "fleet-done" | "fleet-failed" | "fleet-details" => {
             ev(rig, &prod, done("Removed 4 images, freed 1.2 GB"));
             ev(rig, &build, done("Removed 2 images, freed 340 MB"));
             ev(rig, &lab, done("Nothing to remove"));
             ev(
                 rig,
                 &stg,
-                if name == "fleet-failed" {
+                if name != "fleet-done" {
                     timeout
                 } else {
                     done("Removed 1 image, freed 88 MB")
@@ -190,7 +198,7 @@ fn progress(rig: &mut Rig, name: &str) {
                 (lab, done("Nothing to remove")),
                 (
                     stg,
-                    if name == "fleet-failed" {
+                    if name != "fleet-done" {
                         TargetState::Failed(DeskError::new(
                             ErrorCode::Timeout,
                             "Connection timed out after 10 s",
@@ -200,12 +208,16 @@ fn progress(rig: &mut Rig, name: &str) {
                     },
                 ),
             ];
-            rig.send(A::RunFinished(results));
+            rig.state.jobs.send(JobsAction::FleetDone(job, results));
+            // Details opens the per-target sheet of the run that failed.
+            if name == "fleet-details" {
+                rig.send(A::DetailsTapped(job));
+            }
         }
         "fleet-cancelled" => {
             ev(rig, &prod, done("Removed 4 images, freed 1.2 GB"));
             ev(rig, &build, TargetState::Running(None));
-            rig.send(A::progress(desk_state::fleet::ProgressAction::CancelTapped));
+            rig.send(A::CancelTapped(job));
         }
         _ => {}
     }

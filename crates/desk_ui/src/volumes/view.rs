@@ -106,7 +106,7 @@ impl VolumesView {
         let script = script_for(&name_of_state);
         let forced_loading = name_of_state == "loading";
         let mut me = Self {
-            state: VolumesState::new(env.target_handle.clone()),
+            state: VolumesState::new(env.target_handle.clone()).with_jobs(env.jobs.clone()),
             runner: EffectRunner::new(env.clients.clone()),
             toolbar: env.toolbar.clone(),
             table,
@@ -504,12 +504,30 @@ impl VolumesView {
                 cx,
             )
         };
+        // What New Volume's buttons started and is still going (or failed): rows above the list, so the app stays usable meanwhile.
+        let actions = {
+            let job_act = |make: fn(desk_state::JobId) -> Action| {
+                let me = me.clone();
+                Rc::new(move |id, _: &mut Window, cx: &mut App| {
+                    me.update(cx, |this, cx| this.dispatch(make(id), cx))
+                }) as Rc<dyn Fn(desk_state::JobId, &mut Window, &mut App)>
+            };
+            crate::job_row::JobRowActions {
+                retry: job_act(Action::RetryJob),
+                edit: job_act(Action::EditJob),
+                cancel: job_act(Action::CancelJob),
+                dismiss: job_act(Action::DismissJob),
+            }
+        };
+        let jobs =
+            crate::job_row::job_rows("volumes", &self.state.job_rows(), &actions, window, cx);
         let left = div()
             .size_full()
             .relative()
             .flex()
             .flex_col()
             .child(shared::search_bar("volumes", search, sort))
+            .children(jobs)
             .child(div().flex_1().min_h_0().child(table));
         let detail = selected.map(|v| self.detail_pane(v, me, cx));
         ListDetail::new("volumes", &self.ld)
@@ -782,20 +800,6 @@ impl VolumesView {
                 castle_kit::validation::problem(problem, &theme).test_id("volumes-new-problem"),
             );
         }
-        if let Some(line) = c.import_line() {
-            body = body.child(
-                text_style(div(), TextStyle::Caption)
-                    .text_color(theme.color(&color::TEXT2))
-                    .child(line)
-                    .test_id("volumes-new-importing"),
-            );
-            if let Some(p) = c.import_progress.as_ref().filter(|p| p.total_bytes > 0) {
-                body = body.child(shared::bar(
-                    p.sent_bytes as f64 / p.total_bytes as f64,
-                    &theme,
-                ));
-            }
-        }
         let import = {
             let cl = click(sheet_action(NewVolumeAction::ImportTapped));
             Button::new("volumes-new-import", ButtonRole::Plain)
@@ -867,6 +871,61 @@ fn new_sheet_state(s: &VolumesState) -> NewVolumeState {
     )
 }
 
+/// A picture: the New Volume row in the list in one of its states, from a store that runs nothing.
+fn seed_job(s: &mut VolumesState, which: &str) {
+    use desk_state::jobs::{Jobs, JobsAction as J};
+    let Some(target) = s.target.get() else {
+        return;
+    };
+    let jobs = Jobs::manual(desk_state::Deps::test()).0;
+    let import = which.starts_with("import");
+    let kind = if import || which == "import-failed" {
+        desk_state::JobKind::ImportVolume {
+            name: "restored".into(),
+            file: "/tmp/backup.tar".into(),
+        }
+    } else {
+        desk_state::JobKind::NewVolume {
+            name: "reports-data".into(),
+        }
+    };
+    jobs.send(J::Start {
+        kind,
+        target,
+        host_name: "default".into(),
+    });
+    let id = jobs.state().jobs[0].id;
+    match which {
+        "importing" => jobs.send(J::Sent(
+            id,
+            desk_model::UploadProgress {
+                sent_bytes: 2_100_000,
+                total_bytes: 4_000_000,
+                made: None,
+            },
+        )),
+        "failed" => jobs.send(J::Failed(
+            id,
+            desk_model::DeskError::new(
+                desk_model::ErrorCode::CommandFailed,
+                "Docker could not create the volume",
+            )
+            .with_recovery("Check that the engine is running and try again"),
+        )),
+        "import-failed" => jobs.send(J::Failed(
+            id,
+            desk_model::DeskError::new(
+                desk_model::ErrorCode::InvalidInput,
+                "Docker could not unpack this file: unexpected EOF",
+            )
+            .with_recovery("Choose a .tar archive"),
+        )),
+        "done" => jobs.send(J::Succeeded(id, "Created reports-data".into())),
+        _ => {}
+    }
+    s.jobs = jobs;
+}
+
 fn script_for(name: &str) -> Vec<Step> {
     match name {
         "selected" => {
@@ -918,27 +977,12 @@ fn script_for(name: &str) -> Vec<Step> {
             c.choosing_file = true;
             s.create.present(c)
         }],
-        "sheet-importing" => vec![|s| {
-            let mut c = new_sheet_state(s);
-            c.name = "restored".into();
-            c.import_file = Some("/tmp/backup.tar".into());
-            c.is_creating = true;
-            c.import_progress = Some(desk_model::UploadProgress {
-                sent_bytes: 2_100_000,
-                total_bytes: 4_000_000,
-                made: None,
-            });
-            s.create.present(c)
-        }],
-        "sheet-import-failed" => vec![|s| {
-            let mut c = new_sheet_state(s);
-            c.name = "restored".into();
-            c.import_file = Some("/tmp/backup.zip".into());
-            c.failure = Some(
-                "Docker could not unpack this file: unexpected EOF. Choose a .tar archive.".into(),
-            );
-            s.create.present(c)
-        }],
+        // The sheet closed: its work is a row above the list (a picture's own store never runs the work).
+        "new-job-running" => vec![|s| seed_job(s, "running")],
+        "new-job-importing" => vec![|s| seed_job(s, "importing")],
+        "new-job-failed" => vec![|s| seed_job(s, "failed")],
+        "new-job-import-failed" => vec![|s| seed_job(s, "import-failed")],
+        "new-job-done" => vec![|s| seed_job(s, "done")],
         "engine-off.stopped" | "engine-off.stopped-other" => vec![|s| {
             s.status = Status::Failed(desk_model::DeskError::machine_not_running("default"))
         }],
@@ -1036,8 +1080,11 @@ pub const STATES: &[&str] = &[
     "sheet-new",
     "sheet-invalid",
     "sheet-import-path",
-    "sheet-importing",
-    "sheet-import-failed",
+    "new-job-running",
+    "new-job-importing",
+    "new-job-failed",
+    "new-job-import-failed",
+    "new-job-done",
     "engine-off.stopped",
     "engine-off.stopped-other",
     "engine-off.none",

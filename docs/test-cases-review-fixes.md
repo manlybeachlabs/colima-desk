@@ -13,7 +13,7 @@ draw the page in `GPUI`'s test window and read the ids table; the reducer cases 
 | images-S94 | Images: Prune is live only when an image is unused (L4) | P1 | `images_s94_prune_is_live_only_when_an_image_is_unused` |
 | networks-S91 | Networks: the delete button of a built-in network is grey (L4) | P1 | `networks_s91_delete_is_grey_on_a_built_in_network` |
 | networks-S32 | Networks: Prune is live only when a network is unused (L4) | P1 | `networks_s32_prune_is_live_only_when_a_network_is_unused` |
-| volumes-S93 | Volumes: an imported volume carries the date of `deps.date` (T10) | P2 | `volumes_s93_an_imported_volume_carries_the_dependency_date` |
+| volumes-S93 | Volumes: (dropped in round 2) an imported volume used to carry the date of `deps.date`; the list is now reloaded from the engine after the job, so there is no stamp to test | P2 | none (`volumes_s93_an_imported_volume_carries_the_dependency_date` removed) |
 | commands-S91 | Commands: the DOCKER_HOST line sits in a grey chip like the other commands (L6) | P2 | `commands_s91_the_docker_host_line_is_in_a_chip` |
 | machines-S91 | Machines: `--state error` on a world that lists machines draws the error page | P1 | `machines_s91_state_error_draws_the_error_page` |
 | connections-S90 | Connections: the fleet is a child of the page, scoped with its own action (T7) | P1 | `connections_s90_the_page_scopes_the_fleet_child` |
