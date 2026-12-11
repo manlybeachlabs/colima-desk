@@ -456,8 +456,11 @@ Feature: The window's reducer and the second review's shell items (Rust)
     And Escape closes the popover and gives the keyboard back to the switcher; Up, Down, Home and End move the highlight (no wrap), Return chooses it
     Note (platform): the number behind a chord is the row's place: This computer 1, then favourites, then the rest by name; the first nine
       only; Ctrl+Shift+1 to 9 and Ctrl+Shift+O on Linux and Windows, ⌃⌘1 to 9 and ⌘⇧O on the Mac (Ctrl+1 to 9 and ⌘1 to 9 stay the pages)
-    Note (platform): a chord matches the digit key with Shift held, or the US symbol on that key (Shift+1 is "!"), so it works on US and AZERTY
-      layouts; a test sends both. Not checked on real AZERTY hardware
+    Note (platform, Linux and Windows): GPUI reports the symbol a key types and drops the Shift for symbols and digits, and exposes no physical
+      key code. So Ctrl+Shift+2 arrives as Ctrl and "@" on a US keyboard (read as the US symbol on the 2 key plus Shift: "!" to "(" for 1 to 9), as Ctrl and
+      `"` on UK, German, Spanish and Nordic ones, and `£` or `§` for 3 (the symbols no other chord uses; tests send each). On a layout where Shift+digit
+      types a digit (AZERTY) it arrives as Ctrl+digit, the page chord, and cannot be told from it: there the direct host chords do not exist, and the
+      popover, its filter and Ctrl+Shift+O are the way (design: no direct chord where it cannot be matched reliably)
 
   Scenario: shell-S79 Manage Connections and Add Remote Host
     When the person presses Manage Connections… (or Ctrl+0)

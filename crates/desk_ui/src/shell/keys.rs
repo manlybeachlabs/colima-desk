@@ -82,6 +82,25 @@ pub fn command_for(keystroke: &Keystroke, platform: Platform) -> Option<Command>
         .into_iter()
         .find(|(chord, _)| chord.matches(keystroke, platform))
         .map(|(_, c)| c)
+        .or_else(|| host_by_layout_symbol(keystroke, platform))
+}
+
+/// What Shift+digit types on the common layouts other than the US one, for the symbols that no other chord of the window uses: GPUI
+/// reports the typed symbol as the key and drops the Shift (`third_party/gpui-pre`'s Linux `keystroke_from_xkb`; it exposes no physical
+/// key code), so Ctrl+Shift+2 on a UK, German, Spanish or Nordic keyboard arrives as Ctrl and `"`, and on a UK one Ctrl+Shift+3 as Ctrl
+/// and `£`. The US symbols (`!` for 1 …) are read by [`KeyChord::matches`]. A layout where Shift+digit types a digit (AZERTY) cannot be told
+/// from Ctrl+digit, the page: it has no direct host chords, the switcher's popover and Ctrl+Shift+O stay.
+const LAYOUT_SHIFTED_DIGITS: [(&str, u8); 4] = [("\"", 2), ("£", 3), ("§", 3), ("¤", 4)];
+
+fn host_by_layout_symbol(keystroke: &Keystroke, platform: Platform) -> Option<Command> {
+    let m = keystroke.modifiers;
+    if platform.is_mac() || !m.control || m.alt || m.platform {
+        return None;
+    }
+    LAYOUT_SHIFTED_DIGITS
+        .iter()
+        .find(|(symbol, _)| keystroke.key == *symbol)
+        .map(|(_, n)| Command::Host(*n))
 }
 
 /// Linux keys a desktop keeps for itself; no chord of the window may be one of them.

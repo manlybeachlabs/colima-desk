@@ -249,6 +249,33 @@ fn case_shell_114_the_chords_match_both_layouts_and_clash_with_no_page_chord() {
         "a shifted US symbol is its key plus Shift"
     );
     assert_eq!(linux("ctrl-shift-o"), Some(Command::OpenSwitcher));
+    // What X11 and Wayland really send on a US layout: the symbol with Ctrl, the Shift dropped (gpui's `keystroke_from_xkb`), for each of 1 to 9.
+    for (n, symbol) in "!@#$%^&*(".chars().enumerate() {
+        let keystroke = Keystroke {
+            modifiers: gpui::Modifiers::control(),
+            key: symbol.to_string(),
+            key_char: Some(symbol.to_string()),
+        };
+        assert_eq!(
+            command_for(&keystroke, Platform::Linux),
+            Some(Command::Host(n as u8 + 1)),
+            "Ctrl+Shift+{} sent as Ctrl and {symbol}",
+            n + 1
+        );
+    }
+    // UK, German, Spanish and Nordic keyboards type other symbols on Shift+2 and Shift+3.
+    for (symbol, n) in [("\"", 2u8), ("£", 3), ("§", 3)] {
+        let keystroke = Keystroke {
+            modifiers: gpui::Modifiers::control(),
+            key: symbol.to_string(),
+            key_char: Some(symbol.to_string()),
+        };
+        assert_eq!(
+            command_for(&keystroke, Platform::Linux),
+            Some(Command::Host(n))
+        );
+        assert_eq!(command_for(&keystroke, Platform::Mac), None);
+    }
     // Ctrl+<digit> is still the page.
     assert!(!matches!(linux("ctrl-2"), Some(Command::Host(_))));
     let mac_cmd = |s: &'static str| command_for(&Keystroke::parse(s).unwrap(), Platform::Mac);

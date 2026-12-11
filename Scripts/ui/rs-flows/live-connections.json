@@ -66,7 +66,7 @@
   },
   {
    "waitFor": {
-    "id": "connections.sheet.test-result",
+    "id": "connections.sheet.result.prod-1",
     "timeout": 30
    }
   },

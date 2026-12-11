@@ -164,10 +164,10 @@
    "expectAbsent": "toolbar.actions"
   },
   {
-   "note": "O2: on Machines the target chip opens the list of connections and the page stays (the install page has no Switch host button)"
+   "note": "O2: on Machines the switcher opens the list of connections and the page stays (the install page has no Switch host button)"
   },
   {
-   "press": "toolbar.target"
+   "press": "shell.switcher"
   },
   {
    "waitFor": "shell.switcher-menu"

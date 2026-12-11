@@ -59,9 +59,24 @@
    "press": "connections.sheet.test"
   },
   {
+   "note": "the host's row says the cause in a word or two; the line under the list says it in full, with what to do (connections-S21)"
+  },
+  {
+   "waitFor": {
+    "id": "connections.sheet.result.prod-1",
+    "timeout": 30
+   }
+  },
+  {
+   "expectText": {
+    "id": "connections.sheet.result.prod-1",
+    "text": "prod-1 refused the login"
+   }
+  },
+  {
    "waitFor": {
     "id": "connections.sheet.test-result",
-    "timeout": 30
+    "timeout": 5
    }
   },
   {

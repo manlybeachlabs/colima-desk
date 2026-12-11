@@ -166,7 +166,7 @@ impl NoticeView {
     fn dispatch(&mut self, action: NoticeAction, cx: &mut Context<Self>) {
         if let NoticeAction::Delegate(d) = &action {
             let shell_action = match d {
-                Delegate::OpenSwitcher => ShellAction::PickerTapped,
+                Delegate::OpenSwitcher => ShellAction::OpenSwitcher,
                 Delegate::SelectTarget(id) => ShellAction::SelectTarget(id.clone()),
             };
             let shell = self.shell.clone();
