@@ -6,6 +6,7 @@
 //! * `seed.rs` builds the named states (`--state`) by running real actions on the fake world.
 
 mod fleet;
+mod menus;
 mod seed;
 mod sheet;
 mod view;
@@ -32,6 +33,31 @@ pub const STATES: &[&str] = &[
     "unreachable",
     "token-expired",
     "no-match",
+    "sort-status",
+    "sort-used",
+    "group-kind",
+    "group-none",
+    "chip-unreachable",
+    "chip-ci",
+    "search",
+    "select-nas",
+    "select-prod-db",
+    "menu-more",
+    "menu-group",
+    "menu-sort",
+    "copied",
+    "terminal",
+    "edit-hand",
+    "edit-config",
+    "edit-tls",
+    "duplicate",
+    "duplicate-same",
+    "remove-many",
+    "remove-many-prod",
+    "select-several",
+    "add-ssh-ticked",
+    "add-ssh-ticked-tested",
+    "add-ssh-filter",
     "tag-prod",
     "banner",
     "remove-confirm",

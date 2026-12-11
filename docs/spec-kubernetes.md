@@ -97,6 +97,11 @@ Feature: Page states
     Then the page says "Kubernetes is off for <machine>" and "Kubernetes runs inside a Colima machine and is turned on for each machine. Turn it on and <machine> restarts with a small cluster."
     And it offers [Turn On Kubernetes] (id kubernetes-turn-on, in place: kubernetes-S38) and the link Machine Settings… (id kubernetes-enable)
 
+  Scenario: kubernetes-S16b The page is always reachable; a connection without Kubernetes gets a notice (O4)
+    Given the chosen connection is not a Colima machine (an SSH host without Colima, or this computer with Docker only)
+    Then Pods and Services open with "<host> has no Kubernetes" and the actions of notices-S02 and notices-S03 (docs/spec-notices.md)
+    And on a Colima machine with Kubernetes off, S16 stands word for word and gains the button Switch to a Cluster… (notices-S04)
+
   Scenario: kubernetes-S17 Machine Settings… opens the edit sheet with Kubernetes on
     When the person presses Machine Settings… (id kubernetes-enable)
     Then the Machines page opens with the edit sheet of the machine and Kubernetes switched on (through the Navigator)

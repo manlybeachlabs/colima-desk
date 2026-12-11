@@ -305,6 +305,30 @@ impl Reachability {
     }
 }
 
+/// Whether Colima is on a host, as the app last saw it (the Connections detail's `Colima` fact).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum ColimaOnHost {
+    NotInstalled,
+    Installed { version: String },
+}
+
+/// What the app last learned of a host besides whether it answers: shown in the Connections detail, never needed to reach it.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct KnownFacts {
+    /// The host's system as the engine reports it ("Fedora 41").
+    #[serde(default)]
+    pub os: Option<String>,
+    #[serde(default)]
+    pub colima: Option<ColimaOnHost>,
+}
+
+impl KnownFacts {
+    pub fn is_empty(&self) -> bool {
+        self.os.is_none() && self.colima.is_none()
+    }
+}
+
 /// A stored entry of `connections.json`: what the person added, with its group, tags and favourite mark. No secrets.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Connection {
@@ -316,6 +340,17 @@ pub struct Connection {
     pub tags: Vec<String>,
     #[serde(default)]
     pub favourite: bool,
+    /// The `~/.ssh/config` `Host` this was added from; `None`: typed by hand (the address is then the connection's own).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ssh_alias: Option<String>,
+    /// The identity file (`ssh -i`) for a host added by hand. The app reads no keys; `ssh` does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity_file: Option<String>,
+    /// When the person last chose this connection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_used: Option<Timestamp>,
+    #[serde(default, skip_serializing_if = "KnownFacts::is_empty")]
+    pub facts: KnownFacts,
 }
 
 impl Connection {
@@ -326,6 +361,10 @@ impl Connection {
             group: None,
             tags: vec![],
             favourite: false,
+            ssh_alias: None,
+            identity_file: None,
+            last_used: None,
+            facts: KnownFacts::default(),
         }
     }
 

@@ -1,0 +1,122 @@
+{
+ "name": "notice-commands-ssh-host",
+ "tags": [
+  "notices",
+  "commands"
+ ],
+ "steps": [
+  {
+   "note": "notices-S05: Commands on an SSH host says how to use it from a terminal; Create the Context only adds a Docker context"
+  },
+  {
+   "launch": {
+    "world": "remote",
+    "page": "commands",
+    "appearance": "light",
+    "target": "docker/ssh://deploy@prod-1"
+   }
+  },
+  {
+   "waitFor": "commands.notice.ssh-host"
+  },
+  {
+   "expectPage": "commands"
+  },
+  {
+   "expectText": {
+    "id": "commands.notice.ssh-host",
+    "text": "Use prod-1 from your terminal"
+   }
+  },
+  {
+   "expectText": {
+    "id": "commands.notice.command.1",
+    "text": "docker context create prod-1 --docker host=ssh://deploy@prod-1"
+   }
+  },
+  {
+   "expectText": {
+    "id": "commands.notice.command.2",
+    "text": "docker --context prod-1 ps"
+   }
+  },
+  {
+   "expectText": {
+    "id": "commands.notice.primary",
+    "text": "Create the Context"
+   }
+  },
+  {
+   "expectText": {
+    "id": "commands.notice.secondary",
+    "text": "Copy Commands"
+   }
+  },
+  {
+   "expectText": {
+    "id": "toolbar.target",
+    "text": "prod-1"
+   }
+  },
+  {
+   "tabTo": "commands.notice.secondary"
+  },
+  {
+   "expectFocused": "commands.notice.secondary"
+  },
+  {
+   "key": "tab"
+  },
+  {
+   "expectFocused": "commands.notice.primary"
+  },
+  {
+   "press": "commands.notice.primary"
+  },
+  {
+   "waitFor": "commands.notice.context-line"
+  },
+  {
+   "expectText": {
+    "id": "commands.notice.context-line",
+    "text": "Created the Docker context prod-1."
+   }
+  },
+  {
+   "note": "no sidebar row is dimmed: every page opens"
+  },
+  {
+   "press": "sidebar.pods"
+  },
+  {
+   "waitFor": "pods.notice.no-kubernetes"
+  },
+  {
+   "expectText": {
+    "id": "pods.notice.no-kubernetes",
+    "text": "prod-1 has no Kubernetes"
+   }
+  },
+  {
+   "expectText": {
+    "id": "pods.notice.primary",
+    "text": "Install Colima on prod-1…"
+   }
+  },
+  {
+   "expectText": {
+    "id": "pods.notice.secondary",
+    "text": "Switch to a Cluster…"
+   }
+  },
+  {
+   "expectText": {
+    "id": "pods.notice.tertiary",
+    "text": "Add a Cluster…"
+   }
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

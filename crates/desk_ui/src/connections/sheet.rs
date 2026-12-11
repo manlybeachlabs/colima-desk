@@ -9,9 +9,9 @@ use castle_kit::{
     TextSegment, ThemeExt as _, Tone,
 };
 use castle_tokens::{color, metrics, TextStyle};
-use desk_model::{ErrorCode, Reachability, SshHostEntry, TestReport};
+use desk_model::{ErrorCode, Reachability, TestReport};
 use desk_state::connections::{
-    ConnectionsAction, Fetch, SheetAction, SheetTab, TestState, SSH_TEST,
+    host_address, is_pattern, ConnectionsAction, Fetch, SheetAction, SheetTab, TestState,
 };
 
 type A = ConnectionsAction;
@@ -34,19 +34,6 @@ pub fn report_line(r: &TestReport) -> String {
         parts.push(format!("namespaces {}", r.namespaces.join(", ")));
     }
     parts.join(" · ")
-}
-
-fn host_line(h: &SshHostEntry) -> String {
-    let mut s = String::new();
-    if let Some(u) = &h.user {
-        s.push_str(u);
-        s.push('@');
-    }
-    s.push_str(h.hostname.as_deref().unwrap_or(&h.alias));
-    if let Some(p) = h.port {
-        s.push_str(&format!(":{p}"));
-    }
-    s
 }
 
 /// One line for a Test: the progress, the answer in green, or the failure in red with what to do.
@@ -171,7 +158,6 @@ pub fn add_sheet(
     let mut body: Vec<AnyElement> = vec![];
     match sheet.tab {
         SheetTab::Ssh => {
-            body.push(field_label("Hosts in ~/.ssh/config", &theme).into_any_element());
             match &sheet.ssh.hosts {
                 Fetch::Loading => {
                     body.push(hint("Reading ~/.ssh/config", &theme).into_any_element())
@@ -182,71 +168,217 @@ pub fn add_sheet(
                         .into_any_element(),
                 ),
                 Fetch::Ready(hosts) => {
+                    let n_hosts = hosts.iter().filter(|h| !is_pattern(&h.alias)).count();
+                    body.push(
+                        field_label(
+                            format!(
+                                "Hosts in ~/.ssh/config · {n_hosts} host{}",
+                                if n_hosts == 1 { "" } else { "s" }
+                            ),
+                            &theme,
+                        )
+                        .test_id("connections.sheet.hosts-title")
+                        .into_any_element(),
+                    );
+                    body.push(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(metrics::S8))
+                            .child(
+                                div().flex_1().min_w_0().child(
+                                    text_field(&this.host_filter)
+                                        .icon("search")
+                                        .test_id("connections.sheet.host-filter")
+                                        .build(window, cx),
+                                ),
+                            )
+                            .child(
+                                Button::new("connections-sheet-select-all", ButtonRole::Secondary)
+                                    .label(if sheet.ssh.ticked.is_empty() {
+                                        "Select All"
+                                    } else {
+                                        "Select None"
+                                    })
+                                    .disabled(
+                                        sheet.ssh.ticked.is_empty()
+                                            && sheet.tickable_hosts().is_empty(),
+                                    )
+                                    .on_click(sender(
+                                        &me,
+                                        A::sheet(if sheet.ssh.ticked.is_empty() {
+                                            SheetAction::SshSelectAll
+                                        } else {
+                                            SheetAction::SshSelectNone
+                                        }),
+                                    ))
+                                    .build(window, cx)
+                                    .test_id("connections.sheet.select-all"),
+                            )
+                            .into_any_element(),
+                    );
                     let mut list = div()
                         .rounded(px(metrics::RADIUS_CONTROL))
                         .bg(theme.color(&color::CARD))
-                        .max_h(px(136.0))
+                        .h(px(204.0))
                         .id("connections-sheet-hosts")
                         .overflow_y_scroll()
                         .flex()
                         .flex_col();
-                    for h in hosts {
-                        let picked = sheet.ssh.picked.as_deref() == Some(h.alias.as_str());
-                        let probe = desk_model::Connection::new(
-                            h.alias.clone(),
-                            desk_model::TargetKind::Docker {
-                                endpoint: desk_model::DockerEndpoint::Ssh {
-                                    destination: desk_model::SshDestination::alias(h.alias.clone()),
-                                    socket: None,
-                                },
-                            },
-                        );
-                        let added = sheet.has_connection(&probe);
-                        let alias = h.alias.clone();
-                        let id = format!("connections.sheet.host.{}", h.alias);
+                    let shown = sheet.ssh.shown_hosts();
+                    if shown.is_empty() {
                         list = list.child(
                             div()
-                                .id(SharedString::from(id.clone()))
+                                .p(px(metrics::S16))
+                                .child(hint("No host in ~/.ssh/config matches.", &theme)),
+                        );
+                    }
+                    for h in shown {
+                        let pattern = is_pattern(&h.alias);
+                        let on = sheet.ssh.ticked.contains(&h.alias);
+                        let added = !pattern && sheet.config_host_added(&h.alias);
+                        let test = sheet.ssh.tests.get(&h.alias).cloned().unwrap_or_default();
+                        let id = format!("connections.sheet.host.{}", h.alias);
+                        let name_ink = if pattern || added {
+                            &color::TEXT3
+                        } else {
+                            &color::TEXT
+                        };
+                        let lead: AnyElement = if pattern {
+                            div()
+                                .w(px(24.0))
+                                .flex()
+                                .justify_center()
+                                .child(icon("minus", 14.0, theme.color(&color::TEXT3)))
+                                .into_any_element()
+                        } else {
+                            checkbox(
+                                SharedString::from(format!("connections-host-{}", h.alias)),
+                                "",
+                                on,
+                                CheckState {
+                                    disabled: added,
+                                    ..Default::default()
+                                },
+                                &theme,
+                                window,
+                                cx,
+                                toggle_of(&me, h.alias.clone(), |n| {
+                                    A::sheet(SheetAction::SshTicked(n))
+                                }),
+                            )
+                            .into_any_element()
+                        };
+                        let result_id = format!("connections.sheet.result.{}", h.alias);
+                        // A click on the name or the address of a host ticks it, as a click on its box does.
+                        let tick_row = {
+                            let me = me.downgrade();
+                            let alias = h.alias.clone();
+                            Rc::new(
+                                move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut gpui::App| {
+                                    let alias = alias.clone();
+                                    me.update(cx, |this, cx| {
+                                        this.dispatch(A::sheet(SheetAction::SshTicked(alias)), cx)
+                                    })
+                                    .ok();
+                                },
+                            )
+                        };
+                        let result: Option<AnyElement> = match &test {
+                            TestState::Idle => None,
+                            TestState::Testing => Some(
+                                text_style(div(), TextStyle::Caption)
+                                    .text_color(theme.color(&color::TEXT2))
+                                    .child("Testing…")
+                                    .into_any_element(),
+                            ),
+                            TestState::Done(r) => Some(
+                                text_style(div(), TextStyle::Caption)
+                                    .text_color(theme.color(&color::GREEN_INK))
+                                    .child(match r.reachability {
+                                        Reachability::Reachable { latency_ms } => {
+                                            format!("Reachable · {latency_ms} ms")
+                                        }
+                                        _ => "Reachable".to_string(),
+                                    })
+                                    .into_any_element(),
+                            ),
+                            TestState::Failed(e) => Some(
+                                text_style(div(), TextStyle::Caption)
+                                    .text_color(theme.color(&color::RED_INK))
+                                    .truncate()
+                                    .child(e.message.clone())
+                                    .into_any_element(),
+                            ),
+                        };
+                        let result_text = match &test {
+                            TestState::Idle => String::new(),
+                            TestState::Testing => "Testing…".to_string(),
+                            TestState::Done(r) => match r.reachability {
+                                Reachability::Reachable { latency_ms } => {
+                                    format!("Reachable · {latency_ms} ms")
+                                }
+                                _ => "Reachable".to_string(),
+                            },
+                            TestState::Failed(e) => e.message.clone(),
+                        };
+                        let result = result.map(|r| {
+                            div()
+                                .flex_none()
+                                .child(r)
+                                .test_id(result_id)
+                                .text(result_text)
+                                .into_any_element()
+                        });
+                        list = list.child(
+                            div()
                                 .h(px(34.0))
-                                .px(px(metrics::S12))
+                                .flex_none()
+                                .pl(px(metrics::S8))
+                                .pr(px(metrics::S12))
                                 .flex()
                                 .items_center()
                                 .gap(px(metrics::S8))
-                                .when(picked, |d| d.bg(theme.color(&color::LIST_SELECTED)))
-                                .when(!added, |d| {
-                                    d.cursor_pointer()
-                                        .hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
-                                })
-                                .when(!added, |d| {
-                                    let me = me.downgrade();
-                                    d.on_click(move |_, _, cx| {
-                                        let alias = alias.clone();
-                                        me.update(cx, |this, cx| {
-                                            this.dispatch(
-                                                A::sheet(SheetAction::SshPicked(Some(alias))),
-                                                cx,
-                                            )
-                                        })
-                                        .ok();
-                                    })
-                                })
-                                .child(icon("server", 14.0, theme.color(&color::TEXT2)))
+                                .border_b(px(metrics::size::HAIRLINE))
+                                .border_color(theme.color(&color::SEP))
+                                .child(div().w(px(28.0)).flex_none().child(lead))
                                 .child(
                                     text_style(div(), TextStyle::Body)
-                                        .text_color(theme.color(if added {
-                                            &color::TEXT3
-                                        } else {
-                                            &color::TEXT
-                                        }))
-                                        .child(h.alias.clone()),
+                                        .w(px(150.0))
+                                        .flex_none()
+                                        .truncate()
+                                        .text_color(theme.color(name_ink))
+                                        .child(h.alias.clone())
+                                        .id(SharedString::from(format!(
+                                            "connections-host-name-{}",
+                                            h.alias
+                                        )))
+                                        .when(!pattern && !added, |d| {
+                                            d.cursor_pointer().on_click({
+                                                let t = tick_row.clone();
+                                                move |e, w, cx| t(e, w, cx)
+                                            })
+                                        }),
                                 )
                                 .child(
-                                    text_style(div(), TextStyle::Caption)
+                                    text_style(div(), TextStyle::Body)
                                         .flex_1()
+                                        .min_w_0()
                                         .truncate()
-                                        .text_color(theme.color(&color::TEXT3))
-                                        .child(host_line(h)),
+                                        .text_color(theme.color(&color::TEXT2))
+                                        .child(host_address(h))
+                                        .id(SharedString::from(format!(
+                                            "connections-host-address-{}",
+                                            h.alias
+                                        )))
+                                        .when(!pattern && !added, |d| {
+                                            d.cursor_pointer().on_click({
+                                                let t = tick_row.clone();
+                                                move |e, w, cx| t(e, w, cx)
+                                            })
+                                        }),
                                 )
+                                .children(result)
                                 .when(added, |d| {
                                     d.child(
                                         text_style(div(), TextStyle::Caption)
@@ -254,11 +386,8 @@ pub fn add_sheet(
                                             .child("Added"),
                                     )
                                 })
-                                .when(picked, |d| {
-                                    d.child(icon("check", 14.0, theme.color(&color::ACCENT)))
-                                })
                                 .test_id(id)
-                                .enabled(!added)
+                                .enabled(!pattern && !added)
                                 .text(h.alias.clone()),
                         );
                     }
@@ -308,7 +437,32 @@ pub fn add_sheet(
                     .child(socket_field)
                     .into_any_element(),
             );
-            let host_key = matches!(&sheet.ssh.test, TestState::Failed(e) if e.code == ErrorCode::HostKeyUnknown);
+            body.push(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(metrics::S8))
+                    .child(
+                        text_style(div(), TextStyle::Body)
+                            .flex_none()
+                            .text_color(theme.color(&color::TEXT2))
+                            .child(sheet.tag_label())
+                            .test_id("connections.sheet.tag-label")
+                            .text(sheet.tag_label()),
+                    )
+                    .child(
+                        div().w(px(180.0)).child(
+                            text_field(&this.ssh_tag)
+                                .test_id("connections.sheet.tag")
+                                .build(window, cx),
+                        ),
+                    )
+                    .into_any_element(),
+            );
+            let host_key = matches!(&sheet.ssh.test, TestState::Failed(e) if e.code == ErrorCode::HostKeyUnknown)
+                || sheet.ssh.tests.values().any(
+                    |t| matches!(t, TestState::Failed(e) if e.code == ErrorCode::HostKeyUnknown),
+                );
             let extra = host_key.then(|| {
                 div()
                     .flex()
@@ -332,15 +486,11 @@ pub fn add_sheet(
                     }))
                     .into_any_element()
             });
-            body.push(test_row(
-                &me,
+            body.extend(test_line(
+                "connections.sheet.test-result",
                 &sheet.ssh.test,
-                sheet.can_test(),
-                SSH_TEST,
-                extra,
-                window,
-                cx,
                 &theme,
+                extra,
             ));
         }
         SheetTab::Kubernetes => {
@@ -561,8 +711,31 @@ pub fn add_sheet(
     .test_id("connections.sheet.add");
     let cancel = SheetButton::new("Cancel", SheetRole::Cancel, sender(&me, A::dismiss_sheet()))
         .test_id("connections.sheet.cancel");
+    let mut buttons = vec![cancel];
+    if sheet.tab == SheetTab::Ssh {
+        buttons.push(
+            SheetButton::new(
+                if sheet.ssh.test == TestState::Testing
+                    || sheet
+                        .ssh
+                        .tests
+                        .values()
+                        .any(|t| matches!(t, TestState::Testing))
+                {
+                    "Testing…".to_string()
+                } else {
+                    sheet.test_title()
+                },
+                SheetRole::Secondary,
+                sender(&me, A::sheet(SheetAction::TestPressed)),
+            )
+            .enabled(sheet.can_test())
+            .test_id("connections.sheet.test"),
+        );
+    }
+    buttons.push(add);
     Sheet::new("connections-add-sheet", "Add connection", SheetWidth::Form)
-        .buttons(vec![cancel, add])
+        .buttons(buttons)
         .child(
             div()
                 .flex()
@@ -575,39 +748,30 @@ pub fn add_sheet(
         .into_any_element()
 }
 
-#[allow(clippy::too_many_arguments)]
-fn test_row(
-    me: &gpui::Entity<ConnectionsView>,
-    test: &TestState,
-    can_test: bool,
-    _key: &str,
-    extra: Option<AnyElement>,
-    window: &mut Window,
-    cx: &mut Context<ConnectionsView>,
-    theme: &castle_kit::Theme,
-) -> AnyElement {
-    let busy = matches!(test, TestState::Testing);
+/// A fact the sheet shows and does not let the person change.
+fn read_only(label: &str, value: String, id: &str, theme: &castle_kit::Theme) -> AnyElement {
     div()
         .flex()
         .flex_col()
-        .gap(px(metrics::S8))
+        .gap(px(metrics::S4))
+        .child(field_label(label.to_string(), theme))
         .child(
-            div().flex().child(
-                Button::new("connections-sheet-test", ButtonRole::Secondary)
-                    .label(if busy { "Testing…" } else { "Test" })
-                    .disabled(!can_test)
-                    .on_click(sender(me, A::sheet(SheetAction::TestPressed)))
-                    .build(window, cx)
-                    .test_id("connections.sheet.test")
-                    .enabled(can_test),
-            ),
+            div()
+                .h(px(28.0))
+                .px(px(metrics::S8))
+                .flex()
+                .items_center()
+                .rounded(px(metrics::RADIUS_CONTROL))
+                .bg(theme.color(&color::FILL))
+                .child(
+                    text_style(div(), TextStyle::Body)
+                        .truncate()
+                        .text_color(theme.color(&color::TEXT2))
+                        .child(value.clone()),
+                ),
         )
-        .children(test_line(
-            "connections.sheet.test-result",
-            test,
-            theme,
-            extra,
-        ))
+        .test_id(id.to_string())
+        .text(value)
         .into_any_element()
 }
 
@@ -616,42 +780,124 @@ pub fn edit_sheet(
     window: &mut Window,
     cx: &mut Context<ConnectionsView>,
 ) -> AnyElement {
+    use desk_state::connections::EditKind;
     let theme = cx.theme();
     let me = cx.entity();
-    let ok = this
-        .state
-        .edit
-        .as_ref()
-        .is_some_and(|e| !e.name.trim().is_empty());
-    Sheet::new("connections-edit-sheet", "Edit connection", SheetWidth::Form)
-        .buttons(vec![
-            SheetButton::new("Cancel", SheetRole::Cancel, sender(&me, A::dismiss_edit()))
-                .test_id("connections.edit.cancel"),
-            SheetButton::new("Save", SheetRole::Action, sender(&me, A::edit(desk_state::connections::EditAction::SaveTapped)))
-                .default_button(true)
-                .enabled(ok)
-                .test_id("connections.edit.save"),
-        ])
+    let Some(edit) = this.state.edit.as_ref().cloned() else {
+        return div().into_any_element();
+    };
+    let problem_text = this.state.edit_problem();
+    let ok = problem_text.is_none();
+    let mut col = div().flex().flex_col().gap(px(metrics::S8));
+    col = col.child(field_label("Name", &theme)).child(
+        div().child(
+            text_field(&this.edit_name)
+                .test_id("connections.edit.name")
+                .build(window, cx),
+        ),
+    );
+    let from_config = matches!(edit.kind, EditKind::SshConfig(_));
+    if edit.address_editable() {
+        col = col
+            .child(field_label("Address (user@host:port)", &theme))
+            .child(
+                div().child(
+                    text_field(&this.edit_address)
+                        .error(edit.address_problem().is_some())
+                        .test_id("connections.edit.address")
+                        .build(window, cx),
+                ),
+            );
+        if let Some(p) = edit.address_problem() {
+            col = col.child(problem(p, &theme).test_id("connections.edit.address-problem"));
+        }
+        col = col.child(field_label("Identity file", &theme)).child(
+            div().child(
+                text_field(&this.edit_identity)
+                    .mono(true)
+                    .test_id("connections.edit.identity")
+                    .build(window, cx),
+            ),
+        );
+    } else {
+        col = col.child(read_only(
+            "Address",
+            edit.address.clone(),
+            "connections.edit.address-readonly",
+            &theme,
+        ));
+        if from_config {
+            col = col.child(read_only(
+                "Identity file",
+                "As ~/.ssh/config says".to_string(),
+                "connections.edit.identity-readonly",
+                &theme,
+            ));
+            col = col.child(
+                div().flex().child(
+                    Button::new("connections-edit-config", ButtonRole::Secondary)
+                        .size(ButtonSize::Small)
+                        .glyph("file-text")
+                        .label("Edit in ~/.ssh/config…")
+                        .on_click(sender(&me, A::EditConfigPressed))
+                        .build(window, cx)
+                        .test_id("connections.edit.open-config"),
+                ),
+            );
+        }
+    }
+    if edit.socket_editable() {
+        col = col
+            .child(field_label("Docker socket on the host", &theme))
+            .child(
+                div().child(
+                    text_field(&this.edit_socket)
+                        .mono(true)
+                        .test_id("connections.edit.socket")
+                        .build(window, cx),
+                ),
+            );
+    }
+    col = col
+        .child(field_label("Tags", &theme))
         .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(metrics::S8))
-                .child(field_label("Name", &theme))
-                .child(
-                    div()
-                        .child(text_field(&this.edit_name).test_id("connections.edit.name").build(window, cx)),
-                )
-                .child(field_label("Tags", &theme))
-                .child(
-                    div()
-                        .child(text_field(&this.edit_tags).test_id("connections.edit.tags").build(window, cx)),
-                )
-                .child(hint(
-                    "Separate tags with commas. Connections tagged prod ask twice before a destructive action.",
-                    &theme,
-                ))
-                .into_any_element(),
+            div().child(
+                text_field(&this.edit_tags)
+                    .test_id("connections.edit.tags")
+                    .build(window, cx),
+            ),
         )
-        .into_any_element()
+        .child(hint(
+            "Separate tags with commas. Connections tagged prod ask twice before a destructive action.",
+            &theme,
+        ));
+    if let Some(p) = problem_text.filter(|_| edit.address_problem().is_none()) {
+        col = col.child(
+            problem(p.clone(), &theme)
+                .test_id("connections.edit.problem")
+                .text(p),
+        );
+    }
+    Sheet::new(
+        "connections-edit-sheet",
+        "Edit connection",
+        SheetWidth::Form,
+    )
+    .buttons(vec![
+        SheetButton::new("Cancel", SheetRole::Cancel, sender(&me, A::dismiss_edit()))
+            .test_id("connections.edit.cancel"),
+        SheetButton::new(
+            "Save",
+            SheetRole::Action,
+            sender(
+                &me,
+                A::edit(desk_state::connections::EditAction::SaveTapped),
+            ),
+        )
+        .default_button(true)
+        .enabled(ok)
+        .test_id("connections.edit.save"),
+    ])
+    .child(col.into_any_element())
+    .into_any_element()
 }

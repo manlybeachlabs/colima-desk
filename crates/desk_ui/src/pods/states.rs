@@ -237,7 +237,8 @@ pub fn off(page: &KubePage, window: &mut Window, cx: &mut Context<KubePage>) -> 
         _ => None,
     };
     let mut s = CentredState::new("pods.off", "compass", words::off_title(&name))
-        .line(words::off_line(&name));
+        .line(words::off_line(&name))
+        .row(true);
     if let Some(message) = &failed {
         s = s.error(format!("Couldn't turn on Kubernetes: {message}."));
     }
@@ -251,6 +252,13 @@ pub fn off(page: &KubePage, window: &mut Window, cx: &mut Context<KubePage>) -> 
         ButtonRole::Primary,
         ButtonSize::Large,
         send(page, cx, KubeAction::TurnOnTapped),
+    ))
+    .button(StateButton::new(
+        "pods.switch-cluster",
+        "Switch to a Cluster…",
+        ButtonRole::Secondary,
+        ButtonSize::Large,
+        send(page, cx, KubeAction::SwitchToClusterTapped),
     ))
     .button(StateButton::new(
         "pods.enable",

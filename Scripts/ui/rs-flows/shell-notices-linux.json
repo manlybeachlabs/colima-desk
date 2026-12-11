@@ -76,7 +76,7 @@
    "expectAbsent": "machines.notice.no-colima"
   },
   {
-   "expectAbsent": "commands.notice.no-colima"
+   "expectAbsent": "commands.notice.ssh-host"
   },
   {
    "quit": {}

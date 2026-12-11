@@ -1,0 +1,125 @@
+{
+ "name": "connections-edit-full",
+ "tags": [
+  "connections",
+  "edit",
+  "o3"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-54-linux",
+    "page": "connections",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "page.connections"
+  },
+  {
+   "press": "connections.search"
+  },
+  {
+   "type": "prod-1"
+  },
+  {
+   "waitFor": "connections-row-prod-1"
+  },
+  {
+   "press": "connections-row-prod-1"
+  },
+  {
+   "expectText": {
+    "id": "connections.fact.Address",
+    "contains": "deploy@10.0.1.10"
+   }
+  },
+  {
+   "press": "connections.detail.edit"
+  },
+  {
+   "waitFor": "connections.edit.address"
+  },
+  {
+   "expectFocused": "connections.edit.name"
+  },
+  {
+   "note": "a host added by hand: name, address, key, Docker socket and tags are all fields"
+  },
+  {
+   "press": "connections.edit.address"
+  },
+  {
+   "type": ":2200x"
+  },
+  {
+   "waitFor": "connections.edit.address-problem"
+  },
+  {
+   "note": "a bad port keeps Save off and says why"
+  },
+  {
+   "key": "backspace"
+  },
+  {
+   "expectAbsent": "connections.edit.address-problem"
+  },
+  {
+   "press": "connections.edit.identity"
+  },
+  {
+   "type": "~/.ssh/prod"
+  },
+  {
+   "press": "connections.edit.socket"
+  },
+  {
+   "type": "/run/user/1000/docker.sock"
+  },
+  {
+   "press": "connections.edit.tags"
+  },
+  {
+   "type": ", eu"
+  },
+  {
+   "pictures": {
+    "out": "tmp/snaps-flow",
+    "world": "busy-54-linux"
+   }
+  },
+  {
+   "press": "connections.edit.save"
+  },
+  {
+   "expectAbsent": "connections.edit.save"
+  },
+  {
+   "note": "the address changed, so the connection is stored anew and stays selected"
+  },
+  {
+   "waitFor": "connections.detail"
+  },
+  {
+   "expectText": {
+    "id": "connections.fact.Address",
+    "contains": "deploy@10.0.1.10:2200"
+   }
+  },
+  {
+   "expectText": {
+    "id": "connections.fact.Key",
+    "text": "~/.ssh/prod"
+   }
+  },
+  {
+   "expectText": {
+    "id": "connections.fact.Docker socket",
+    "text": "/run/user/1000/docker.sock"
+   }
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

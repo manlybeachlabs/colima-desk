@@ -9,7 +9,7 @@ Folders: crates/desk_state/src/connections.rs crates/desk_ui/src/connections
 | connections-S01 | Loading state before the answer | P1 | `connections_s01_loading_until_the_list_answers` |
 | connections-S02 | Rows carry the facts; Colima machines are left out | P0 | `connections_s02_rows_show_facts_and_skip_colima` |
 | connections-S03 | Unreachable row gives its cause | P0 | `connections_s03_unreachable_row_says_why` |
-| connections-S04 | Grouped by first tag, prod first | P0 | `connections_s04_groups_by_tag` |
+| connections-S04 | Grouped by first tag, prod first, favourites in their own section | P0 | `connections_s04_groups_by_tag` |
 | connections-S05 | Text filter | P0 | `connections_s05_filter_by_text` |
 | connections-S06 | Tag chip | P1 | `connections_s06_filter_by_tag` |
 | connections-S07 | Favourite star | P1 | `connections_s07_favourite_is_stored` |
@@ -38,3 +38,17 @@ Folders: crates/desk_state/src/connections.rs crates/desk_ui/src/connections
 | connections-S30 | Every named state draws | P0 | `connections_s30_every_state_draws` |
 | connections-S31 | Remove sentence names host and prod tag | P1 | `connections_s31_confirmation_names_host` |
 | connections-S32 | A failed action shows a banner | P1 | `connections_s32_failed_action_banner` |
+| connections-S43 | The table with search, chips, Group and Sort on top | P0 | `connections_s43_table_header_and_chips` |
+| connections-S44 | Tag and status chips with their counts | P0 | `connections_s44_chips_filter_by_tag_and_status` |
+| connections-S45 | Sort by header and by menu | P0 | `connections_s45_sort_orders_rows` |
+| connections-S46 | Group by tag, kind, none; favourites on top | P0 | `connections_s46_group_and_favourites_section` |
+| connections-S47 | Detail actions and facts | P0 | `connections_s47_detail_has_actions_and_facts` |
+| connections-S48 | Use switches and keeps the page | P0 | `connections_s48_use_switches_the_connection` |
+| connections-S49 | Edit changes every field | P0 | `connections_s49_edit_changes_every_field` |
+| connections-S50 | Duplicate | P1 | `connections_s50_duplicate_adds_a_copy` |
+| connections-S51 | Copy SSH Command, Open in Terminal | P1 | `connections_s51_copy_ssh_command_and_terminal` |
+| connections-S52 | Remove several, prod asks twice | P0 | `connections_s52_remove_several` |
+| connections-S53 | Add many from ~/.ssh/config | P0 | `connections_s53_add_many_from_the_config` |
+| connections-S54 | The empty page offers the config | P1 | `connections_s54_empty_page_offers_the_config` |
+| connections-S55 | Many connections stay fast | P1 | `connections_s55_many_connections_type_ahead` |
+| connections-S56 | The states of the page can all be drawn | P1 | `connections_s56_many_hosts_states_draw` |

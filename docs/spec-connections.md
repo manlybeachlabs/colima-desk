@@ -1,6 +1,6 @@
 # Spec: Connections page and Add connection sheet (CON-T1)
 
-The Connections page lists the remote machines the app can manage: SSH hosts, TLS hosts and Kubernetes clusters (never the local Colima machines, which have the Machines page). The Add connection sheet puts a new one in. Both run on the fake world through the `Connections` client (`desk_model::clients::Connections`). Issues CON-001, CON-002, CON-003, CON-004, CON-009; S33 to S42 are the fleet actions and the watch on favourites (CON-007, CON-010). Ids `connections-S01` to `connections-S42`; test ids are `connections.<thing>`.
+The Connections page lists the remote machines the app can manage: SSH hosts, TLS hosts and Kubernetes clusters (never the local Colima machines, which have the Machines page). The Add connection sheet puts a new one in. Both run on the fake world through the `Connections` client (`desk_model::clients::Connections`). Issues CON-001, CON-002, CON-003, CON-004, CON-009; S33 to S42 are the fleet actions and the watch on favourites (CON-007, CON-010); S43 to S56 are the management of many hosts (design O3 of `ux1-design`, owner round 1). Ids `connections-S01` to `connections-S56`; test ids are `connections.<thing>`.
 
 Words: a **connection** is a remote Docker host (over ssh or TLS) or a Kubernetes cluster that Colima Desk can show next to your local machines. Reachability reads "Reachable", "Connecting" or "Unreachable".
 
@@ -16,27 +16,28 @@ Feature: Connections page
   Scenario: connections-S02 Each row shows what is known of the connection
     Given the remote world
     When the page shows the list
-    Then every SSH host, TLS host and Kubernetes cluster has a row
-    And a row shows the name, a status dot and the word Reachable, Connecting or Unreachable
-    And a reachable row shows its latency ("38 ms") and its engine version ("Docker 29.1.0") or Kubernetes version ("v1.31.4-eks-aeac579")
-    And a Docker host shows "14 containers" and a cluster shows its pod count
-    And a row says when it was last seen ("Last seen 3 h ago")
+    Then every SSH host, TLS host and Kubernetes cluster has a row, one line high: star, Name, Address, Status, Engine, Tags, Used
+    And Status reads "● Reachable · 38 ms", "● Unreachable" (orange) or "Connecting…", and the dot has the same tone
+    And Engine reads "Docker 29.1", "Kubernetes v1.31" or, for a host where Colima was found missing, "Docker 28.4 · no Colima"
+    And a prod tag is a badge in the Tags cell, and Used reads "now", "2 min", "3 h" or a date
+    And the detail (not the row) gives the containers or pods and the last time the connection answered
     And Colima machines are not rows
 
   Scenario: connections-S03 An unreachable row says why
     Given staging-2 does not answer
-    Then its row reads Unreachable and a second line gives the cause in plain words ("Connection timed out after 10 s")
+    Then its row reads "● Unreachable" in orange (one line, S02) and its detail gives the cause in plain words ("Connection timed out after 10 s")
     And the detail adds what to do ("Check that the host is on and reachable, then press Test")
 
   Scenario: connections-S04 Rows are grouped by tag
     Given connections tagged prod, ci, staging and lab, and some with no tag
     Then the list has one section per tag, prod first, then the others by name, then "No tag"
-    And a section title shows its tag and how many rows it has
+    And a section title shows its tag and how many rows it has, and a section folds
     And a connection with several tags is listed under its first tag
+    And favourites are not in their tag's section: they have their own section on top (S46)
 
-  Scenario: connections-S05 The filter field narrows the list by text
-    When the person types "stag" in the filter field
-    Then only connections whose name, address or tag contains it stay, whatever the letter case
+  Scenario: connections-S05 The search field narrows the list by text
+    When the person types "stag" in "Search name, address or tag", which sits at the left of the list's header (Ctrl+F, ⌘F put the keyboard in it; Escape clears it)
+    Then only connections whose name, address or tag contains it stay, whatever the letter case, and the subtitle reads "3 of 54 connections"
     And when nothing matches the list says "No connection matches" with a Clear Filter button
 
   Scenario: connections-S06 A tag chip narrows the list by tag
@@ -48,7 +49,7 @@ Feature: Connections page
   Scenario: connections-S07 The star marks a favourite
     When the person presses the star of a connection
     Then it is stored as a favourite (the client's update) and the star is filled
-    And a favourite shows first in its section
+    And it moves into the Favourites section on top of the list (S46)
 
   Scenario: connections-S08 Selecting a connection shows its detail
     When the person selects a row (click, or the arrow keys then Return)
@@ -61,11 +62,11 @@ Feature: Connections page
     When the person presses Test
     Then the connection is tried again and the row and detail show the new answer
 
-  Scenario: connections-S10 Edit changes the name and tags
-    When the person presses Edit on a stored connection
-    Then a sheet "Edit connection" shows its Name and Tags (separated by commas)
+  Scenario: connections-S10 Edit changes every field (see S49)
+    When the person presses Edit… on a stored connection
+    Then a sheet "Edit connection" shows its Name, Address, Identity file, Docker socket and Tags (separated by commas)
     When the person changes them and presses Save
-    Then the client's update stores them, the sheet closes and the list shows the change at once
+    Then the client stores them, the sheet closes and the list shows the change at once
 
   Scenario: connections-S11 Remove asks first and names the connection
     When the person presses Remove on prod-1
@@ -99,16 +100,16 @@ Feature: Add connection sheet
     Then a sheet "Add connection" shows the tabs SSH, Kubernetes and Import, SSH first
     And Add is off until the tab has something to add, and Cancel (or Esc) closes the sheet
 
-  Scenario: connections-S17 SSH offers the hosts of ~/.ssh/config
+  Scenario: connections-S17 SSH offers the hosts of ~/.ssh/config, to tick (see S53)
     Given ~/.ssh/config has prod-1, build-box, staging-2, ci-runner-1 and nas
     When the SSH tab shows
-    Then each host is a row with its alias and user@address:port, and one already in the list says "Added" and cannot be picked
-    When the person picks nas
-    Then it is the selected host and Test and Add are on
+    Then each host is a row with a checkbox, its alias and user@address:port, and one already in the list says "Added" and cannot be ticked
+    When the person ticks nas
+    Then the sheet offers "Test 1" and "Add 1 Host"
 
   Scenario: connections-S18 SSH takes a typed address
     When the person types "deploy@203.0.113.7:2222" in "Or type user@host:port"
-    Then the connection is that destination, named by its host, and a picked host is let go
+    Then the connection is that destination, named by its host, and it counts as one more host beside the ticked ones
     When the text is not an address (spaces, an empty user, a port that is not a number)
     Then the field says "Type an address like user@host or user@host:port" and Test and Add stay off
 
@@ -135,10 +136,10 @@ Feature: Add connection sheet
     Then the demo does nothing harmful: it logs the command it would run ("ssh -o StrictHostKeyChecking=ask deploy@nas") and says so in the sheet
     Platform: on Linux the terminal is the desktop's default terminal emulator, on macOS Terminal.app; the demo opens none.
 
-  Scenario: connections-S22 Add puts the connection in the page and the sidebar
-    When the person presses Add with nas picked
+  Scenario: connections-S22 Add puts the connection in the page and the switcher
+    When the person presses Add with nas ticked
     Then the sheet closes, the client's add stores it, the page shows nas in its section and selects it
-    And the Connections group of the sidebar lists it at once (the shell reads the same client)
+    And the connection switcher lists it at once (the shell reads the same client); the sidebar has no row for it
     And when the client refuses ("nas is already in the list") the sheet stays open and says why
 
 Feature: Kubernetes tab
@@ -202,7 +203,7 @@ Feature: Fleet actions (CON-007)
     When the person presses Select in the toolbar, or Ctrl-clicks (⌘-clicks on the Mac) a row, or Shift-clicks a row
     Then a checkbox column shows at the left of the rows, only while selecting
     And Ctrl or the checkbox adds or takes out one row, Shift ticks every row between the last ticked one and this one, in the order of the list
-    And a bar over the list says "3 selected" with Select All, Select None and Done, and the toolbar offers "Run on 3 connections"
+    And a bar over the list says "3 selected" with Select All, Select None, Remove… (S52) and Done, and the toolbar offers "Run on 3 connections"
     When the person presses Done
     Then the column and the ticks go, and a plain click selects one row again
 
@@ -258,3 +259,87 @@ Feature: Favourites that stop answering (CON-010)
 
   Scenario: connections-S42 Every fleet state can be drawn
     Then the page can be drawn selecting with some rows ticked, with the Run sheet on each action, with the prod question, with the progress sheet running, finished with a failure, finished well and cancelled, and with the banner of a favourite down and back (`castle_render --state`)
+
+Feature: Many connections (design O3)
+
+  Scenario: connections-S43 The list is a table with its search on top
+    Given the world busy-54-linux
+    Then the list header has "Search name, address or tag" (Ctrl+F, ⌘F), the chips "All 54", one per tag with its count and "● Unreachable 3", then the Group and Sort menus
+    And each connection is one row, 34 high: star, Name, Address, Status, Engine, Tags, Used; the window shows about 14 rows at 800 high
+    And only the rows on screen are drawn
+
+  Scenario: connections-S44 Chips filter by tag and by status
+    When the person presses the chip "ci 12"
+    Then only connections tagged ci stay and the subtitle reads "12 of 54"
+    When the person presses "● Unreachable 3"
+    Then only the unreachable connections stay; pressing it again, or "All 54", shows every connection again
+    And the status chip is not there while every connection answers
+
+  Scenario: connections-S45 Sort
+    When the person presses the header of Name, Address, Status, Engine or Used, or chooses Sort: Name, Status or Last Used
+    Then the rows are in that order inside each section; a second press of the same header reverses it
+    And Status puts unreachable connections first, then connecting, then reachable by latency; Last Used puts the most recent first
+
+  Scenario: connections-S46 Group and favourites
+    When the person chooses Group: Tag, Kind or None
+    Then the sections are by first tag (prod first, "No tag" last), by kind (Hosts, Clusters) or there is one list
+    And Favourites are always the section on top, whatever the group, and a favourite is not repeated in its own section
+    And a section folds and opens
+
+  Scenario: connections-S47 The detail has the actions and the facts
+    When the person selects nas
+    Then the detail has the kind tile, the name with the status ("Reachable · 25 ms"), and Use (default), Test, Edit… and a ⋯ button
+    And the facts are Address, From ("~/.ssh/config (Host nas)" or "Added by hand"), Key, Docker socket ("default" when none), Engine and OS ("Docker 28.4 on Fedora 41"), Colima ("Not installed · Install…" or "0.10.3"), Containers or Pods, Tags and Last used
+    And Install… opens the Machines page of that host, which shows the install plan
+
+  Scenario: connections-S48 Use switches the connection and keeps the page
+    When the person presses Use on prod-1
+    Then the connection switcher shows prod-1 and every page is built again on it
+    And the page does not jump (S70 of the shell no longer opens Containers or Pods): the Connections page stays, the toast says "Showing prod-1", and the person goes on to any page, all of which show prod-1
+    And the connection's "last used" time is stored
+
+  Scenario: connections-S49 Edit changes every field
+    When the person presses Edit… on a host added by hand
+    Then Name, Address (user@host:port), Identity file, Docker socket and Tags can be changed
+    And Save is off while the name is empty or the address is not an address ("Type an address like user@host or user@host:port")
+    When the address or the socket changes the connection has a new identity: it is stored as a new entry with the same favourite mark and the old one is removed, and the selection follows it
+    And for a host added from ~/.ssh/config the address and the identity file are shown read-only from the config with "Edit in ~/.ssh/config…" (it opens the file), and only Name, Docker socket and Tags are editable
+
+  Scenario: connections-S50 Duplicate
+    When the person chooses Duplicate in the detail's ⋯ menu
+    Then Edit opens on "nas copy" with the same fields, and Save adds it as a second connection (another user or port on the same host)
+    And Save stays off while the copy has the same address as the original: a connection is known by its address (`docker/ssh://deploy@nas:2222`), so the same destination is the same connection, whatever its socket
+    And for a host from ~/.ssh/config the address cannot change, so its copy can be saved only after the person changes the host in ~/.ssh/config (a known limit; a second socket on one destination is not a separate connection)
+
+  Scenario: connections-S51 Copy SSH Command and Open in Terminal
+    When the person chooses Copy SSH Command for deploy@nas:2222 with the identity file ~/.ssh/id_ed25519
+    Then "ssh -i ~/.ssh/id_ed25519 -p 2222 deploy@nas" is on the clipboard and a toast says "Copied"
+    When the person chooses Open in Terminal
+    Then a terminal opens on that command (the demo opens none: it says what it would run, as S21 does)
+    And both are only offered for an SSH host
+
+  Scenario: connections-S52 Remove several
+    Given the person is in Select mode with prod-1, prod-2, nas and ci-runner-3 ticked
+    When the person presses Remove… in the selection bar
+    Then an alert asks "Remove 4 connections?" with "prod-1, prod-2, nas and ci-runner-3 are forgotten. The hosts and their containers are not touched." and Remove and Cancel
+    And with a prod-tagged connection among them a second alert asks "Really remove prod-1 and prod-2?" ("prod-1 is tagged prod." for one) before anything is removed
+    And Remove 4 removes each one, tells how many went ("Removed 4 connections") and ends Select mode; a failure on one is named in a banner and the others still go
+
+  Scenario: connections-S53 Add many from ~/.ssh/config
+    Given ~/.ssh/config has 28 hosts and 3 patterns
+    When the SSH tab of Add connection shows
+    Then the title "Hosts in ~/.ssh/config · 28 hosts" (the entries that are not patterns), a filter field "Filter ~/.ssh/config" and Select All (Select None while some are ticked) stand over the list; every Host has a checkbox, a host already in the list says "Added", a pattern ("*.internal") is grey, says "pattern — not a host" and cannot be ticked
+    And a field "Tag the 4 new hosts:" and the buttons "Test 4" and "Add 4 Hosts" (the default) follow the number ticked; the typed user@host:port stays below the list and counts as one
+    And Select All ticks every host that is not added yet and matches the filter; Add stores each with the tag typed and with the alias it came from
+    And the third tab is named "Docker contexts" (it imports those)
+
+  Scenario: connections-S54 The empty page offers the config
+    Given the world has no stored connection and ~/.ssh/config has hosts
+    Then the empty page has a second button "Add from ~/.ssh/config" that opens the Add sheet on the SSH tab
+
+  Scenario: connections-S55 Many connections stay fast
+    Given the world busy-54-linux
+    Then the table draws only the rows on screen, tests run only for rows on screen and favourites, a few at a time, and typing a name's first letters on the table selects the first connection that starts with them
+
+  Scenario: connections-S56 Every state of the page can be drawn
+    Then `castle_render --state` draws the page with 54 connections, sorted by status, grouped by kind, with the unreachable chip on, searching, with a host from ~/.ssh/config selected, with the ⋯ menu open, with the Edit sheet of a hand-added host and of a config host, with Duplicate, with several ticked and the Remove question, with the prod second question, and the Add sheet on the SSH tab with hosts ticked

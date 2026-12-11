@@ -1,0 +1,137 @@
+{
+ "name": "connections-search-54",
+ "tags": [
+  "connections",
+  "search",
+  "o3"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-54-linux",
+    "page": "connections",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "page.connections"
+  },
+  {
+   "waitFor": "connections.search"
+  },
+  {
+   "expectText": {
+    "id": "toolbar.subtitle",
+    "contains": "54 connections"
+   }
+  },
+  {
+   "expectText": {
+    "id": "connections.tag.all",
+    "contains": "All 54"
+   }
+  },
+  {
+   "note": "the chips are one choice: a tag, then Unreachable, then All"
+  },
+  {
+   "press": "connections.tag.ci"
+  },
+  {
+   "expectText": {
+    "id": "toolbar.subtitle",
+    "contains": "12 of 54"
+   }
+  },
+  {
+   "press": "connections.chip.unreachable"
+  },
+  {
+   "expectText": {
+    "id": "toolbar.subtitle",
+    "contains": "3 of 54"
+   }
+  },
+  {
+   "waitFor": "connections-row-gke-prod"
+  },
+  {
+   "expectAbsent": "connections-row-ci-runner-1"
+  },
+  {
+   "press": "connections.tag.all"
+  },
+  {
+   "expectText": {
+    "id": "toolbar.subtitle",
+    "contains": "54 connections"
+   }
+  },
+  {
+   "note": "search by name, address or tag; Escape clears it"
+  },
+  {
+   "press": "connections.search"
+  },
+  {
+   "expectFocused": "connections.search"
+  },
+  {
+   "type": "nas"
+  },
+  {
+   "waitFor": "connections-row-nas"
+  },
+  {
+   "expectText": {
+    "id": "toolbar.subtitle",
+    "contains": "of 54"
+   }
+  },
+  {
+   "expectAbsent": "connections-row-prod-1"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectText": {
+    "id": "toolbar.subtitle",
+    "contains": "54 connections"
+   }
+  },
+  {
+   "note": "sort and group menus"
+  },
+  {
+   "press": "connections.sort"
+  },
+  {
+   "waitFor": "linux.menu.status"
+  },
+  {
+   "press": "linux.menu.status"
+  },
+  {
+   "press": "connections.group"
+  },
+  {
+   "waitFor": "linux.menu.kind"
+  },
+  {
+   "press": "linux.menu.kind"
+  },
+  {
+   "waitFor": "connections-list"
+  },
+  {
+   "pictures": {
+    "out": "tmp/snaps-flow",
+    "world": "busy-54-linux"
+   }
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

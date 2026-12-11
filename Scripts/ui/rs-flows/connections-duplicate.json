@@ -1,0 +1,106 @@
+{
+ "name": "connections-duplicate",
+ "tags": [
+  "connections",
+  "duplicate",
+  "o3"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-54-linux",
+    "page": "connections",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "page.connections"
+  },
+  {
+   "press": "connections.search"
+  },
+  {
+   "type": "prod-1"
+  },
+  {
+   "waitFor": "connections-row-prod-1"
+  },
+  {
+   "press": "connections-row-prod-1"
+  },
+  {
+   "press": "connections.detail.more"
+  },
+  {
+   "waitFor": "linux.menu.duplicate"
+  },
+  {
+   "press": "linux.menu.duplicate"
+  },
+  {
+   "waitFor": "connections.edit.name"
+  },
+  {
+   "expectText": {
+    "id": "connections.edit.name",
+    "text": "prod-1 copy"
+   }
+  },
+  {
+   "note": "the same destination would be the same connection: Save says so and stays off"
+  },
+  {
+   "expectText": {
+    "id": "connections.edit.problem",
+    "contains": "already in your connections"
+   }
+  },
+  {
+   "note": "another user on the same host makes it a second connection"
+  },
+  {
+   "press": "connections.edit.address"
+  },
+  {
+   "key": [
+    "home",
+    "delete",
+    "delete",
+    "delete",
+    "delete",
+    "delete",
+    "delete"
+   ]
+  },
+  {
+   "type": "ops"
+  },
+  {
+   "expectAbsent": "connections.edit.problem"
+  },
+  {
+   "pictures": {
+    "out": "tmp/snaps-flow",
+    "world": "busy-54-linux"
+   }
+  },
+  {
+   "press": "connections.edit.save"
+  },
+  {
+   "expectAbsent": "connections.edit.save"
+  },
+  {
+   "note": "the copy is a second connection, the original stays"
+  },
+  {
+   "expectText": {
+    "id": "toolbar.subtitle",
+    "contains": "2 of 55"
+   }
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

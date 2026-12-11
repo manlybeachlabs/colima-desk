@@ -212,23 +212,23 @@ fn case_shell_92_view_every_row_opens_and_a_page_the_host_cannot_show_says_why(
         (
             "commands",
             PageId::Commands,
-            "commands.notice.no-colima",
-            "This host has no Colima",
-            "Install Colima",
+            "commands.notice.ssh-host",
+            "Use prod-1 from your terminal",
+            "Create the Context",
         ),
         (
             "pods",
             PageId::Pods,
             "pods.notice.no-kubernetes",
-            "Kubernetes is not running on this host",
-            "Switch host",
+            "prod-1 has no Kubernetes",
+            "Install Colima on prod-1…",
         ),
         (
             "services",
             PageId::Services,
             "services.notice.no-kubernetes",
-            "Kubernetes is not running on this host",
-            "Switch host",
+            "prod-1 has no Kubernetes",
+            "Install Colima on prod-1…",
         ),
     ] {
         click_row(cx, &format!("sidebar.{row}"));
@@ -312,7 +312,7 @@ fn case_shell_92_view_a_linux_host_on_ssh_opens_every_page_with_a_notice(cx: &mu
     assert_eq!(target, Some(prod()));
     for (row, page, id) in [
         ("machines", PageId::Machines, "machines.notice.no-colima"),
-        ("commands", PageId::Commands, "commands.notice.no-colima"),
+        ("commands", PageId::Commands, "commands.notice.ssh-host"),
         ("pods", PageId::Pods, "pods.notice.no-kubernetes"),
         (
             "services",

@@ -797,6 +797,9 @@ pub enum KubeAction {
     ForwardsChecked(Vec<PortForward>),
     ForwardEnded(PortForward, String),
     OpenMachinesTapped,
+    /// "Switch to a Cluster…" on the Kubernetes-off notice (notices-S04): the connections, where Use chooses a cluster. The switcher
+    /// replaces this jump when the Navigator can ask for it.
+    SwitchToClusterTapped,
     StopForward(String),
     ForwardStopped(String, Result<(), DeskError>),
     DeleteTapped,
@@ -1569,6 +1572,12 @@ fn logic(state: &mut KubeState, action: KubeAction) -> Effect<KubeAction> {
                 let mut request = NavigationRequest::page(Page::Machines);
                 request.target = machine;
                 deps.navigator.open(request);
+            })
+        }
+        A::SwitchToClusterTapped => {
+            Effect::fire_and_forget("open connections", |deps| async move {
+                deps.navigator
+                    .open(NavigationRequest::page(Page::Connections));
             })
         }
         A::EnableTapped => {
