@@ -1595,3 +1595,29 @@ fn middle(id: &str) -> String {
         chars[chars.len() - 14..].iter().collect::<String>()
     )
 }
+
+impl ImagesView {
+    /// Whether the File menu's Pull Image…, Import Image… and Prune Unused Images… can run now: the same as the toolbar buttons.
+    pub(crate) fn menu_enabled(&self, command: crate::shell::page_menu::PageCommand) -> bool {
+        use crate::shell::page_menu::PageCommand as C;
+        match command {
+            C::PullImage | C::ImportImage => self.state.is_loaded(),
+            C::PruneImages => self.state.can_prune(),
+            _ => false,
+        }
+    }
+
+    pub(crate) fn menu_run(
+        &mut self,
+        command: crate::shell::page_menu::PageCommand,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::shell::page_menu::PageCommand as C;
+        match command {
+            C::PullImage => self.dispatch(Action::PullTapped, cx),
+            C::ImportImage => self.dispatch(Action::ImportTapped, cx),
+            C::PruneImages => self.dispatch(Action::PruneTapped, cx),
+            _ => {}
+        }
+    }
+}

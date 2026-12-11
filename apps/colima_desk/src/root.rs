@@ -105,8 +105,9 @@ pub fn run(args: Args) -> Result<(), String> {
             }
             // The Mac's menu bar (About, Settings…, Quit, Edit, View, Window); other systems have none to fill.
             crate::menus::install(&ctl, cx);
-            // On the Mac Settings is a window of its own (650 x 640), as the Swift app's; elsewhere it stays a page of the window.
-            if castle_kit::key_chord::Platform::current().is_mac() {
+            // On the Mac Settings is a window of its own (650 x 640), as the Swift app's; elsewhere it stays a page of the window. A run
+            // with the test id socket keeps it a page too: the socket reads the main window only, and the flows press Settings there.
+            if castle_kit::key_chord::Platform::current().is_mac() && ids.is_none() {
                 let ctl = ctl.clone();
                 cx.set_global(desk_ui::settings::SettingsWindowOpener(Rc::new(
                     move |cx| {

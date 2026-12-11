@@ -788,15 +788,21 @@ impl Shell {
         if self.root.shell.page != page {
             return false;
         }
+        let view = self.page_view.clone();
         match page {
-            ShellPage::Machines => self
-                .page_view
-                .clone()
+            ShellPage::Machines => view
                 .downcast::<crate::machines::MachinesView>()
                 .is_ok_and(|v| v.read(cx).menu_enabled(command)),
-            _ => self
-                .page_view
-                .clone()
+            ShellPage::Images => view
+                .downcast::<crate::images::ImagesView>()
+                .is_ok_and(|v| v.read(cx).menu_enabled(command)),
+            ShellPage::Volumes => view
+                .downcast::<crate::volumes::VolumesView>()
+                .is_ok_and(|v| v.read(cx).menu_enabled(command)),
+            ShellPage::Networks => view
+                .downcast::<crate::networks::NetworksView>()
+                .is_ok_and(|v| v.read(cx).menu_enabled(command)),
+            _ => view
                 .downcast::<crate::containers::ContainersView>()
                 .is_ok_and(|v| v.read(cx).menu_enabled(command)),
         }
@@ -821,14 +827,19 @@ impl Shell {
                 cx.notify();
             }
         };
-        if let Ok(v) = page_view
-            .clone()
-            .downcast::<crate::machines::MachinesView>()
-        {
-            self.page_watch = Some(cx.observe(&v, move |this, _, cx| check(this, cx)));
-        } else if let Ok(v) = page_view.downcast::<crate::containers::ContainersView>() {
-            self.page_watch = Some(cx.observe(&v, move |this, _, cx| check(this, cx)));
+        macro_rules! watch {
+            ($view:ty) => {
+                if let Ok(v) = page_view.clone().downcast::<$view>() {
+                    self.page_watch = Some(cx.observe(&v, move |this, _, cx| check(this, cx)));
+                    return;
+                }
+            };
         }
+        watch!(crate::machines::MachinesView);
+        watch!(crate::images::ImagesView);
+        watch!(crate::volumes::VolumesView);
+        watch!(crate::networks::NetworksView);
+        watch!(crate::containers::ContainersView);
     }
 
     /// Does a command of the Machine or Container menu on the page's selected row.
@@ -850,25 +861,20 @@ impl Shell {
             }
             return;
         };
+        let view = self.page_view.clone();
+        macro_rules! run {
+            ($view:ty) => {
+                if let Ok(v) = view.downcast::<$view>() {
+                    v.update(cx, |v, cx| v.menu_run(command, cx));
+                }
+            };
+        }
         match page {
-            ShellPage::Machines => {
-                if let Ok(v) = self
-                    .page_view
-                    .clone()
-                    .downcast::<crate::machines::MachinesView>()
-                {
-                    v.update(cx, |v, cx| v.menu_run(command, cx));
-                }
-            }
-            _ => {
-                if let Ok(v) = self
-                    .page_view
-                    .clone()
-                    .downcast::<crate::containers::ContainersView>()
-                {
-                    v.update(cx, |v, cx| v.menu_run(command, cx));
-                }
-            }
+            ShellPage::Machines => run!(crate::machines::MachinesView),
+            ShellPage::Images => run!(crate::images::ImagesView),
+            ShellPage::Volumes => run!(crate::volumes::VolumesView),
+            ShellPage::Networks => run!(crate::networks::NetworksView),
+            _ => run!(crate::containers::ContainersView),
         }
     }
 
@@ -1199,6 +1205,13 @@ impl Render for Shell {
         take!(C::LogsPrevious, page_menu::LogsPrevious);
         take!(C::LogsSave, page_menu::LogsSave);
         take!(C::LogsClear, page_menu::LogsClear);
+        take!(C::PullImage, page_menu::PullImage);
+        take!(C::ImportImage, page_menu::ImportImage);
+        take!(C::PruneImages, page_menu::PruneImages);
+        take!(C::NewVolume, page_menu::NewVolume);
+        take!(C::PruneVolumes, page_menu::PruneVolumes);
+        take!(C::NewNetwork, page_menu::NewNetwork);
+        take!(C::PruneNetworks, page_menu::PruneNetworks);
         root.test_id("shell.root").focus(&self.focus)
     }
 }

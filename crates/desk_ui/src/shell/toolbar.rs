@@ -207,6 +207,15 @@ fn picker_label(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
     Some(el.test_id("toolbar.engine").text(text).into_any_element())
 }
 
+/// The page's count line cut at its `·` separators from the end until `fits` says it does; the first part always stays.
+pub(crate) fn fit_count(words: &str, fits: impl Fn(&str) -> bool) -> String {
+    let mut parts: Vec<&str> = words.split(" · ").collect();
+    while parts.len() > 1 && !fits(&parts.join(" · ")) {
+        parts.pop();
+    }
+    parts.join(" · ")
+}
+
 /// Which pieces of the subtitle line fit in `room`: the connection's name, the engine label and the docker chip (each `None` when the
 /// line has none), with the page's count (`count_w`, never cut) and the separator between two pieces. The connection part goes first:
 /// the chip, then the connection's name, then the engine label (the Swift line is the label, the chip and the count); the count stays.
@@ -356,7 +365,15 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         .overflow_hidden();
     // The line is `connection · engine · docker chip · count`. The count is whole or absent, never cut; when the line has no room the
     // connection part goes first, piece by piece (the chip, then the connection's name, then the engine), so "12 images" always reads.
-    let count = shell.slots.subtitle().filter(|_| !on_notice);
+    let count = shell.slots.subtitle().filter(|_| !on_notice).map(|words| {
+        // The block is narrow when the sidebar is folded (the compact switcher stands before the title): the page's line gives up its
+        // trailing parts ("12 images · 3.5 GB" is "12 images") before it is cut.
+        let room = title_w;
+        let words = words.to_string();
+        gpui::SharedString::from(fit_count(&words, |w| {
+            text_width(window, w, TextStyle::Caption) + 2.0 <= room
+        }))
+    });
     let name = shell.root.shell.current_row().name;
     let picker = if follows_target {
         picker_label(shell, window, cx)
@@ -1064,7 +1081,22 @@ impl PanelExt for gpui::Div {
 
 #[cfg(test)]
 mod tests {
-    use super::subtitle_parts;
+    use super::{fit_count, subtitle_parts};
+
+    /// The folded sidebar leaves little room: "12 images · 3.5 GB" gives up its size before it is cut, and a short line stays whole.
+    #[test]
+    fn case_mac_07_the_pages_count_gives_up_trailing_parts_before_it_is_cut() {
+        let width = |w: &str| w.chars().count() as f32;
+        assert_eq!(
+            fit_count("12 images · 3.5 GB", |w| width(w) <= 20.0),
+            "12 images · 3.5 GB"
+        );
+        assert_eq!(
+            fit_count("12 images · 3.5 GB", |w| width(w) <= 12.0),
+            "12 images"
+        );
+        assert_eq!(fit_count("12 images", |w| width(w) <= 3.0), "12 images");
+    }
 
     /// The Images subtitle on the Mac with the 268 sidebar ("This Mac · default ⌄ · >_ docker · 12 images"): the line gives up the
     /// connection part, piece by piece, and keeps the count whole.

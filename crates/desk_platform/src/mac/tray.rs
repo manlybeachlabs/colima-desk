@@ -19,8 +19,8 @@ use objc2_app_kit::{
 use objc2_foundation::{MainThreadMarker, NSData, NSSize, NSString};
 use std::cell::RefCell;
 
-/// The brand kit's llama (`MenuBarTemplate@2x.png`, 36 x 36 px: 18 x 18 pt).
-const LLAMA: &[u8] = include_bytes!("../../assets/MenuBarTemplate@2x.png");
+/// The llama of the brand kit (`menu-bar-template-2x.png`, 36 x 36 px: 18 x 18 pt).
+const LLAMA: &[u8] = include_bytes!("../../assets/menu-bar-template-2x.png");
 
 /// How strongly the llama is drawn in a state (`StatusIcon.strength` of the Swift app: whole when a machine runs, faint when none does).
 pub fn strength(icon: TrayIcon) -> f64 {

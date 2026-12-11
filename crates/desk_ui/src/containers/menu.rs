@@ -20,7 +20,7 @@ impl ContainersView {
             return self.screen.is_none() && self.state.tab == tab && self.state.tabs.is_some();
         }
         let keys = self.state.selection.ids();
-        let selected = self.state.containers_of(&keys);
+        let selected = self.state.containers_of(keys);
         let any = |f: fn(ContainerState) -> bool| selected.iter().any(|c| f(c.state));
         match command {
             PageCommand::StartContainer => any(|s| !s.is_running() && s != ContainerState::Paused),

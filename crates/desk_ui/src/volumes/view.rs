@@ -1050,3 +1050,24 @@ pub const STATES: &[&str] = &[
     "none-in-use",
     "prune-none",
 ];
+
+impl VolumesView {
+    /// Whether the File menu's New Volume and Prune Unused Volumes… can run now: the same as the toolbar buttons.
+    pub(crate) fn menu_enabled(&self, command: crate::shell::page_menu::PageCommand) -> bool {
+        use crate::shell::page_menu::PageCommand as C;
+        matches!(command, C::NewVolume | C::PruneVolumes) && self.state.is_loaded()
+    }
+
+    pub(crate) fn menu_run(
+        &mut self,
+        command: crate::shell::page_menu::PageCommand,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::shell::page_menu::PageCommand as C;
+        match command {
+            C::NewVolume => self.dispatch(Action::NewVolumeTapped, cx),
+            C::PruneVolumes => self.dispatch(Action::PruneTapped, cx),
+            _ => {}
+        }
+    }
+}

@@ -145,6 +145,13 @@ fn menus() -> Vec<Menu> {
         ]),
         Menu::new("File").items([
             page_item(PageCommand::NewContainer),
+            page_item(PageCommand::PullImage),
+            page_item(PageCommand::ImportImage),
+            page_item(PageCommand::PruneImages),
+            page_item(PageCommand::NewVolume),
+            page_item(PageCommand::PruneVolumes),
+            page_item(PageCommand::NewNetwork),
+            page_item(PageCommand::PruneNetworks),
             MenuItem::action("Open in New Window", OpenInNewWindow),
             MenuItem::separator(),
             // The Rust engine has no migration yet (MAC-004): the item has the Swift app's words and no handler, so the menu greys it.

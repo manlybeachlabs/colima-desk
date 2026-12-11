@@ -37,6 +37,13 @@ actions!(
         LogsPrevious,
         LogsSave,
         LogsClear,
+        PullImage,
+        ImportImage,
+        PruneImages,
+        NewVolume,
+        PruneVolumes,
+        NewNetwork,
+        PruneNetworks,
     ]
 );
 
@@ -65,10 +72,17 @@ pub enum PageCommand {
     LogsPrevious,
     LogsSave,
     LogsClear,
+    PullImage,
+    ImportImage,
+    PruneImages,
+    NewVolume,
+    PruneVolumes,
+    NewNetwork,
+    PruneNetworks,
 }
 
 impl PageCommand {
-    pub const ALL: [PageCommand; 22] = [
+    pub const ALL: [PageCommand; 29] = [
         PageCommand::NewMachine,
         PageCommand::StartMachine,
         PageCommand::StopMachine,
@@ -91,6 +105,13 @@ impl PageCommand {
         PageCommand::LogsPrevious,
         PageCommand::LogsSave,
         PageCommand::LogsClear,
+        PageCommand::PullImage,
+        PageCommand::ImportImage,
+        PageCommand::PruneImages,
+        PageCommand::NewVolume,
+        PageCommand::PruneVolumes,
+        PageCommand::NewNetwork,
+        PageCommand::PruneNetworks,
     ];
 
     /// The page the command belongs to; `None` for a command of every page (Copy Docker Context Command).
@@ -103,6 +124,9 @@ impl PageCommand {
             | Self::RestartMachine
             | Self::DeleteMachine
             | Self::RefreshMachines => Some(ShellPage::Machines),
+            Self::PullImage | Self::ImportImage | Self::PruneImages => Some(ShellPage::Images),
+            Self::NewVolume | Self::PruneVolumes => Some(ShellPage::Volumes),
+            Self::NewNetwork | Self::PruneNetworks => Some(ShellPage::Networks),
             _ => Some(ShellPage::Containers),
         }
     }
@@ -148,6 +172,13 @@ impl PageCommand {
             Self::LogsPrevious => "Previous Match",
             Self::LogsSave => "Save Logs…",
             Self::LogsClear => "Clear Logs",
+            Self::PullImage => "Pull Image…",
+            Self::ImportImage => "Import Image…",
+            Self::PruneImages => "Prune Unused Images…",
+            Self::NewVolume => "New Volume",
+            Self::PruneVolumes => "Prune Unused Volumes…",
+            Self::NewNetwork => "New Network",
+            Self::PruneNetworks => "Prune Unused Networks…",
         }
     }
 
@@ -174,6 +205,11 @@ impl PageCommand {
             Self::LogsPrevious => KeyChord::cmd("g").shift(),
             Self::LogsSave => KeyChord::cmd("s"),
             Self::LogsClear => KeyChord::cmd("k"),
+            Self::PullImage | Self::NewVolume | Self::NewNetwork => KeyChord::cmd("n"),
+            Self::ImportImage => KeyChord::cmd("i").shift(),
+            Self::PruneImages | Self::PruneVolumes | Self::PruneNetworks => {
+                KeyChord::cmd("k").shift()
+            }
         }
     }
 
@@ -201,6 +237,13 @@ impl PageCommand {
             Self::LogsPrevious => Box::new(LogsPrevious),
             Self::LogsSave => Box::new(LogsSave),
             Self::LogsClear => Box::new(LogsClear),
+            Self::PullImage => Box::new(PullImage),
+            Self::ImportImage => Box::new(ImportImage),
+            Self::PruneImages => Box::new(PruneImages),
+            Self::NewVolume => Box::new(NewVolume),
+            Self::PruneVolumes => Box::new(PruneVolumes),
+            Self::NewNetwork => Box::new(NewNetwork),
+            Self::PruneNetworks => Box::new(PruneNetworks),
         }
     }
 }
@@ -210,6 +253,9 @@ pub fn key_context(page: ShellPage) -> &'static str {
     match page {
         ShellPage::Machines => "ColimaMachines",
         ShellPage::Containers => "ColimaContainers",
+        ShellPage::Images => "ColimaImages",
+        ShellPage::Volumes => "ColimaVolumes",
+        ShellPage::Networks => "ColimaNetworks",
         _ => "ColimaPage",
     }
 }
