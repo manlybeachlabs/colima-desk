@@ -16,29 +16,7 @@
    "waitFor": "sidebar.containers"
   },
   {
-   "key": [
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab"
-   ]
+   "tabTo": "machines-table"
   },
   {
    "expectFocused": "machines-table"

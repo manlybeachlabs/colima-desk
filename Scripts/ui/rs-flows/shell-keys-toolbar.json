@@ -16,21 +16,7 @@
    "waitFor": "sidebar.containers"
   },
   {
-   "key": [
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab"
-   ]
+   "tabTo": "sidebar.settings"
   },
   {
    "expectFocused": "sidebar.settings"

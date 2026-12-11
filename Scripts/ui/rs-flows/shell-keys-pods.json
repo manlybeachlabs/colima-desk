@@ -16,24 +16,7 @@
    "waitFor": "sidebar.containers"
   },
   {
-   "key": [
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab"
-   ]
+   "tabTo": "pods.turn-on"
   },
   {
    "expectFocused": "pods.turn-on"

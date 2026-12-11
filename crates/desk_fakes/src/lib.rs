@@ -134,16 +134,32 @@ fn embedded(name: &str) -> Option<&'static str> {
         "remote-linux" => include_str!("../../../fixtures/worlds/remote-linux.json"),
         "no-colima-apt-linux" => include_str!("../../../fixtures/worlds/no-colima-apt-linux.json"),
         "no-colima-dnf-linux" => include_str!("../../../fixtures/worlds/no-colima-dnf-linux.json"),
-        "no-colima-pacman-linux" => include_str!("../../../fixtures/worlds/no-colima-pacman-linux.json"),
-        "no-colima-zypper-linux" => include_str!("../../../fixtures/worlds/no-colima-zypper-linux.json"),
+        "no-colima-pacman-linux" => {
+            include_str!("../../../fixtures/worlds/no-colima-pacman-linux.json")
+        }
+        "no-colima-zypper-linux" => {
+            include_str!("../../../fixtures/worlds/no-colima-zypper-linux.json")
+        }
         "no-colima-nix-linux" => include_str!("../../../fixtures/worlds/no-colima-nix-linux.json"),
-        "no-colima-brew-linux" => include_str!("../../../fixtures/worlds/no-colima-brew-linux.json"),
-        "no-colima-none-linux" => include_str!("../../../fixtures/worlds/no-colima-none-linux.json"),
-        "no-colima-nosudo-linux" => include_str!("../../../fixtures/worlds/no-colima-nosudo-linux.json"),
-        "no-colima-remote-sudo-linux" => include_str!("../../../fixtures/worlds/no-colima-remote-sudo-linux.json"),
+        "no-colima-brew-linux" => {
+            include_str!("../../../fixtures/worlds/no-colima-brew-linux.json")
+        }
+        "no-colima-none-linux" => {
+            include_str!("../../../fixtures/worlds/no-colima-none-linux.json")
+        }
+        "no-colima-nosudo-linux" => {
+            include_str!("../../../fixtures/worlds/no-colima-nosudo-linux.json")
+        }
+        "no-colima-remote-sudo-linux" => {
+            include_str!("../../../fixtures/worlds/no-colima-remote-sudo-linux.json")
+        }
         "no-colima-old-linux" => include_str!("../../../fixtures/worlds/no-colima-old-linux.json"),
-        "no-colima-no-lima-linux" => include_str!("../../../fixtures/worlds/no-colima-no-lima-linux.json"),
-        "no-colima-offline-linux" => include_str!("../../../fixtures/worlds/no-colima-offline-linux.json"),
+        "no-colima-no-lima-linux" => {
+            include_str!("../../../fixtures/worlds/no-colima-no-lima-linux.json")
+        }
+        "no-colima-offline-linux" => {
+            include_str!("../../../fixtures/worlds/no-colima-offline-linux.json")
+        }
         "no-colima-brew" => include_str!("../../../fixtures/worlds/no-colima-brew.json"),
         "no-colima-nobrew" => include_str!("../../../fixtures/worlds/no-colima-nobrew.json"),
         "busy-54-linux" => include_str!("../../../fixtures/worlds/busy-54-linux.json"),

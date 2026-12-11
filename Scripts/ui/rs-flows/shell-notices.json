@@ -197,7 +197,10 @@
    }
   },
   {
-   "press": "shell.conn.kind-dev"
+   "press": "toolbar.target"
+  },
+  {
+   "press": "toolbar.target.kind-dev"
   },
   {
    "waitFor": "page.pods"

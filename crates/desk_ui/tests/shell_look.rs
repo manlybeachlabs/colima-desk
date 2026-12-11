@@ -110,4 +110,3 @@ fn case_shell_79_a_no_machine_page_has_no_target_chip_and_no_badge(cx: &mut Test
         );
     }
 }
-

@@ -91,10 +91,7 @@
    "expectAbsent": "connections.alert.remove"
   },
   {
-   "note": "N8: the host just added is a sidebar row and a row of the chip menu at once, and its detail has Use"
-  },
-  {
-   "waitFor": "shell.conn.nas"
+   "note": "N8: the host just added is a row of the chip menu at once, and its detail has Use (the sidebar lists no connections)"
   },
   {
    "press": "toolbar.target"
@@ -121,9 +118,6 @@
    }
   },
   {
-   "waitFor": "shell.conn.nas.chosen"
-  },
-  {
    "press": "sidebar.connections"
   },
   {
@@ -137,9 +131,6 @@
     "id": "toolbar.target",
     "text": "nas"
    }
-  },
-  {
-   "waitFor": "shell.conn.nas.chosen"
   },
   {
    "quit": true
