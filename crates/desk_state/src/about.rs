@@ -20,6 +20,11 @@ pub const COPIED: &str = "Copied version info: versions only, no file paths or n
 pub const LICENCES: &str = "Licences…";
 /// What the app is. Platform note: the Swift page says "A native Mac app"; the Linux page says "desktop app".
 pub const APP_LEAD: &str = "A desktop app for Colima: your machines, containers, images and Kubernetes in one window, one click away.";
+/// The words on the Mac, the Swift page's own: "A native Mac app", "your Mac", and the one Mac engine sentence (the page picks by system).
+pub const APP_LEAD_MAC: &str = "A native Mac app for Colima: your machines, containers, images and Kubernetes in one window, one click away.";
+pub const BRAND_LINE_MAC: &str = "More free apps for your Mac.";
+pub const COLIMA_ENGINES_MAC: &str =
+    "Machines use Apple Virtualization or the lightweight Krunkit engine.";
 pub const APP_INDEPENDENT: &str = "Colima Desk is an independent project and is not affiliated with the Colima project, Docker or OrbStack.";
 pub const COLIMA_HEADING: &str = "About Colima";
 pub const COLIMA_LEAD: &str = "Colima is a free, open-source program that runs Docker inside small Linux machines. Colima Desk is a window on Colima: it runs the colima command for you, so the machines you see here are the same ones colima list shows in Terminal.";

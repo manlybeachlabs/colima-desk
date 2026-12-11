@@ -28,8 +28,20 @@ use gpui::{
 pub const POPOVER_WIDTH: f32 = 330.0;
 /// The button's height in the sidebar.
 pub const BUTTON_HEIGHT: f32 = 44.0;
-/// The compact button's width while the sidebar is folded.
+/// The compact button's width while the sidebar is folded (the icon, the name and a chevron).
 pub const COMPACT_WIDTH: f32 = 176.0;
+/// On the Mac the folded toolbar also holds the traffic lights (the toggle starts at 97), so the button is only the icon with its dot and
+/// the chevron there; the name is in the subtitle line under the title and the switcher opens with it or with its key.
+pub const COMPACT_WIDTH_MAC: f32 = 66.0;
+
+/// The compact button's width on this system.
+pub fn compact_width() -> f32 {
+    if castle_kit::key_chord::Platform::current().is_mac() {
+        COMPACT_WIDTH_MAC
+    } else {
+        COMPACT_WIDTH
+    }
+}
 const ROW_HEIGHT: f32 = 34.0;
 const PANEL_RADIUS: f32 = 18.0;
 
@@ -95,12 +107,13 @@ pub fn button(
     let open = shell.root.shell.switcher.is_presented();
     let id = "shell-switcher";
     let side = if compact { 24.0 } else { 26.0 };
+    let icon_only = compact && compact_width() < COMPACT_WIDTH;
     let el = div()
         .id(ElementId::from(id))
         .relative()
         .h(px(if compact { 32.0 } else { BUTTON_HEIGHT }))
         .when(!compact, |d| d.w_full())
-        .when(compact, |d| d.w(px(COMPACT_WIDTH)).flex_none())
+        .when(compact, |d| d.w(px(compact_width())).flex_none())
         .min_w_0()
         .px(px(8.0))
         .flex()
@@ -123,6 +136,7 @@ pub fn button(
         ))
         .child(
             div()
+                .when(icon_only, |d| d.w_0().overflow_hidden())
                 .flex_1()
                 .min_w_0()
                 .flex()

@@ -219,7 +219,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         sidebar::toggle_left()
             + metrics::size::TOOLBAR_ROUND
             + 8.0
-            + super::switcher::COMPACT_WIDTH
+            + super::switcher::compact_width()
             + 15.0
     };
 
@@ -696,7 +696,7 @@ pub fn menu(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Opti
         sidebar::toggle_left()
             + metrics::size::TOOLBAR_ROUND
             + 8.0
-            + super::switcher::COMPACT_WIDTH
+            + super::switcher::compact_width()
             + 15.0
     };
     let left = title_left + name_w - 4.0;

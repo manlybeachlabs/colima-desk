@@ -4,6 +4,7 @@
 //!
 //! * [`root`] chooses the engines and opens the window; [`app`] keeps the windows;
 //! * [`live`] makes the live clients of `desk_model::DeskClients` over this computer; [`env`] says where everything is;
+//! * [`menus`] is the Mac's menu bar;
 //! * [`tray_host`], [`alerts`] and [`watch`], [`updates`], [`single`] and [`state`] are the parts that live outside the window.
 
 pub mod alerts;
@@ -12,6 +13,7 @@ pub mod args;
 pub mod env;
 pub mod ids_socket;
 pub mod live;
+pub mod menus;
 pub mod root;
 pub mod single;
 pub mod state;
