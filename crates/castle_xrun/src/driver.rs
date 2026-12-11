@@ -147,14 +147,12 @@ fn parse_chord(chord: &str) -> Option<Parsed> {
         (g.to_string(), x.to_string())
     } else if key.len() == 1 && key.chars().all(|c| c.is_ascii_alphanumeric()) {
         (key.to_string(), key.to_string())
-    } else if let Some(n) = key
-        .strip_prefix('f')
-        .and_then(|n| n.parse::<u8>().ok())
-        .filter(|n| (1..=12).contains(n))
-    {
-        (format!("f{n}"), format!("F{n}"))
     } else {
-        return None;
+        let n = key
+            .strip_prefix('f')
+            .and_then(|n| n.parse::<u8>().ok())
+            .filter(|n| (1..=12).contains(n))?;
+        (format!("f{n}"), format!("F{n}"))
     };
     let mut mods = Vec::new();
     for (on, name) in [(ctrl, "ctrl"), (alt, "alt"), (shift, "shift")] {
