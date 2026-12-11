@@ -84,13 +84,49 @@ fn poll<T>(timeout: f64, mut f: impl FnMut() -> Result<T, String>) -> Result<T, 
     }
 }
 
-fn free_display() -> u32 {
-    (97..200)
-        .find(|n| {
-            !Path::new(&format!("/tmp/.X11-unix/X{n}")).exists()
-                && !Path::new(&format!("/tmp/.X{n}-lock")).exists()
-        })
-        .unwrap_or(97)
+/// An Xvfb that is stopped when this goes out of scope, until the session takes it over.
+struct XvfbGuard(Option<Child>);
+
+impl Drop for XvfbGuard {
+    fn drop(&mut self) {
+        if let Some(c) = self.0.as_mut() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+    }
+}
+
+/// Starts a private Xvfb and says which display it took. Xvfb picks the number itself (`-displayfd`: it writes the number to the pipe once
+/// the display is up), so a stale socket in `/tmp/.X11-unix` (a host that has run hundreds of runs leaves one for every number) or another
+/// person's Xvfb on `:97` is never mistaken for ours: counting from 97 for "a number without a socket" ended on `:97` when all of 97..200 had
+/// a stale one, and the runner then typed into someone else's display.
+fn start_xvfb() -> Result<(Child, String), String> {
+    use std::io::BufRead;
+    let mut child = Command::new("Xvfb")
+        .args([
+            "-displayfd",
+            "1",
+            "-screen",
+            "0",
+            "1600x1000x24",
+            "-nolisten",
+            "tcp",
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("Xvfb did not start ({e}); the xdo driver needs Xvfb"))?;
+    let out = child.stdout.take().ok_or("Xvfb has no output to read")?;
+    let mut line = String::new();
+    // Xvfb writes the number once the display is up, and closes the pipe if it cannot start: this ends either way.
+    let read = std::io::BufReader::new(out).read_line(&mut line);
+    let number = line.trim();
+    if read.is_err() || number.is_empty() || !number.chars().all(|c| c.is_ascii_digit()) {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err("Xvfb did not come up (no display number from -displayfd)".into());
+    }
+    Ok((child, format!(":{number}")))
 }
 
 fn start(s: &Scenario, o: &Options, arg: &serde_json::Value) -> Result<Session, String> {
@@ -117,25 +153,13 @@ fn start(s: &Scenario, o: &Options, arg: &serde_json::Value) -> Result<Session, 
             None,
         )
     };
-    let mut xvfb = None;
+    // Held until the session owns it: a start that fails on the way (the fake tools missing, the app not starting) must not leave the
+    // display running.
+    let mut xvfb = XvfbGuard(None);
     let mut display = None;
     if use_xdo {
-        let d = format!(":{}", free_display());
-        let child = Command::new("Xvfb")
-            .args([&d, "-screen", "0", "1600x1000x24", "-nolisten", "tcp"])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|e| format!("Xvfb did not start ({e}); the xdo driver needs Xvfb"))?;
-        xvfb = Some(child);
-        let n = d.trim_start_matches(':');
-        poll(5.0, || {
-            if Path::new(&format!("/tmp/.X11-unix/X{n}")).exists() {
-                Ok(())
-            } else {
-                Err(format!("Xvfb {d} did not come up"))
-            }
-        })?;
+        let (child, d) = start_xvfb()?;
+        xvfb = XvfbGuard(Some(child));
         display = Some(d);
     }
     let log = tmp.join(format!("cdesk-xrun-{stamp}.log"));
@@ -185,7 +209,7 @@ fn start(s: &Scenario, o: &Options, arg: &serde_json::Value) -> Result<Session, 
     };
     let mut session = Session {
         app: Some(app),
-        xvfb,
+        xvfb: xvfb.0.take(),
         client: Client::new(target),
         driver,
         log,

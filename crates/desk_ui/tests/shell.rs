@@ -270,7 +270,10 @@ fn case_shell_114_the_chords_match_both_layouts_and_clash_with_no_page_chord() {
             key: symbol.to_string(),
             key_char: Some(symbol.to_string()),
         };
-        assert_eq!(command_for(&keystroke, Platform::Linux), Some(Command::Host(n)));
+        assert_eq!(
+            command_for(&keystroke, Platform::Linux),
+            Some(Command::Host(n))
+        );
         assert_eq!(command_for(&keystroke, Platform::Mac), None);
     }
     // Ctrl+<digit> is still the page.

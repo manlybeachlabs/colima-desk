@@ -286,11 +286,19 @@ mod tests {
             ("e", "e", "e"),
         ] {
             assert_eq!(xdo_chord(chord).as_deref(), Some(xdo), "xdo {chord}");
-            assert_eq!(channel_chord(chord).as_deref(), Some(channel), "channel {chord}");
+            assert_eq!(
+                channel_chord(chord).as_deref(),
+                Some(channel),
+                "channel {chord}"
+            );
         }
         // The two drivers know the same set.
         for k in NAMED_KEYS {
-            assert!(xdo_chord(k.0).is_some() && channel_chord(k.0).is_some(), "{}", k.0);
+            assert!(
+                xdo_chord(k.0).is_some() && channel_chord(k.0).is_some(),
+                "{}",
+                k.0
+            );
             assert!(xdo_chord(k.1).is_some(), "{}", k.1);
         }
         assert_eq!(channel_chord("pagefoo"), None);
@@ -305,12 +313,12 @@ mod tests {
         assert_eq!(xdo_chord("cmd+ctrl+9").as_deref(), Some("ctrl+shift+9"));
         assert_eq!(xdo_chord("ctrl+shift+2").as_deref(), Some("ctrl+shift+2"));
         assert_eq!(xdo_chord("opt+cmd+f").as_deref(), Some("alt+shift+f"));
-        assert_eq!(
-            channel_chord("ctrl+cmd+2").as_deref(),
-            Some("ctrl-shift-2")
-        );
+        assert_eq!(channel_chord("ctrl+cmd+2").as_deref(), Some("ctrl-shift-2"));
         assert_eq!(channel_chord("cmd+,").as_deref(), Some("ctrl-,"));
-        assert_eq!(channel_chord("cmd+shift+o").as_deref(), Some("ctrl-shift-o"));
+        assert_eq!(
+            channel_chord("cmd+shift+o").as_deref(),
+            Some("ctrl-shift-o")
+        );
     }
 
     #[test]
