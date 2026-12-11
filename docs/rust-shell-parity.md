@@ -63,4 +63,4 @@ picker, chips, badges, toast.
 - **Icons**: the kit has Lucide glyphs, Swift uses SF Symbols. Networks (globe) and Services (nodes) are swapped to the closest; Pods
   (hexagon grid), Activity Monitor (gauge), Commands (boxed terminal) and Open in New Window (window with a plus: an arrow here) have no kit twin.
   New glyphs belong to the kit.
-- **Fonts**: Inter for the system font.
+- **Fonts**: the text follows the desktop's UI font and size (Linux: GNOME `font-name`, else fontconfig `system-ui`; Ubuntu Sans 11 pt is 14.67 px, so text is drawn 1.13 times the design's 13); Inter, which the app carries, when the desktop names none; the system font (SF Pro) on the Mac, as Swift. Code stays in JetBrains Mono. `desk_platform::font` names the family per system; the headless pictures stay in Inter at the design's size unless `COLIMA_DESK_FONT` and `COLIMA_DESK_TEXT_SCALE` say otherwise.
