@@ -10,3 +10,14 @@ use desk_state::shell::NoTarget;
 pub fn docker_page_on_cluster(_why: &NoTarget, _page: &str) -> Option<Screen> {
     None
 }
+
+/// A page's own notice with working buttons, drawn in place of the shell's generic one (`shell::notice_view` calls this first). Owned by
+/// job J3. The stub draws none: `None` keeps the generic notice.
+pub fn draw_page_notice(
+    _n: &desk_state::shell::PageNotice,
+    _shell: &gpui::Entity<crate::shell::Shell>,
+    _window: &mut gpui::Window,
+    _cx: &mut gpui::Context<crate::shell::Shell>,
+) -> Option<gpui::AnyElement> {
+    None
+}

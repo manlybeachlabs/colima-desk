@@ -663,6 +663,10 @@ fn notice_view(
     cx: &mut Context<Shell>,
 ) -> gpui::AnyElement {
     let me = cx.entity();
+    // A page's own notice (J3's: Pods, Services, Commands, Docker pages on a cluster, with working buttons) wins over the generic one.
+    if let Some(el) = crate::notices::draw_page_notice(n, &me, window, cx) {
+        return el;
+    }
     let prefix = format!("{}.notice", n.page.id());
     let screen = crate::screens::draw(
         crate::screens::notice(n),
