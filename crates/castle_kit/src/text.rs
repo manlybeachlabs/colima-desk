@@ -92,7 +92,7 @@ mod tests {
     /// still be drawn heavier than regular, or the whole app reads thin and flat. Skipped on a machine without such a font.
     #[test]
     fn a_variable_desktop_font_draws_semibold_wider_than_regular() {
-        use gpui::{Font, FontFeatures, FontRun, PlatformTextSystem, SharedString};
+        use gpui::{Font, FontFeatures, FontRun, SharedString};
         let platform = gpui_platform::current_platform(true);
         let system = platform.text_system();
         let Some(family) = ["Ubuntu Sans", "Cantarell"]
