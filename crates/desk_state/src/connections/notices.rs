@@ -274,7 +274,11 @@ impl NoticeState {
             NoticeKind::NoKubernetes {
                 host, any_cluster, ..
             } => {
-                let install = (Button::InstallColima, format!("Install Colima on {host}…"));
+                let install = if host == crate::shell::THIS_COMPUTER {
+                    (Button::InstallColima, "Install Colima…".to_string())
+                } else {
+                    (Button::InstallColima, format!("Install Colima on {host}…"))
+                };
                 let add = (Button::AddCluster, "Add a Cluster…".to_string());
                 if *any_cluster {
                     vec![
