@@ -44,6 +44,19 @@ impl FontKey {
 struct LoadedFontKey {
     database_id: cosmic_text::fontdb::ID,
     font: FontKey,
+    /// The weight a variable font is set to (one `FontId` per weight asked for), `None` for a static face.
+    variation_weight: Option<u16>,
+}
+
+/// The weights a variable font is loaded at: the ones a UI asks for (regular, medium, semibold, bold) inside the axis range.
+const VARIABLE_WEIGHTS: [u16; 4] = [400, 500, 600, 700];
+
+/// The `wght` axis of a font as `(min, max)`, `None` when the font is not variable in weight.
+fn weight_axis(font: &CosmicTextFont) -> Option<(f32, f32)> {
+    font.as_swash()
+        .variations()
+        .find_by_tag(swash::Tag::from_be_bytes(*b"wght"))
+        .map(|axis| (axis.min_value(), axis.max_value()))
 }
 
 struct CosmicTextSystemState {
@@ -63,6 +76,8 @@ struct CosmicTextSystemState {
 
 struct LoadedFont {
     font: Arc<CosmicTextFont>,
+    /// For a variable font: the weight this entry draws at (the face itself says only its default).
+    variation_weight: Option<u16>,
     features: CosmicFontFeatures,
     is_known_emoji_font: bool,
     /// resolved at load time so `layout_line` shares one chain across faces.
@@ -303,7 +318,7 @@ impl CosmicTextSystemState {
             primary_family_name: first_family.0.clone().into(),
             stretch: face.stretch,
             style: face.style,
-            weight: face.weight,
+            weight: loaded_font.variation_weight.map_or(face.weight, Weight),
             features: loaded_font.features.clone(),
             fallback_chain: Arc::clone(&loaded_font.user_fallback_chain),
         })
@@ -396,50 +411,73 @@ impl CosmicTextSystemState {
 
         let mut loaded_font_ids = SmallVec::new();
         for (database_id, postscript_name) in families {
-            let key = LoadedFontKey {
-                database_id,
-                font: loaded_font_key.clone(),
-            };
-            if let Some(&font_id) = self.loaded_font_ids_by_key.get(&key) {
-                self.loaded_fonts[font_id.0].user_fallback_chain = Arc::clone(&user_fallback_chain);
-                loaded_font_ids.push(font_id);
-                continue;
-            }
-
-            let font = self
+            // A variable font is one face for every weight: load it once per weight a UI asks for, so a request for medium or
+            // semibold is drawn at that weight (and not at the face's default).
+            let weights: SmallVec<[Option<u16>; 4]> = match self
                 .font_system
                 .get_font(database_id, cosmic_text::Weight::NORMAL)
-                .context("Could not load font")?;
-
-            // HACK: To let the storybook run and render Windows caption icons. We should actually do better font fallback.
-            let allowed_bad_font_names = [
-                "SegoeFluentIcons", // NOTE: Segoe fluent icons postscript name is inconsistent
-                "Segoe Fluent Icons",
-            ];
-
-            // This only decides whether a face can be a primary font. The
-            // editor measures layout with the width of 'm' and would panic
-            // without it.
-            //
-            // Don't remove the face from the font database. Arabic, Devanagari
-            // and emoji fonts often have no Latin glyphs, and they are exactly
-            // what cosmic-text falls back to when the primary font lacks a
-            // glyph.
-            if font.as_swash().charmap().map('m') == 0
-                && !allowed_bad_font_names.contains(&postscript_name.as_str())
+                .as_deref()
+                .and_then(weight_axis)
             {
-                continue;
+                Some((min, max)) => VARIABLE_WEIGHTS
+                    .iter()
+                    .filter(|w| (min..=max).contains(&f32::from(**w)))
+                    .map(|w| Some(*w))
+                    .collect(),
+                None => smallvec::smallvec![None],
             };
+            for variation_weight in weights {
+                let key = LoadedFontKey {
+                    database_id,
+                    font: loaded_font_key.clone(),
+                    variation_weight,
+                };
+                if let Some(&font_id) = self.loaded_font_ids_by_key.get(&key) {
+                    self.loaded_fonts[font_id.0].user_fallback_chain =
+                        Arc::clone(&user_fallback_chain);
+                    loaded_font_ids.push(font_id);
+                    continue;
+                }
 
-            let font_id = FontId(self.loaded_fonts.len());
-            loaded_font_ids.push(font_id);
-            self.loaded_fonts.push(LoadedFont {
-                font,
-                features: cosmic_features.clone(),
-                is_known_emoji_font: check_is_known_emoji_font(&postscript_name),
-                user_fallback_chain: Arc::clone(&user_fallback_chain),
-            });
-            self.loaded_font_ids_by_key.insert(key, font_id);
+                let font = self
+                    .font_system
+                    .get_font(
+                        database_id,
+                        variation_weight.map_or(cosmic_text::Weight::NORMAL, cosmic_text::Weight),
+                    )
+                    .context("Could not load font")?;
+
+                // HACK: To let the storybook run and render Windows caption icons. We should actually do better font fallback.
+                let allowed_bad_font_names = [
+                    "SegoeFluentIcons", // NOTE: Segoe fluent icons postscript name is inconsistent
+                    "Segoe Fluent Icons",
+                ];
+
+                // This only decides whether a face can be a primary font. The
+                // editor measures layout with the width of 'm' and would panic
+                // without it.
+                //
+                // Don't remove the face from the font database. Arabic, Devanagari
+                // and emoji fonts often have no Latin glyphs, and they are exactly
+                // what cosmic-text falls back to when the primary font lacks a
+                // glyph.
+                if font.as_swash().charmap().map('m') == 0
+                    && !allowed_bad_font_names.contains(&postscript_name.as_str())
+                {
+                    continue;
+                };
+
+                let font_id = FontId(self.loaded_fonts.len());
+                loaded_font_ids.push(font_id);
+                self.loaded_fonts.push(LoadedFont {
+                    font,
+                    variation_weight,
+                    features: cosmic_features.clone(),
+                    is_known_emoji_font: check_is_known_emoji_font(&postscript_name),
+                    user_fallback_chain: Arc::clone(&user_fallback_chain),
+                });
+                self.loaded_font_ids_by_key.insert(key, font_id);
+            }
         }
 
         Ok(loaded_font_ids)
@@ -526,8 +564,15 @@ impl CosmicTextSystemState {
             .swash_scale_context
             .builder(font_ref)
             .size(pixel_size * params.scale_factor)
-            .hint(true)
-            .build();
+            .hint(true);
+        // A variable font is drawn at the weight this entry was loaded for.
+        if let Some(weight) = loaded_font.variation_weight {
+            scaler = scaler.normalized_coords(font_ref.variations().normalized_coords([(
+                swash::Tag::from_be_bytes(*b"wght"),
+                f32::from(weight),
+            )]));
+        }
+        let mut scaler = scaler.build();
 
         let sources: &[Source] = if params.is_emoji {
             &[
@@ -584,6 +629,7 @@ impl CosmicTextSystemState {
             let font_id = FontId(self.loaded_fonts.len());
             self.loaded_fonts.push(LoadedFont {
                 font,
+                variation_weight: None,
                 features: CosmicFontFeatures::new(),
                 is_known_emoji_font: check_is_known_emoji_font(&face.post_script_name),
                 user_fallback_chain: Arc::from(Vec::new()),
@@ -980,7 +1026,11 @@ fn find_best_match(
                 .db()
                 .face(database_id)
                 .context("font face not found in database")?;
-            Ok(face_info_into_properties(face_info))
+            let mut properties = face_info_into_properties(face_info);
+            if let Some(weight) = state.loaded_font(*font_id).variation_weight {
+                properties.weight = font_kit::properties::Weight(f32::from(weight));
+            }
+            Ok(properties)
         })
         .collect::<Result<SmallVec<[_; 4]>>>()?;
 
@@ -1026,7 +1076,11 @@ fn find_best_match(
             cosmic_text::Style::Italic | cosmic_text::Style::Oblique
         );
         let style_penalty: u32 = if is_italic == target_italic { 0 } else { 1000 };
-        let weight_diff = (face_info.weight.0 as i32 - target_weight as i32).unsigned_abs();
+        let face_weight = state
+            .loaded_font(*font_id)
+            .variation_weight
+            .unwrap_or(face_info.weight.0);
+        let weight_diff = (face_weight as i32 - target_weight as i32).unsigned_abs();
         let score = style_penalty + weight_diff;
 
         if score < best_score {

@@ -1,7 +1,7 @@
 // Adapted from Blitz Code's Rust app (castle/blitz-rust-ui 72d00e86), relicensed MIT by its owner for Colima Desk.
 //! The type styles on GPUI elements.
 
-use castle_tokens::{FontFamily, TextStyle};
+use castle_tokens::TextStyle;
 use gpui::{px, FontWeight, Styled};
 
 /// Maps a CSS-style weight to GPUI's.
@@ -28,10 +28,7 @@ pub fn line_px(points: f32) -> f32 {
 /// Sets family, size and weight of one style.
 pub trait TextStyleExt: Styled + Sized {
     fn text_style(mut self, style: TextStyle) -> Self {
-        let family = match style.family() {
-            FontFamily::Text => "Inter",
-            FontFamily::Mono => "JetBrains Mono",
-        };
+        let family = style.family().name();
         let weight = style.weight();
         self = self
             .font_family(family)
@@ -89,5 +86,47 @@ mod tests {
         assert_eq!(weight_of(400), FontWeight::NORMAL);
         assert_eq!(weight_of(600), FontWeight::SEMIBOLD);
         assert_eq!(weight_of(700), FontWeight::BOLD);
+    }
+
+    /// R2-1: the desktop's UI font is often one variable file for every weight (Ubuntu Sans, Cantarell). Medium and semibold titles must
+    /// still be drawn heavier than regular, or the whole app reads thin and flat. Skipped on a machine without such a font.
+    #[test]
+    fn a_variable_desktop_font_draws_semibold_wider_than_regular() {
+        use gpui::{Font, FontFeatures, FontRun, PlatformTextSystem, SharedString};
+        let platform = gpui_platform::current_platform(true);
+        let system = platform.text_system();
+        let Some(family) = ["Ubuntu Sans", "Cantarell"]
+            .into_iter()
+            .find(|f| system.all_font_names().iter().any(|n| n == f))
+        else {
+            return;
+        };
+        let width_of = |weight: FontWeight| -> (gpui::FontId, f32) {
+            let font = Font {
+                family: SharedString::from(family),
+                features: FontFeatures::default(),
+                fallbacks: None,
+                weight,
+                style: gpui::FontStyle::Normal,
+            };
+            let font_id = system.font_id(&font).expect("the family loads");
+            let text = "Settings and Containers";
+            let line = system.layout_line(
+                text,
+                px(14.0),
+                &[FontRun {
+                    len: text.len(),
+                    font_id,
+                }],
+            );
+            (font_id, f32::from(line.width))
+        };
+        let (regular_id, regular) = width_of(FontWeight::NORMAL);
+        let (semibold_id, semibold) = width_of(FontWeight::SEMIBOLD);
+        assert_ne!(regular_id, semibold_id, "one font entry per weight");
+        assert!(
+            semibold > regular,
+            "{family}: semibold {semibold} is wider than regular {regular}"
+        );
     }
 }

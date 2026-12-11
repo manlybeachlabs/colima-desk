@@ -38,9 +38,7 @@ pub struct CompactItem {
     pub disabled: bool,
     /// A hairline above the row (a native menu's separator).
     pub separator_before: bool,
-    /// The letter the menu names for this row (`KitMenuEntry.letter` of the Mac); else it is taken from the words (KEY-69).
-    pub letter: Option<char>,
-    /// A destructive row takes D (a second one X) when no letter is named.
+    /// A destructive row (Remove…). Marks the row for the caller; a native menu draws it like the others.
     pub destructive: bool,
 }
 
@@ -78,123 +76,40 @@ impl CompactItem {
         self
     }
 
-    /// Names the letter that chooses this row (KEY-69).
-    pub fn letter(mut self, letter: char) -> Self {
-        self.letter = Some(letter);
-        self
-    }
-
-    /// A destructive row: D, else X, unless a letter is named.
+    /// Marks a destructive row.
     pub fn destructive(mut self, on: bool) -> Self {
         self.destructive = on;
         self
     }
 }
 
-/// KEY-69, the Mac's `KitMenuLetters.assign`: one upper-case ASCII letter (or none) per row, same order. A named letter wins; then a
-/// destructive row takes D (a second one X); then the first letter of the first word, of a later word, then any letter of the words,
-/// each letter once. A menu of fewer than two rows has none, and a disabled row has none.
-#[allow(clippy::needless_range_loop)]
-pub fn assign_letters(items: &[CompactItem]) -> Vec<Option<char>> {
-    let mut out = vec![None; items.len()];
-    if items.len() < 2 {
-        return out;
-    }
-    let mut taken: Vec<char> = Vec::new();
-    let mut give = |out: &mut Vec<Option<char>>, i: usize, c: Option<char>| -> bool {
-        let Some(c) = c
-            .map(|c| c.to_ascii_uppercase())
-            .filter(|c| c.is_ascii_alphabetic())
-        else {
-            return false;
-        };
-        if taken.contains(&c) {
-            return false;
-        }
-        taken.push(c);
-        out[i] = Some(c);
-        true
-    };
-    for (i, it) in items.iter().enumerate().filter(|(_, it)| !it.disabled) {
-        if let Some(c) = it.letter {
-            give(&mut out, i, Some(c));
-        }
-    }
-    for (i, _) in items
-        .iter()
-        .enumerate()
-        .filter(|(_, it)| !it.disabled && it.destructive)
-    {
-        if out[i].is_none() && !give(&mut out, i, Some('D')) {
-            give(&mut out, i, Some('X'));
-        }
-    }
-    let words: Vec<Vec<String>> = items
-        .iter()
-        .map(|it| {
-            it.title
-                .to_ascii_uppercase()
-                .split(|c: char| !c.is_ascii_alphabetic())
-                .filter(|w| !w.is_empty())
-                .map(str::to_string)
-                .collect()
-        })
-        .collect();
-    let open = |out: &Vec<Option<char>>, i: usize| {
-        out[i].is_none() && !items[i].disabled && !words[i].is_empty()
-    };
-    for i in 0..items.len() {
-        if open(&out, i) {
-            give(&mut out, i, words[i][0].chars().next());
-        }
-    }
-    for i in 0..items.len() {
-        if open(&out, i) {
-            for w in words[i].iter().skip(1) {
-                if give(&mut out, i, w.chars().next()) {
-                    break;
-                }
-            }
-        }
-    }
-    for i in 0..items.len() {
-        if open(&out, i) {
-            for c in words[i].concat().chars() {
-                if give(&mut out, i, Some(c)) {
-                    break;
-                }
-            }
-        }
-    }
-    out
-}
-
-/// The row a plain key chooses: a letter that a row owns, or a digit 1 to 9 for the choosable row at that place. A key with ⌘, ⌃ or ⌥ chooses
-/// nothing (it does what it always did, so Ctrl+C still copies), nor does a menu of fewer than two rows, nor a disabled row.
-pub fn letter_pick(key: &str, command_like: bool, items: &[CompactItem]) -> Option<usize> {
-    if command_like || items.len() < 2 || key.chars().count() != 1 {
+/// Type-select, as a native menu has it: the row a typed character moves the keyboard to. It is the next choosable row after `from`
+/// (the row that has the keyboard now, or none) whose title starts with `typed` (any letter case), wrapping round, so pressing the
+/// same letter again goes on to the next row with it. A key with ⌘, ⌃ or ⌥ moves nothing (it does what it always did, so Ctrl+C
+/// still copies), nor does anything but one letter or digit. It only moves: Return or a click picks. No letters are drawn on the
+/// rows, as GNOME and Mac menus draw none.
+pub fn type_select(
+    typed: &str,
+    command_like: bool,
+    from: Option<usize>,
+    items: &[CompactItem],
+) -> Option<usize> {
+    let mut chars = typed.chars();
+    let c = chars.next().filter(|c| c.is_alphanumeric())?;
+    if command_like || chars.next().is_some() {
         return None;
     }
-    let c = key.chars().next()?;
-    if let Some(d) = c.to_digit(10).filter(|d| (1..=9).contains(d)) {
-        // Digits count the rows that can be chosen (a section name is not one).
-        return items
-            .iter()
-            .enumerate()
-            .filter(|(_, it)| !it.disabled)
-            .nth(d as usize - 1)
-            .map(|(i, _)| i);
-    }
-    let c = c.to_ascii_uppercase();
-    c.is_ascii_alphabetic()
-        .then(|| assign_letters(items).iter().position(|l| *l == Some(c)))
-        .flatten()
-}
-
-thread_local! {
-    /// The rows of the compact menu drawn last: an open menu is the one on screen, so its key handler (`compact_key`, which only
-    /// knows the row count) finds the letters here. Like the Mac, where the open menu answers whatever menu it is.
-    static OPEN_ROWS: std::cell::RefCell<Vec<CompactItem>> = const { std::cell::RefCell::new(Vec::new()) };
+    let len = items.len();
+    let start = from.map_or(0, |f| f + 1);
+    (0..len).map(|n| (start + n) % len).find(|&i| {
+        let item = &items[i];
+        !item.disabled
+            && item
+                .title
+                .chars()
+                .next()
+                .is_some_and(|t| t.to_lowercase().eq(c.to_lowercase()))
+    })
 }
 
 /// Called with the row that was clicked or that the pointer came onto.
@@ -202,7 +117,7 @@ pub type RowHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
 /// The menu. `cursor` is the lit row when no row has the keyboard (a picture, or a caller that draws the pointer's row itself).
 /// Every choosable row is a keyboard stop: with the menu in a [`crate::Popover`] (which puts the keyboard into it when it opens), Down
-/// and Up move between the rows, Return or Space picks the row that has the keyboard, a row's letter or a digit picks it too, and
+/// and Up move between the rows, Return or Space picks the row that has the keyboard, a typed letter moves to the row that starts with it, and
 /// Escape is the popover's. The row that has the keyboard (or is under the pointer) is the lit one.
 #[allow(clippy::too_many_arguments)] // the menu, its two answers, and the window and app a keyboard stop needs
 pub fn compact_menu(
@@ -253,8 +168,6 @@ pub fn compact_menu_with(
     cx: &mut App,
 ) -> gpui::Stateful<gpui::Div> {
     let id: ElementId = id.into();
-    OPEN_ROWS.with(|r| *r.borrow_mut() = items.to_vec());
-    let letters = assign_letters(items);
     // Whether the keys or the pointer are in the menu: a row that has the keyboard is lit only then, so a menu opened by a click
     // lights nothing until the pointer or a key moves in it (as a native menu), and one opened from a Tab stop lights its first row.
     let engaged = window.use_keyed_state(ElementId::from((id.clone(), "engaged")), cx, |_, cx| {
@@ -285,16 +198,25 @@ pub fn compact_menu_with(
         .flex_col()
         .occlude();
     {
-        // A letter or a digit picks its row, from whichever row has the keyboard.
-        let (rows, pick) = (items.to_vec(), on_pick.clone());
+        // Typing a letter moves the keyboard to the row that starts with it (type-select); Return or a click picks.
+        let rows = items.to_vec();
+        let stops = handles.clone();
         let engaged = engaged.clone();
         menu = menu.on_key_down(move |e, window, cx| {
             set_engaged(&engaged, true, cx);
             let k = &e.keystroke;
-            if let Some(row) =
-                letter_pick(&k.key, crate::key_chord::command_like(&k.modifiers), &rows)
-            {
-                pick(row, window, cx);
+            let now = stops
+                .iter()
+                .position(|h| h.as_ref().is_some_and(|h| h.is_focused(window)));
+            if let Some(row) = type_select(
+                &k.key,
+                crate::key_chord::command_like(&k.modifiers),
+                now,
+                &rows,
+            ) {
+                if let Some(handle) = &stops[row] {
+                    handle.focus(window, cx);
+                }
                 cx.stop_propagation();
             }
         });
@@ -346,7 +268,7 @@ pub fn compact_menu_with(
         .items_center()
         .rounded(px(metrics::ROW_RADIUS))
         .cursor_default()
-        .text_size(px(metrics::TYPE))
+        .text_size(px(castle_tokens::scaled(metrics::TYPE)))
         .text_color(ink)
         .when(lit, |d| d.bg(theme.color(&color::ACCENT_FILL)))
         .on_click(move |_, window, cx| {
@@ -402,19 +324,6 @@ pub fn compact_menu_with(
                     .child(detail.clone()),
             );
         }
-        if let Some(letter) = letters[i] {
-            // KEY-69: one letter at the right edge of the row.
-            row = row.child(
-                div()
-                    .flex_none()
-                    .w(px(12.0))
-                    .flex()
-                    .justify_end()
-                    .text_color(quiet)
-                    .child(letter.to_string())
-                    .debug_selector(|| format!("{id}-{i}-letter")),
-            );
-        }
         // The id a scenario presses the row by (`linux.menu.<slug>`), as for the kit's choice menu.
         menu = menu.child(
             crate::test_id::TestIdExt::test_id(row, crate::test_id::menu_id(&item.title))
@@ -437,27 +346,15 @@ pub fn step_cursor(from: Option<usize>, step: isize, len: usize) -> Option<usize
     })
 }
 
-/// A key in an open compact menu: arrows, Return, Esc, and (KEY-69) the row's letter or a digit 1 to 9 for the choosable row at that place.
-/// Same answers as the choice menu's, so the two menus feel the same; Esc is eaten by the menu. The letters are those of the menu on
-/// screen (it has `len` rows), see [`assign_letters`].
+/// A key in an open compact menu: arrows, Return and Esc, with the same answers as the choice menu's so the two menus feel the same;
+/// Esc is eaten by the menu. A letter is not answered here: the menu moves the keyboard by it itself ([`type_select`]).
 pub fn compact_key(
     key: &str,
     command_like: bool,
     len: usize,
     cursor: Option<usize>,
 ) -> crate::choice_menu::MenuKey {
-    let key_row = OPEN_ROWS.with(|r| {
-        let rows = r.borrow();
-        if rows.len() == len {
-            letter_pick(key, command_like, &rows)
-        } else {
-            None
-        }
-    });
-    match key_row {
-        Some(row) => crate::choice_menu::MenuKey::Pick(row),
-        None => crate::choice_menu::menu_key(key, command_like, len, cursor, |_| None),
-    }
+    crate::choice_menu::menu_key(key, command_like, len, cursor, |_| None)
 }
 
 /// The compact menu grown in on the floating transition and out on the exit spring (see [`crate::choice_menu::grow_menu`]).
@@ -675,79 +572,74 @@ mod tests {
     fn organize() -> Vec<CompactItem> {
         vec![
             CompactItem::new("Open the board"),
-            CompactItem::new("Select sessions").letter('S'),
-            CompactItem::new("New section").letter('N'),
-            CompactItem::new("Add project").letter('A'),
+            CompactItem::new("Select sessions"),
+            CompactItem::new("New section"),
+            CompactItem::new("Add project"),
         ]
     }
 
-    /// KEY-69 (the Mac's MenuLettersTests): named letters win, the rest take the first free letter of their words.
+    /// R2-1b: a typed letter moves to the next row that starts with it (any case), wraps, skips a disabled row, and only moves.
     #[test]
-    fn letters_follow_the_mac_rule() {
-        assert_eq!(
-            assign_letters(&organize()),
-            vec![Some('O'), Some('S'), Some('N'), Some('A')]
-        );
-        let items = vec![
-            CompactItem::new("Rename"),
-            CompactItem::new("Remove"),
-            CompactItem::new("Delete").destructive(true),
+    fn type_select_moves_to_the_row_that_starts_with_the_letter() {
+        let rows = organize();
+        assert_eq!(type_select("n", false, None, &rows), Some(2));
+        assert_eq!(type_select("A", false, None, &rows), Some(3));
+        assert_eq!(type_select("z", false, None, &rows), None);
+        let same = vec![
+            CompactItem::new("Select sessions"),
+            CompactItem::new("Search"),
+            CompactItem::new("Open"),
         ];
-        let l = assign_letters(&items);
-        assert_eq!((l[0], l[2]), (Some('R'), Some('D')));
-        assert!(l[1].is_some() && l[1] != Some('R'));
+        assert_eq!(type_select("s", false, None, &same), Some(0));
         assert_eq!(
-            assign_letters(&[CompactItem::new("Only")]),
-            vec![None],
-            "fewer than two rows: none"
+            type_select("s", false, Some(0), &same),
+            Some(1),
+            "the same letter again goes on"
+        );
+        assert_eq!(
+            type_select("s", false, Some(1), &same),
+            Some(0),
+            "and wraps"
         );
         let off = vec![
             CompactItem::new("Copy").disabled(true),
             CompactItem::new("Cut"),
         ];
+        assert_eq!(type_select("c", false, None, &off), Some(1));
         assert_eq!(
-            assign_letters(&off),
-            vec![None, Some('C')],
-            "a disabled row has none"
-        );
-    }
-
-    #[test]
-    fn a_letter_or_digit_picks_and_a_command_key_does_not() {
-        let rows = organize();
-        assert_eq!(letter_pick("n", false, &rows), Some(2));
-        assert_eq!(letter_pick("a", false, &rows), Some(3));
-        assert_eq!(letter_pick("2", false, &rows), Some(1));
-        assert_eq!(
-            letter_pick("n", true, &rows),
+            type_select("n", true, None, &rows),
             None,
             "Ctrl, Alt or Cmd held: the key keeps its job"
         );
-        assert_eq!(letter_pick("z", false, &rows), None);
-        assert_eq!(letter_pick("9", false, &rows), None);
-        assert_eq!(letter_pick("nn", false, &rows), None);
+        assert_eq!(type_select("nn", false, None, &rows), None);
+        assert_eq!(type_select("down", false, None, &rows), None);
+        assert_eq!(type_select("", false, None, &rows), None);
     }
 
-    /// KEY-69 end to end: the menu draws one letter at the right of each row and `compact_key` picks by it.
+    /// R2-1b: a menu row draws its words (and a check or a detail) and nothing else at the right edge: no letters, as a GNOME or Mac menu.
     #[gpui::test]
-    fn the_open_menu_shows_its_letters_and_answers_them(cx: &mut TestAppContext) {
+    fn the_open_menu_draws_no_letters_and_a_letter_does_not_pick(cx: &mut TestAppContext) {
         cx.update(|cx| cx.set_global(Theme::new(Appearance::Light)));
         let (_view, vcx) = cx.add_window_view(|_, _| LetterHost);
-        let one = vcx.debug_bounds("lm-0").unwrap();
-        let letter = vcx
-            .debug_bounds("lm-1-letter")
-            .expect("a row shows its letter");
-        assert!(
-            letter.right() <= one.right() && letter.left() > one.center().x,
-            "the letter sits at the right edge"
-        );
+        assert!(vcx.debug_bounds("lm-1").is_some(), "the rows are there");
+        for (i, id) in ["lm-0-letter", "lm-1-letter", "lm-2-letter", "lm-3-letter"]
+            .into_iter()
+            .enumerate()
+        {
+            assert!(
+                vcx.debug_bounds(id).is_none(),
+                "row {i} draws a letter at its right edge"
+            );
+        }
         assert_eq!(
             compact_key("n", false, 4, None),
-            crate::choice_menu::MenuKey::Pick(2)
+            crate::choice_menu::MenuKey::Ignore,
+            "a letter is no pick"
         );
         assert_eq!(
-            compact_key("n", true, 4, None),
-            crate::choice_menu::MenuKey::Ignore
+            compact_key("2", false, 4, None),
+            crate::choice_menu::MenuKey::Ignore,
+            "nor is a digit"
         );
         assert_eq!(
             compact_key("down", false, 4, None),
@@ -922,7 +814,7 @@ mod tests {
     }
 
     /// R2: the keyboard goes into an open menu (its first row has it), Down and Up move between the rows, Return picks the row that has
-    /// the keyboard, a row's letter picks it, and Escape closes the menu and gives the keyboard back to the button.
+    /// the keyboard, and Escape closes the menu and gives the keyboard back to the button.
     #[gpui::test]
     fn an_open_menu_takes_the_keyboard_and_gives_it_back(cx: &mut TestAppContext) {
         cx.update(|cx| {

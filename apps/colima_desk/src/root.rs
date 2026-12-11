@@ -84,6 +84,30 @@ pub fn run(args: Args) -> Result<(), String> {
                 cx.quit();
                 return;
             }
+            // The text follows the desktop's UI font and its size (Ubuntu Sans 11 pt on Ubuntu, SF Pro on the Mac); Inter at the
+            // design's size when the desktop names none. `COLIMA_DESK_FONT=<family>` asks for a family by name and
+            // `COLIMA_DESK_TEXT_SCALE=<n>` for a scale (a picture of another font, a desktop that names none).
+            let desktop = desk_platform::font::desktop_ui_font();
+            let by_name = std::env::var("COLIMA_DESK_FONT")
+                .ok()
+                .filter(|f| !f.trim().is_empty());
+            let wanted = by_name
+                .clone()
+                .or(desktop.as_ref().map(|f| f.family.clone()));
+            let chosen = castle_kit::use_text_family(cx.text_system(), wanted.as_deref());
+            let follows_desktop =
+                by_name.is_none() && desktop.as_ref().is_some_and(|f| f.family == chosen);
+            let scale = std::env::var("COLIMA_DESK_TEXT_SCALE")
+                .ok()
+                .and_then(|v| v.parse::<f32>().ok())
+                .or_else(|| {
+                    follows_desktop
+                        .then(|| desktop.as_ref().and_then(|f| f.body_px()))
+                        .flatten()
+                        .map(castle_tokens::scale_for_desktop_body)
+                })
+                .unwrap_or(1.0);
+            castle_tokens::set_text_scale(scale);
             let ctl = match mode {
                 Mode::Fake { clients, world } => fake_ctl(&args, clients, world),
                 Mode::Live { env, wishes } => live_ctl(&args, env, wishes, cx),

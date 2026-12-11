@@ -795,6 +795,16 @@ pub fn register_fonts_into(system: &gpui::TextSystem) -> Result<()> {
     system.add_fonts(FONT_FILES.iter().map(|b| Cow::Borrowed(*b)).collect())
 }
 
+/// Chooses the family every text style draws in: `wanted` (the desktop's UI font, from `desk_platform::font`) when the system font
+/// or an installed family of that name, else the bundled Inter. Call once at start, after [`register_fonts`] and before the first
+/// window. Gives the family chosen.
+pub fn use_text_family(system: &gpui::TextSystem, wanted: Option<&str>) -> String {
+    let names = system.all_font_names();
+    let chosen = castle_tokens::resolve_text_family(wanted, |f| names.iter().any(|n| n == f));
+    castle_tokens::set_text_family(&chosen);
+    chosen
+}
+
 /// Names of the embedded icons (without folder and extension), for tests and galleries.
 pub fn icon_names() -> impl Iterator<Item = &'static str> {
     ICON_FILES
