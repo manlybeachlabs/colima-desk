@@ -71,6 +71,10 @@ Feature: About
     and the copied version info names the Linux release instead of macOS
     And the Installed table lists Colima and the Docker command (read from the selected target's engine); Krunkit is a Mac engine and is not listed
     And the Licences sheet lists the Rust app's packages
+
+  Scenario: about-S13 The version is the one the app was built as (E6)
+    Then the version line and Settings' Updates row say the version `Scripts/package-linux.sh --version` built the app as (for example 0.3.0-beta.3), with no build number
+    And the updater compares with the same version
 ```
 
 ## Ids

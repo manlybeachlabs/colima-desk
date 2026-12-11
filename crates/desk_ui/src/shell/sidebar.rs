@@ -12,8 +12,9 @@ use castle_tokens::{color, metrics, TextStyle};
 use desk_state::shell::{ShellAction, ShellPage, ShellState};
 use gpui::{div, prelude::*, px, AnyElement, Context, ElementId, Window};
 
-/// The sidebar is 230 wide (the design's mocks; the Swift one is 168, too narrow for the switcher's two lines) with a 1 pt separator.
-pub const WIDTH: f32 = 230.0;
+/// The sidebar is 268 wide with a 1 pt separator. The design's mock is 231, and the Swift one 168; both cut "This computer" and "Docker 29.1 ·
+/// no Colima" in the switcher once the round toggle sits beside it (Linux, Windows: explore test of beta.3, E5).
+pub const WIDTH: f32 = 268.0;
 /// The height of the top band, shared with the toolbar so the hairlines meet (the Swift toolbar's 52).
 pub const BAND: f32 = 52.0;
 /// Where the round toggle starts: after the window's traffic lights on the Mac (as the Swift picture, x 97), 16 elsewhere.
@@ -209,10 +210,10 @@ fn top(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElemen
         div()
             .h(px(BAND))
             .flex_none()
-            .px(px(12.0))
+            .px(px(10.0))
             .flex()
             .items_center()
-            .gap(px(8.0))
+            .gap(px(6.0))
             .child(
                 div()
                     .flex_1()

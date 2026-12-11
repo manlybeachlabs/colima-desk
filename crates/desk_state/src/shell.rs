@@ -1298,6 +1298,18 @@ impl ShellState {
         if page.available(&Capabilities::for_kind(&target.connection.kind)) {
             return None;
         }
+        // Commands on this computer's own Docker engine (a local socket, no Colima): its docker commands work as they are, so the page
+        // lists the Docker group instead of saying there is no Colima (explore test of beta.3, E7).
+        if page == ShellPage::Commands
+            && matches!(
+                target.connection.kind,
+                TargetKind::Docker {
+                    endpoint: desk_model::DockerEndpoint::Unix { .. }
+                }
+            )
+        {
+            return None;
+        }
         let is_cluster = matches!(target.connection.kind, TargetKind::Kube { .. });
         let reason = match page {
             ShellPage::Machines | ShellPage::Commands => NoticeReason::NoColima,

@@ -1063,9 +1063,18 @@ impl ImagesState {
         self.selected_row().is_some_and(|r| r.image.containers == 0)
     }
 
-    /// A search shows its matches inside the fold; so does a selected unused image.
+    /// No image has a container: every one is under "Unused" (a host that only has pulled images). Folded, the page would show a lone
+    /// header and nothing else (explore test of beta.3, E4), so the fold stays open.
+    pub fn nothing_in_use(&self) -> bool {
+        !self.images.is_empty() && self.images.iter().all(|i| i.containers == 0)
+    }
+
+    /// A search shows its matches inside the fold; so does a selected unused image, and so does a host where no image is in use.
     pub fn inactive_shown(&self) -> bool {
-        self.inactive_open || self.is_filtering() || self.selection_in_fold()
+        self.inactive_open
+            || self.is_filtering()
+            || self.selection_in_fold()
+            || self.nothing_in_use()
     }
 
     pub fn is_loaded(&self) -> bool {
@@ -1400,11 +1409,7 @@ fn logic(state: &mut ImagesState, action: Action) -> Effect<Action> {
             }
             state.inactive_open = !state.inactive_shown();
             // Folding hides the selected image: the detail closes (no ghost selection).
-            if !state.inactive_open
-                && state
-                    .selected_row()
-                    .is_some_and(|r| r.image.containers == 0)
-            {
+            if !state.inactive_shown() && state.selection_in_fold() {
                 state.selection = None;
                 state.users.clear();
                 return close_files(state);
@@ -2169,6 +2174,27 @@ mod tests {
         });
         assert!(store.state().inactive_shown());
         store.finish();
+    }
+
+    /// E4 of the explore test of beta.3: a host whose images are all unused lists them, so the page is never one lone header.
+    #[test]
+    fn case_images_44_a_host_with_nothing_in_use_lists_its_rows() {
+        let (mut store, clients, _) = store_in("busy-20");
+        let mut images = list(&clients);
+        for i in &mut images {
+            i.containers = 0;
+        }
+        store.exhaustivity(crate::Exhaustivity::Off);
+        store.send(Action::Loaded(Ok(images.clone()), now()), |_| {});
+        assert!(store.state().nothing_in_use());
+        assert!(store.state().inactive_shown(), "the fold is open");
+        // Pressing the header does not fold it (a folded page would be blank), and a selected image keeps its detail.
+        let row = ImageRow::rows_for(&images).remove(0);
+        store.send(Action::RowTapped(row.id()), |_| {});
+        store.send(Action::InactiveFoldToggled, |_| {});
+        assert!(store.state().inactive_shown());
+        assert_eq!(store.state().selection, Some(row.id()));
+        store.skip_in_flight();
     }
 
     #[test]

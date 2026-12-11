@@ -880,6 +880,8 @@ fn script_for(name: &str) -> Vec<Step> {
             s.ascending = false;
         }],
         "unused-open" => vec![|s| s.inactive_open = true],
+        // A host where no container uses a volume: the Unused fold is open (E4).
+        "none-in-use" => vec![|s| s.volumes.iter_mut().for_each(|v| v.used_by.clear())],
         "files-tab" => vec![|s| {
             s.selection = first_used(s);
             s.detail_tab = DetailTab::Files;
@@ -1027,6 +1029,7 @@ pub const STATES: &[&str] = &[
     "search-none",
     "sorted-size",
     "unused-open",
+    "none-in-use",
     "files-tab",
     "sort-menu",
     "confirm-delete",

@@ -273,6 +273,12 @@ pub fn machine_groups(machine: &Machine, config: &MachineConfig) -> Vec<CommandG
 
 /// The one group of a Docker target that is not a Colima machine (a remote host, a local socket): docker with `--host`.
 pub fn docker_target_groups(name: &str, endpoint: &str) -> Vec<CommandGroup> {
+    // This computer's own engine, a local socket: the line names the computer, not the engine's connection name ("Docker").
+    let name = if endpoint.starts_with("unix://") {
+        "Docker on this computer"
+    } else {
+        name
+    };
     vec![CommandGroup {
         id: "docker".into(),
         title: "Docker".into(),
@@ -880,6 +886,33 @@ mod tests {
             store.state().stopped_banner(),
             None,
             "running now, so no banner"
+        );
+        store.skip_in_flight();
+    }
+
+    /// E7 of the explore test of beta.3: this computer's own Docker engine (a local socket, no Colima) lists the Docker group, built with
+    /// its socket; the Colima and Kubernetes groups are not there (no machine to control).
+    #[test]
+    fn case_cmd_06_the_computers_own_docker_engine_lists_the_docker_group() {
+        let nav = Navigator::new();
+        let mut store = store(
+            "busy-20",
+            "colima",
+            Some(TargetId::new("docker/unix:///var/run/docker.sock")),
+            &nav,
+        );
+        open(&mut store);
+        assert_eq!(store.state().phase, Phase::Loaded);
+        let groups = store.state().visible_groups();
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].title, "Docker");
+        assert_eq!(
+            groups[0].line,
+            "Talk to Docker on this computer from a terminal."
+        );
+        assert_eq!(
+            groups[0].items[0].command,
+            "export DOCKER_HOST=unix:///var/run/docker.sock"
         );
         store.skip_in_flight();
     }

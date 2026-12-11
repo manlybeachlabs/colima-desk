@@ -290,7 +290,7 @@ Feature: Sidebar, shortcuts and fold (Rust)
       "Manage Connections…" and by Ctrl+0 (⌘0)
     And every row opens its page: none is dimmed, and a page the chosen connection cannot show opens with a notice (shell-S71)
     And every row is a keyboard stop with the focus ring after Tab, and Enter or Space presses it
-    And the sidebar is 230 wide (the design's mock), so the switcher's two lines read whole
+    And the sidebar is 268 wide (the design's mock is 231: too narrow once the round toggle sits beside the switcher), so "This computer" and a line like "Docker 29.1 · no Colima" read whole
 
   Scenario: shell-S61 Ctrl+1 to Ctrl+9, Ctrl+0 and Ctrl+, reach the pages
     When the person presses Ctrl+1 to Ctrl+9
@@ -478,4 +478,14 @@ Feature: The window's reducer and the second review's shell items (Rust)
     Then the sidebar rows are the same for every connection; the page notices (shell-S71) say what one cannot show
     And the badges (unhealthy containers, pods not running) are the chosen connection's
 
+
+  Scenario: shell-S83 The switcher's two lines read whole (explore test of beta.3, E5)
+    Given the layout with the round toggle beside the switcher (Linux, Windows) and a window of 1280 x 800
+    Then the button shows "This computer" and a second line as long as "Docker 29.1 · no Colima" without a cut
+
+  Scenario: shell-S84 Commands on this computer's own Docker engine (E7)
+    Given the engine on this computer is a Docker on a local socket and Colima is not installed
+    When the person opens Commands
+    Then the page lists the Docker commands for that socket ("Talk to Docker on this computer from a terminal.") and shows no notice
+    And Machines still says this computer has no Colima, with Install Colima
 ```

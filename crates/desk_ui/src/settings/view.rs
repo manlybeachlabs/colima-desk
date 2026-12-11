@@ -215,7 +215,7 @@ pub struct SettingsView {
 
 impl SettingsView {
     pub fn new(env: &PageEnv, _window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let version = format!("{} (1)", env!("CARGO_PKG_VERSION"));
+        let version = crate::about::app_version().to_string();
         let mut this = Self {
             state: SettingsState::new(Pane::General, version.clone()),
             runner: EffectRunner::new(env.clients.clone()),

@@ -219,6 +219,9 @@ Feature: First run on Linux
   Scenario: settings-S58 The engines cannot be read
     Given the engines cannot be read
     Then an error screen says so in plain words with Try Again, and Try Again reads them again
+
+  Scenario: settings-S59 The Updates row says the app version (E6)
+    Then the row reads "Colima Desk <version>" with the version the app was built as (see about-S13) and no build number
 ```
 
 ## Platform notes (Linux) for the Settings window

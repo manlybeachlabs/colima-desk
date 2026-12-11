@@ -89,9 +89,12 @@ impl ToolbarSlots {
         self.inner.borrow().navigator.clone()
     }
 
+    /// Tell the shell to draw again. A page calls the setters while it is drawn, and the window ignores a request to draw again that
+    /// comes in the middle of a draw (`WindowInvalidator::invalidate_view` answers false), so the shell would keep the old words until
+    /// something else made it draw (the subtitle said "Loading" under rows that had arrived). The request is made once the draw is over.
     fn changed(&self, cx: &mut App) {
         if let Some(owner) = self.inner.borrow().owner {
-            cx.notify(owner);
+            cx.defer(move |cx| cx.notify(owner));
         }
     }
 
@@ -163,5 +166,73 @@ impl ToolbarSlots {
 
     pub fn subtitle(&self) -> Option<SharedString> {
         self.inner.borrow().subtitle.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{div, prelude::*, AnyElement, Context, Entity, IntoElement, Render, TestAppContext, Window};
+
+    /// What the shell does: draws the slots' subtitle, with a page below it that fills the slots while it is drawn.
+    struct Owner {
+        slots: ToolbarSlots,
+        page: Entity<Page>,
+        drawn_subtitle: Option<SharedString>,
+    }
+
+    struct Page {
+        slots: ToolbarSlots,
+        loaded: bool,
+    }
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let words = if self.loaded { "3 images" } else { "Loading" };
+            self.slots.set_subtitle(Some(words), cx);
+            div()
+        }
+    }
+
+    impl Render for Owner {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            self.drawn_subtitle = self.slots.subtitle();
+            div().child(AnyElement::from(self.page.clone().into_any_element()))
+        }
+    }
+
+    /// E3: the page's words change while the page is drawn (its rows arrived); the shell draws them in the next frame, with nothing
+    /// else asking it to.
+    #[gpui::test]
+    fn case_tbr_08_the_shell_draws_the_subtitle_a_page_sets_while_it_is_drawn(cx: &mut TestAppContext) {
+        let slots = ToolbarSlots::new();
+        let page_slots = slots.clone();
+        let (owner, cx) = cx.add_window_view(move |window, cx| {
+            let page = cx.new(|_| Page {
+                slots: page_slots,
+                loaded: false,
+            });
+            let _ = window;
+            slots.attach(cx.entity_id(), Navigator::default());
+            Owner {
+                slots,
+                page,
+                drawn_subtitle: None,
+            }
+        });
+        cx.run_until_parked();
+        owner.read_with(cx, |o, _| {
+            assert_eq!(o.drawn_subtitle.as_deref(), Some("Loading"));
+        });
+        owner.update(cx, |o, cx| {
+            o.page.update(cx, |p, cx| {
+                p.loaded = true;
+                cx.notify();
+            });
+        });
+        cx.run_until_parked();
+        owner.read_with(cx, |o, _| {
+            assert_eq!(o.drawn_subtitle.as_deref(), Some("3 images"));
+        });
     }
 }
