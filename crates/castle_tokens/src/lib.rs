@@ -21,5 +21,5 @@ pub use shadow::ShadowLayer;
 pub use typography::{
     resolve_text_family, scale_for_desktop_body, scaled, set_text_family, set_text_scale,
     text_family, text_scale, FontFamily, TextStyle, DESIGN_BODY_SIZE, FALLBACK_TEXT_FAMILY,
-    SYSTEM_UI_FAMILY,
+    SYSTEM_UI_FAMILY, TEXT_SCALE_ENV,
 };

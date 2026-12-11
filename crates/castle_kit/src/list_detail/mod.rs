@@ -22,6 +22,12 @@ use std::rc::Rc;
 
 /// The list column's width (`ListDetailPage.listWidth`).
 pub const LIST_WIDTH: f32 = 352.0;
+
+/// The list column's width as drawn: the design's, times the text scale (a desktop whose text is bigger than the design's needs the room
+/// for the same words), to a whole point.
+pub fn list_width() -> f32 {
+    castle_tokens::scaled(LIST_WIDTH).round()
+}
 /// The tab bar's band over the detail.
 pub const TAB_BAND: f32 = 44.0;
 /// Empty detail words.
@@ -250,7 +256,7 @@ impl ListDetail {
             list: None,
             detail: None,
             tabs: Vec::new(),
-            list_width: LIST_WIDTH,
+            list_width: list_width(),
             empty: SharedString::from(NO_SELECTION),
             tabs_in_pane: true,
         }

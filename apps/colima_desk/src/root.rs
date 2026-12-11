@@ -97,7 +97,7 @@ pub fn run(args: Args) -> Result<(), String> {
             let chosen = castle_kit::use_text_family(cx.text_system(), wanted.as_deref());
             let follows_desktop =
                 by_name.is_none() && desktop.as_ref().is_some_and(|f| f.family == chosen);
-            let scale = std::env::var("COLIMA_DESK_TEXT_SCALE")
+            let scale = std::env::var(castle_tokens::TEXT_SCALE_ENV)
                 .ok()
                 .and_then(|v| v.parse::<f32>().ok())
                 .or_else(|| {

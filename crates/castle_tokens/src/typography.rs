@@ -20,8 +20,12 @@ static TEXT_FAMILY: RwLock<&'static str> = RwLock::new(FALLBACK_TEXT_FAMILY);
 /// The size of the body text the design is drawn for: 13 points, the Mac's system size.
 pub const DESIGN_BODY_SIZE: f32 = 13.0;
 
-/// How much bigger or smaller than the design every text (not code) is drawn, as `f32` bits.
-static TEXT_SCALE: AtomicU32 = AtomicU32::new(0x3f80_0000); // 1.0
+/// How much bigger or smaller than the design every text (not code) is drawn, as `f32` bits; 0 until first asked or set.
+static TEXT_SCALE: AtomicU32 = AtomicU32::new(0);
+
+/// The environment variable that sets the scale when the app has not (a test run at the size a desktop draws: `COLIMA_DESK_TEXT_SCALE=1.13
+/// cargo test -p desk_ui`).
+pub const TEXT_SCALE_ENV: &str = "COLIMA_DESK_TEXT_SCALE";
 
 /// The scale that makes the body text as big as the desktop's own UI text (`desktop_body_px`, in pixels): Ubuntu's 11 pt at 96 dpi is
 /// 14.67 px, so its apps' text is 1.13 times the 13 of the design. Kept between 0.9 and 1.4 so an odd setting cannot break the layout.
@@ -45,7 +49,17 @@ pub fn set_text_scale(scale: f32) {
 
 /// The text scale in use now (1 unless the desktop's text is bigger or smaller than the design's).
 pub fn text_scale() -> f32 {
-    f32::from_bits(TEXT_SCALE.load(Ordering::Relaxed))
+    let bits = TEXT_SCALE.load(Ordering::Relaxed);
+    if bits != 0 {
+        return f32::from_bits(bits);
+    }
+    let from_env = std::env::var(TEXT_SCALE_ENV)
+        .ok()
+        .and_then(|v| v.trim().parse::<f32>().ok())
+        .filter(|s| s.is_finite())
+        .map_or(1.0, |s| s.clamp(0.9, 1.4));
+    TEXT_SCALE.store(from_env.to_bits(), Ordering::Relaxed);
+    from_env
 }
 
 /// `points` of the design as text of this run draws it: `points` times the text scale (for a size a kit part sets by hand).
