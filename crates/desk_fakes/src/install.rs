@@ -62,7 +62,10 @@ fn script(step: &InstallPlanStep) -> (Vec<String>, bool) {
     };
     (
         lines.into_iter().map(String::from).collect(),
-        matches!(step.id.as_str(), "lima-colima" | "lima" | "colima" | "docker"),
+        matches!(
+            step.id.as_str(),
+            "lima-colima" | "lima" | "colima" | "docker"
+        ),
     )
 }
 
@@ -96,6 +99,11 @@ impl Install for World {
                     return Err(DeskError::cancelled("The install was stopped"));
                 }
                 w.sleep_open(tx, w.delay);
+                // A stop that comes while the step waits ends it before the line is printed.
+                if w.cancel_requested() {
+                    w.set_cancel(false);
+                    return Err(DeskError::cancelled("The install was stopped"));
+                }
                 if tx.send_blocking(Ok(InstallEvent::Output(line))).is_err() {
                     return Ok(());
                 }
@@ -131,9 +139,7 @@ impl Install for World {
                         i.probe.docker_cli = true;
                         i.probe.colima_version = Some(versions.colima);
                         i.colima_installed = true;
-                        if step.id != "brew" && step.id != "nix" {
-                            i.probe.local_bin_on_path = i.probe.local_bin_on_path && true;
-                        }
+                        if step.id != "brew" && step.id != "nix" {}
                     }
                     _ => {}
                 }

@@ -468,17 +468,38 @@ fn manager(facts: &ProbeFacts) -> Option<&'static str> {
 fn qemu_packages(manager: &str, arch: &str) -> Option<(&'static str, &'static [&'static str])> {
     let arm = arch == "aarch64";
     Some(match (manager, arm) {
-        ("apt-get", false) => ("/usr/bin/apt-get", &["install", "-y", "qemu-system-x86", "qemu-utils"][..]),
+        ("apt-get", false) => (
+            "/usr/bin/apt-get",
+            &["install", "-y", "qemu-system-x86", "qemu-utils"][..],
+        ),
         ("apt-get", true) => (
             "/usr/bin/apt-get",
-            &["install", "-y", "qemu-system-arm", "qemu-efi-aarch64", "qemu-utils"][..],
+            &[
+                "install",
+                "-y",
+                "qemu-system-arm",
+                "qemu-efi-aarch64",
+                "qemu-utils",
+            ][..],
         ),
-        ("dnf", _) => ("/usr/bin/dnf", &["install", "-y", "qemu-kvm", "qemu-img"][..]),
+        ("dnf", _) => (
+            "/usr/bin/dnf",
+            &["install", "-y", "qemu-kvm", "qemu-img"][..],
+        ),
         ("pacman", _) => ("/usr/bin/pacman", &["-S", "--needed", "qemu-full"][..]),
-        ("zypper", false) => ("/usr/bin/zypper", &["install", "-y", "qemu-x86", "qemu-tools"][..]),
+        ("zypper", false) => (
+            "/usr/bin/zypper",
+            &["install", "-y", "qemu-x86", "qemu-tools"][..],
+        ),
         ("zypper", true) => (
             "/usr/bin/zypper",
-            &["install", "-y", "qemu-arm", "qemu-uefi-aarch64", "qemu-tools"][..],
+            &[
+                "install",
+                "-y",
+                "qemu-arm",
+                "qemu-uefi-aarch64",
+                "qemu-tools",
+            ][..],
         ),
         _ => return None,
     })
@@ -492,9 +513,17 @@ fn is_arm(facts: &ProbeFacts) -> bool {
 fn release_names(facts: &ProbeFacts, v: &ReleaseVersions) -> (String, String, String) {
     let arm = is_arm(facts);
     let (os, colima_arch, lima_arch) = if facts.is_mac() {
-        ("Darwin", if arm { "arm64" } else { "x86_64" }, if arm { "arm64" } else { "x86_64" })
+        (
+            "Darwin",
+            if arm { "arm64" } else { "x86_64" },
+            if arm { "arm64" } else { "x86_64" },
+        )
     } else {
-        ("Linux", if arm { "aarch64" } else { "x86_64" }, if arm { "aarch64" } else { "x86_64" })
+        (
+            "Linux",
+            if arm { "aarch64" } else { "x86_64" },
+            if arm { "aarch64" } else { "x86_64" },
+        )
     };
     (
         format!("colima-{os}-{colima_arch}"),
@@ -548,6 +577,7 @@ fn docker_script(facts: &ProbeFacts) -> String {
 }
 
 /// A script step: on a host its command is the `ssh` form.
+#[allow(clippy::too_many_arguments)]
 fn script_step(
     id: &str,
     words: &str,
@@ -648,12 +678,7 @@ fn admin_step(
     }
 }
 
-fn copy_only(
-    id: &str,
-    words: &str,
-    command: &str,
-    detail: Option<&str>,
-) -> InstallPlanStep {
+fn copy_only(id: &str, words: &str, command: &str, detail: Option<&str>) -> InstallPlanStep {
     InstallPlanStep {
         id: id.into(),
         words: words.into(),
@@ -699,7 +724,10 @@ fn update_command(facts: &ProbeFacts, ctx: &PlanContext) -> String {
     } else if path.contains("/.local/bin") {
         colima_script(facts, &ctx.versions)
     } else if facts.has("yay") || facts.has("paru") {
-        format!("{} -S colima-bin", if facts.has("yay") { "yay" } else { "paru" })
+        format!(
+            "{} -S colima-bin",
+            if facts.has("yay") { "yay" } else { "paru" }
+        )
     } else {
         colima_script(facts, &ctx.versions)
     }
@@ -733,20 +761,25 @@ fn facts_line(facts: &ProbeFacts, ctx: &PlanContext) -> String {
 pub fn plan(facts: &ProbeFacts, ctx: &PlanContext) -> InstallPlan {
     let remote = ctx.remote.as_ref();
     let v = &ctx.versions;
-    let on = remote.map(|r| format!(" on {}", r.name)).unwrap_or_default();
+    let on = remote
+        .map(|r| format!(" on {}", r.name))
+        .unwrap_or_default();
     let mac = facts.is_mac();
     let colima_here = facts.colima_version.is_some();
     let mgr = manager(facts);
     let mut steps: Vec<InstallPlanStep> = vec![];
     let mut case;
-    let mut line = String::new();
+    let mut line: String;
     let mut foot: Option<String> = None;
     let mut primary_label = format!("Install Colima{on}");
 
     let lima_colima_step = |lima: bool, colima: bool| -> InstallPlanStep {
         let (words, running, done, failed) = match (lima, colima) {
             (true, true) => (
-                format!("Install Lima {} and Colima {} into ~/.local{on}", v.lima, v.colima),
+                format!(
+                    "Install Lima {} and Colima {} into ~/.local{on}",
+                    v.lima, v.colima
+                ),
                 format!("Downloading Lima {} and Colima {}…", v.lima, v.colima),
                 format!("Lima {} and Colima {} installed", v.lima, v.colima),
                 "Could not download Lima and Colima".to_string(),
@@ -779,7 +812,16 @@ pub fn plan(facts: &ProbeFacts, ctx: &PlanContext) -> InstallPlan {
             (true, false) => "lima",
             _ => "colima",
         };
-        script_step(id, &words, &running, &done, &failed, Some("about 1 minute"), script, remote)
+        script_step(
+            id,
+            &words,
+            &running,
+            &done,
+            &failed,
+            Some("about 1 minute"),
+            script,
+            remote,
+        )
     };
     let docker_step = || -> InstallPlanStep {
         if facts.docker_cli {
@@ -836,15 +878,10 @@ pub fn plan(facts: &ProbeFacts, ctx: &PlanContext) -> InstallPlan {
             remote,
         ))
     };
-    let qemu_present = || -> InstallPlanStep {
-        already("qemu", "QEMU is already here", None)
-    };
+    let qemu_present = || -> InstallPlanStep { already("qemu", "QEMU is already here", None) };
 
     // The state of Colima itself decides the case first.
-    let too_old = facts
-        .colima_version
-        .as_deref()
-        .is_some_and(colima_too_old);
+    let too_old = facts.colima_version.as_deref().is_some_and(colima_too_old);
     let linux_needs_qemu = !mac && !facts.qemu;
 
     if colima_here && !too_old && facts.lima && !linux_needs_qemu && facts.docker_cli {
@@ -868,15 +905,22 @@ pub fn plan(facts: &ProbeFacts, ctx: &PlanContext) -> InstallPlan {
         let have = facts.colima_version.clone().unwrap_or_default();
         let cmd = update_command(facts, ctx);
         line = format!(
-            "Colima {have} is too old. Colima Desk needs {MIN_COLIMA_VERSION} or newer. Your machines stay as they are."
+            "Colima Desk needs Colima {MIN_COLIMA_VERSION} or newer. Your machines and their containers stay as they are."
         );
         let shown = match remote {
             Some(r) => format!("{} {}", ssh_prefix(r, true), quote(&cmd)),
             None => cmd.clone(),
         };
+        let via = if cmd.starts_with("brew ") {
+            " with Homebrew"
+        } else if cmd.starts_with("nix-env") {
+            " with Nix"
+        } else {
+            ""
+        };
         let mut step = copy_only(
             "update",
-            &format!("Update Colima{on}"),
+            &format!("Update Colima{via}{on}"),
             &shown,
             Some("Colima Desk never updates a tool by itself. The command opens in a terminal."),
         );
@@ -890,7 +934,7 @@ pub fn plan(facts: &ProbeFacts, ctx: &PlanContext) -> InstallPlan {
             line,
             primary: Some(Primary::UpdateInTerminal),
             primary_label: "Update in Terminal…".into(),
-            foot: Some("The Docker pages work without Colima.".into()),
+            foot: None,
             update_command: Some(shown),
             steps,
         };
@@ -982,9 +1026,14 @@ pub fn plan(facts: &ProbeFacts, ctx: &PlanContext) -> InstallPlan {
                 if krunkit {
                     tools.push_str(" krunkit");
                 }
+                let title = if krunkit {
+                    format!("Install Colima, the Docker command and Krunkit with Homebrew{on}")
+                } else {
+                    format!("Install Colima and the Docker command with Homebrew{on}")
+                };
                 steps.push(script_step(
                     "brew",
-                    &format!("Install Colima{on} with Homebrew"),
+                    &title,
                     "Installing with Homebrew…",
                     "Colima installed",
                     "Homebrew could not install Colima",
@@ -992,11 +1041,12 @@ pub fn plan(facts: &ProbeFacts, ctx: &PlanContext) -> InstallPlan {
                     tools,
                     remote,
                 ));
-                foot = Some(if krunkit {
-                    "Krunkit runs machines on Apple silicon. Use Apple Virtualization instead leaves it out.".into()
-                } else {
-                    "Homebrew links a tool only when it is complete, so a failure leaves nothing half installed.".into()
-                });
+                // The Krunkit sentence is the step's own note (the page makes "Use Apple Virtualization instead" a link).
+                if krunkit {
+                    if let Some(step) = steps.last_mut() {
+                        step.detail = Some("Krunkit is there because this Mac can use it: memory goes back to the Mac when a machine is idle. Use Apple Virtualization instead leaves it out.".into());
+                    }
+                }
             }
             Some("none") if mac => {
                 case = InstallCase::MacNoBrew;
@@ -1024,7 +1074,8 @@ pub fn plan(facts: &ProbeFacts, ctx: &PlanContext) -> InstallPlan {
                     format!("nix-env -iA {channel}.colima {channel}.docker-client"),
                     remote,
                 ));
-                line = "Nix found, and nixpkgs' Colima brings Lima, QEMU and docker with it.".into();
+                line =
+                    "Nix found, and nixpkgs' Colima brings Lima, QEMU and docker with it.".into();
             }
             Some("brew") => {
                 case = InstallCase::BrewLinux;

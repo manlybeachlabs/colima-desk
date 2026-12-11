@@ -25,6 +25,8 @@ pub enum InstallViewEvent {
     Installed,
     /// Create a Machine… was pressed.
     CreateMachine,
+    /// The state moved on (a page shows the stage in its own subtitle).
+    Changed,
 }
 
 pub struct InstallView {
@@ -34,6 +36,8 @@ pub struct InstallView {
     frozen: bool,
     seed: Option<String>,
     scroll: gpui::ScrollHandle,
+    /// Where the keyboard goes when the button that had it is gone (the primary button turns into Cancel, Retry or Create a Machine…).
+    focus: gpui::FocusHandle,
 }
 
 impl EventEmitter<InstallViewEvent> for InstallView {}
@@ -58,6 +62,7 @@ impl InstallView {
             frozen: false,
             seed,
             scroll: gpui::ScrollHandle::new(),
+            focus: cx.focus_handle(),
         };
         me.dispatch(A::OnAppear, cx);
         me
@@ -91,7 +96,26 @@ impl InstallView {
             Some(Delegate::CreateMachine) => cx.emit(InstallViewEvent::CreateMachine),
             None => {}
         }
+        cx.emit(InstallViewEvent::Changed);
         cx.notify();
+    }
+
+    /// What the page's subtitle says about the install: `o2-install-*` ("installing Colima", "install stopped at step 2").
+    pub fn subtitle(&self) -> String {
+        match &self.state.stage {
+            Stage::Running => "installing Colima".to_string(),
+            Stage::Failed { step } => format!("install stopped at step {}", step + 1),
+            Stage::Done => "no machine yet".to_string(),
+            _ if self
+                .state
+                .plan
+                .as_ref()
+                .is_some_and(|p| p.case == Some(desk_model::InstallCase::TooOld)) =>
+            {
+                "Colima needs an update".to_string()
+            }
+            _ => "Colima is not installed".to_string(),
+        }
     }
 }
 
@@ -108,8 +132,12 @@ fn seed_state(state: &mut InstallState, name: &str) {
             for (n, i) in runnable.iter().enumerate() {
                 state.steps[*i] = match n {
                     0 if runnable.len() > 1 => StepState::Done,
-                    0 => StepState::Running { progress: Some(0.62) },
-                    1 => StepState::Running { progress: Some(0.62) },
+                    0 => StepState::Running {
+                        progress: Some(0.62),
+                    },
+                    1 => StepState::Running {
+                        progress: Some(0.62),
+                    },
                     _ => StepState::Todo,
                 };
             }
@@ -143,7 +171,9 @@ fn seed_state(state: &mut InstallState, name: &str) {
                 state.steps[*i] = StepState::Done;
             }
             state.stage = Stage::Done;
-            let kvm = plan.steps.iter().any(|s| s.id == "kvm");
+            // The picture of Linux shows the one-time kvm note.
+            let kvm = plan.steps.iter().any(|s| s.id == "kvm")
+                || state.facts.as_ref().is_some_and(|f| !f.is_mac());
             state.finished = Some(st::Finished {
                 version: state.versions.colima.clone(),
                 kvm_added: kvm,
@@ -158,7 +188,24 @@ type Press = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
 fn send(this: &Entity<InstallView>, action: A) -> Press {
     let this = this.clone();
-    Box::new(move |_, _, cx| this.update(cx, |s, cx| s.dispatch(action.clone(), cx)))
+    // These actions replace the buttons of the foot, the one that was pressed included: the page takes the keyboard so that Tab goes on
+    // from here and does not find a button that is gone.
+    let moves_focus = matches!(
+        action,
+        A::InstallTapped
+            | A::RetryTapped
+            | A::CancelTapped
+            | A::CheckAgain
+            | A::CreateMachineTapped
+    );
+    Box::new(move |_, window, cx| {
+        this.update(cx, |s, cx| {
+            s.dispatch(action.clone(), cx);
+            if moves_focus {
+                window.focus(&s.focus, cx);
+            }
+        })
+    })
 }
 
 fn tile(theme: &castle_kit::Theme, glyph: &'static str, warn: bool, ok: bool) -> AnyElement {
@@ -167,10 +214,13 @@ fn tile(theme: &castle_kit::Theme, glyph: &'static str, warn: bool, ok: bool) ->
             theme.color(&color::ORANGE_BG),
             theme.color(&color::ORANGE_INK),
         )
-    } else if ok {
-        (theme.color(&color::ACCENT_SOFT), theme.color(&color::ACCENT))
     } else {
-        (theme.color(&color::FILL), theme.color(&color::TEXT2))
+        // The design's tile is the accent's soft tint in every state but a failure (`o2-install-*`).
+        let _ = ok;
+        (
+            theme.color(&color::ACCENT_SOFT),
+            theme.color(&color::ACCENT),
+        )
     };
     div()
         .size(px(56.0))
@@ -204,12 +254,7 @@ fn button(
 }
 
 /// A code block: one line of text per line of the command, monospace on the page colour.
-fn code_block(
-    id: String,
-    text: &str,
-    muted: bool,
-    theme: &castle_kit::Theme,
-) -> gpui::Stateful<gpui::Div> {
+fn code_block(id: String, text: &str, muted: bool, theme: &castle_kit::Theme) -> AnyElement {
     let ink = if muted { &color::TEXT2 } else { &color::TEXT };
     div()
         .id(gpui::SharedString::from(id.clone()))
@@ -227,6 +272,7 @@ fn code_block(
         }))
         .test_id(id)
         .text(text.to_string())
+        .into_any_element()
 }
 
 /// The bar of a download (0..=1); `None` is a quiet empty track.
@@ -246,7 +292,12 @@ fn bar(fraction: Option<f32>, theme: &castle_kit::Theme) -> gpui::Div {
         )
 }
 
-fn dialog_frame(key: &'static str, sheet: AnyElement, window: &mut Window, cx: &mut App) -> AnyElement {
+fn dialog_frame(
+    key: &'static str,
+    sheet: AnyElement,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
     let theme = cx.theme();
     let frame = div()
         .id(key)
@@ -361,25 +412,22 @@ impl Render for InstallView {
         }
         div()
             .id("install.page")
+            .track_focus(&self.focus)
             .size_full()
             .relative()
             .child(
+                // The page does not scroll: a long plan scrolls inside its card, so the head and the foot (the primary button) stay in view.
                 div()
-                    .id("install.scroll")
+                    .id("install.frame")
                     .size_full()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.scroll)
-                    .child(
-                        div()
-                            .min_h_full()
-                            .flex()
-                            .flex_col()
-                            .items_center()
-                            .justify_center()
-                            .py(px(metrics::S24))
-                            .px(px(metrics::S24))
-                            .child(body),
-                    ),
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .overflow_hidden()
+                    .py(px(metrics::S24))
+                    .px(px(metrics::S24))
+                    .child(body),
             )
             .children(alert)
             .test_id("install.page")
@@ -407,8 +455,15 @@ impl InstallView {
 
         // The head.
         let (glyph, warn, ok, title, line) = if done {
-            let v = s.finished.as_ref().map(|f| f.version.clone()).unwrap_or_default();
-            let on = host.as_ref().map(|h| format!(" on {h}")).unwrap_or_default();
+            let v = s
+                .finished
+                .as_ref()
+                .map(|f| f.version.clone())
+                .unwrap_or_default();
+            let on = host
+                .as_ref()
+                .map(|h| format!(" on {h}"))
+                .unwrap_or_default();
             (
                 "circle-check",
                 false,
@@ -436,11 +491,15 @@ impl InstallView {
             )
         } else if let Some(step) = failed {
             let line = if step == 0 || !plan.steps[..step].iter().any(|p| !p.already_there()) {
-                format!("Nothing was installed. Retry starts again at step {}.", step + 1)
+                format!(
+                    "Nothing was installed. Retry starts again at step {}.",
+                    step + 1
+                )
             } else {
                 format!(
                     "Step {} is done and stays done. Retry starts again at step {}.",
-                    step, step + 1
+                    step,
+                    step + 1
                 )
             };
             (
@@ -452,8 +511,12 @@ impl InstallView {
             )
         } else {
             (
-                "box",
-                false,
+                if plan.case == Some(desk_model::InstallCase::TooOld) {
+                    "triangle-alert"
+                } else {
+                    "box"
+                },
+                plan.case == Some(desk_model::InstallCase::TooOld),
                 false,
                 plan.title.clone(),
                 plan.line.clone(),
@@ -507,7 +570,19 @@ impl InstallView {
             .p(px(metrics::S16))
             .flex()
             .flex_col()
+            .flex_shrink(1.0)
+            .min_h_0()
+            .gap(px(metrics::S8));
+        // The steps scroll when the card is taller than the window.
+        let mut steps = div()
+            .id("install.steps")
+            .flex()
+            .flex_col()
+            .flex_shrink(1.0)
+            .min_h_0()
             .gap(px(metrics::S8))
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll)
             .children(rows);
         let show_output = (running || failed.is_some()) && !s.output.is_empty();
         if show_output {
@@ -520,10 +595,12 @@ impl InstallView {
             } else {
                 s.tail().to_vec()
             };
-            card = card.child(
-                code_block("install.output".into(), &lines.join("\n"), true, theme)
-                    .mt(px(metrics::S4)),
-            );
+            steps = steps.child(div().mt(px(metrics::S4)).child(code_block(
+                "install.output".into(),
+                &lines.join("\n"),
+                true,
+                theme,
+            )));
         }
 
         // The foot.
@@ -545,7 +622,11 @@ impl InstallView {
             }
         };
         if running {
-            let more = if s.show_output { "Hide Output" } else { "Show Output" };
+            let more = if s.show_output {
+                "Hide Output"
+            } else {
+                "Show Output"
+            };
             left = left.child(button(
                 "install.show-output",
                 more,
@@ -605,7 +686,13 @@ impl InstallView {
                 ));
         } else {
             let blocked = plan.steps.iter().any(|p| {
-                matches!(&p.run, StepRun::Admin { route: desk_model::AdminRoute::Blocked, .. })
+                matches!(
+                    &p.run,
+                    StepRun::Admin {
+                        route: desk_model::AdminRoute::Blocked,
+                        ..
+                    }
+                )
             });
             let (copy_label, copy_action) = if blocked {
                 let at = first_blocked(&plan);
@@ -615,7 +702,14 @@ impl InstallView {
                 )
             } else {
                 (
-                    label_copied(Copied::Commands, "Copy Commands"),
+                    label_copied(
+                        Copied::Commands,
+                        if plan.steps.iter().filter(|p| !p.command.is_empty()).count() == 1 {
+                            "Copy Command"
+                        } else {
+                            "Copy Commands"
+                        },
+                    ),
                     A::CopyCommandsTapped,
                 )
             };
@@ -628,6 +722,14 @@ impl InstallView {
                 cx,
                 send(this, copy_action),
             ));
+            if let Some(h) = foot_hint(&plan) {
+                left = left.child(
+                    text_style(div(), TextStyle::Caption)
+                        .max_w(px(210.0))
+                        .text_color(theme.color(&color::TEXT3))
+                        .child(h),
+                );
+            }
             let primary_is_check = plan.primary() == Primary::CheckAgain;
             if !primary_is_check {
                 right = right.child(button(
@@ -661,55 +763,34 @@ impl InstallView {
             }
         }
         foot = foot.child(left).child(right);
-        card = card.child(foot);
+        card = card.child(steps).child(foot.flex_none());
 
         let mut col = div()
             .flex()
             .flex_col()
             .items_center()
+            .max_h_full()
+            .min_h_0()
             .gap(px(metrics::S16))
-            .child(head)
+            .child(head.flex_none())
             .child(card);
         // Under the card.
         let under: Option<AnyElement> = if running || failed.is_some() {
             None
-        } else if let Some(f) = plan.foot.clone() {
-            Some(
+        } else {
+            plan.foot.clone().map(|f| {
                 text_style(div(), TextStyle::Caption)
                     .max_w(px(520.0))
                     .text_center()
                     .text_color(theme.color(&color::TEXT3))
                     .child(f)
                     .test_id("install.foot")
-                    .into_any_element(),
-            )
-        } else {
-            None
+                    .into_any_element()
+            })
         };
         col = col.children(under);
-        if !running && failed.is_none() {
+        if !running && failed.is_none() && plan.case != Some(desk_model::InstallCase::TooOld) {
             col = col.child(other_ways(theme));
-        }
-        if s.facts
-            .as_ref()
-            .is_some_and(|f| f.krunkit_eligible)
-            && plan.case == Some(desk_model::InstallCase::MacBrew)
-            && !running
-            && failed.is_none()
-        {
-            col = col.child(button(
-                "install.krunkit",
-                if s.skip_krunkit {
-                    "Use Krunkit"
-                } else {
-                    "Use Apple Virtualization instead"
-                },
-                ButtonRole::Plain,
-                ButtonSize::Small,
-                window,
-                cx,
-                send(this, A::KrunkitToggled),
-            ));
         }
         col.into_any_element()
     }
@@ -728,7 +809,7 @@ impl InstallView {
         window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
-        let _ = (this, window, cx);
+        let _ = (window, cx);
         let (words, note) = match state {
             StepState::Done => (step.done_words.clone(), None),
             StepState::Running { .. } => (step.running_words.clone(), None),
@@ -798,11 +879,24 @@ impl InstallView {
                     .text_color(theme.color(&color::TEXT))
                     .child(words.clone()),
             );
-        if let Some(tag) = step.tag.clone().filter(|_| matches!(state, StepState::Todo) || already) {
-            let tone = if step.needs_admin { Tone::Orange } else { Tone::Gray };
+        if let Some(tag) = step
+            .tag
+            .clone()
+            .filter(|_| matches!(state, StepState::Todo) || already)
+        {
+            let tone = if step.needs_admin {
+                Tone::Orange
+            } else {
+                Tone::Gray
+            };
             head = head.child(pill(&tag, tone, None, theme));
         }
-        let mut col = div().flex_1().min_w_0().flex().flex_col().gap(px(metrics::S4));
+        let mut col = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(px(metrics::S4));
         col = col.child(head);
         if let StepState::Running { progress } = state {
             col = col.child(bar(*progress, theme));
@@ -825,14 +919,14 @@ impl InstallView {
         }
         if matches!(state, StepState::Todo) {
             if let Some(d) = step.detail.clone() {
-                col = col.child(
-                    text_style(div(), TextStyle::Caption)
-                        .text_color(theme.color(&color::TEXT2))
-                        .child(d),
-                );
+                col = col.child(detail_text(this, theme, &d));
+            } else if step.id == "brew"
+                && s.skip_krunkit
+                && s.facts.as_ref().is_some_and(|f| f.krunkit_eligible)
+            {
+                col = col.child(krunkit_left_out(this, theme));
             }
         }
-        let _ = s;
         let mut row = div()
             .id(gpui::SharedString::from(format!("install.step-{}", i + 1)))
             .flex()
@@ -843,9 +937,7 @@ impl InstallView {
             .child(marker)
             .child(col);
         if divider {
-            row = row
-                .border_b_1()
-                .border_color(theme.color(&color::SEP));
+            row = row.border_b_1().border_color(theme.color(&color::SEP));
         }
         row.test_id(format!("install.step-{}", i + 1))
             .text(words)
@@ -865,7 +957,11 @@ impl InstallView {
         let mut buttons = div().flex().flex_row().gap(px(metrics::S12));
         buttons = buttons.child(button(
             "install.show-output",
-            if s.show_output { "Hide Output" } else { "Show Output" },
+            if s.show_output {
+                "Hide Output"
+            } else {
+                "Show Output"
+            },
             ButtonRole::Secondary,
             ButtonSize::Large,
             window,
@@ -904,14 +1000,12 @@ impl InstallView {
             .child(head)
             .child(buttons);
         if s.show_output && !s.output.is_empty() {
-            col = col.child(
-                div().w(px(560.0)).child(code_block(
-                    "install.output".into(),
-                    &s.output.join("\n"),
-                    true,
-                    theme,
-                )),
-            );
+            col = col.child(div().w(px(560.0)).child(code_block(
+                "install.output".into(),
+                &s.output.join("\n"),
+                true,
+                theme,
+            )));
         }
         if let Some(f) = &s.finished {
             if f.kvm_added {
@@ -973,21 +1067,34 @@ impl InstallView {
     }
 }
 
+/// The small words beside Copy Commands (`o2-install-plan-*`): what makes the commands safe.
+fn foot_hint(plan: &desk_model::InstallPlan) -> Option<&'static str> {
+    if plan.case == Some(desk_model::InstallCase::MacBrew) {
+        return Some("Homebrew asks for nothing more.");
+    }
+    let checked = plan.steps.iter().any(|p| {
+        matches!(&p.run, StepRun::Script { script }
+            if script.contains("sha256sum") || script.contains("shasum"))
+    });
+    checked.then_some("Checksums are checked before anything is moved into place.")
+}
+
 fn first_blocked(plan: &desk_model::InstallPlan) -> usize {
     plan.steps
         .iter()
         .position(|p| {
-            matches!(&p.run, StepRun::Admin { route: desk_model::AdminRoute::Blocked, .. })
+            matches!(
+                &p.run,
+                StepRun::Admin {
+                    route: desk_model::AdminRoute::Blocked,
+                    ..
+                }
+            )
         })
         .unwrap_or(0)
 }
 
-fn note_card(
-    theme: &castle_kit::Theme,
-    lead: &str,
-    rest: &str,
-    id: &'static str,
-) -> AnyElement {
+fn note_card(theme: &castle_kit::Theme, lead: &str, rest: &str, id: &'static str) -> AnyElement {
     div()
         .w(px(520.0))
         .rounded(px(metrics::RADIUS_CARD))
@@ -999,18 +1106,68 @@ fn note_card(
                 .child(
                     div()
                         .flex()
-                        .flex_wrap()
+                        .flex_col()
+                        .gap(px(metrics::S4))
                         .child(
                             div()
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
                                 .text_color(theme.color(&color::TEXT))
                                 .child(lead.to_string()),
                         )
-                        .child(rest.to_string()),
+                        .child(div().min_w_0().child(rest.to_string())),
                 ),
         )
         .test_id(id)
         .text(format!("{lead}{rest}"))
+        .into_any_element()
+}
+
+/// A step's note under its command. The words "Use Apple Virtualization instead" are the link that leaves Krunkit out.
+fn detail_text(this: &Entity<InstallView>, theme: &castle_kit::Theme, d: &str) -> AnyElement {
+    const LINK: &str = "Use Apple Virtualization instead";
+    let base = |t: &castle_kit::Theme| {
+        text_style(div(), TextStyle::Caption)
+            .flex()
+            .flex_row()
+            .flex_wrap()
+            .text_color(t.color(&color::TEXT2))
+    };
+    match d.split_once(LINK) {
+        Some((before, after)) => base(theme)
+            .child(before.to_string())
+            .child(toggle_link(this, theme, LINK))
+            .child(after.to_string())
+            .into_any_element(),
+        None => base(theme).child(d.to_string()).into_any_element(),
+    }
+}
+
+fn krunkit_left_out(this: &Entity<InstallView>, theme: &castle_kit::Theme) -> AnyElement {
+    text_style(div(), TextStyle::Caption)
+        .flex()
+        .flex_row()
+        .gap(px(metrics::S4))
+        .text_color(theme.color(&color::TEXT2))
+        .child("Krunkit is left out.")
+        .child(toggle_link(this, theme, "Use Krunkit"))
+        .into_any_element()
+}
+
+fn toggle_link(
+    this: &Entity<InstallView>,
+    theme: &castle_kit::Theme,
+    text: &'static str,
+) -> AnyElement {
+    let press = send(this, A::KrunkitToggled);
+    div()
+        .id("install.krunkit")
+        .cursor_pointer()
+        .underline()
+        .text_color(theme.color(&color::TEXT2))
+        .child(text)
+        .on_click(move |e, w, cx| press(e, w, cx))
+        .test_id("install.krunkit")
+        .text(text)
         .into_any_element()
 }
 
@@ -1020,7 +1177,8 @@ fn other_ways(theme: &castle_kit::Theme) -> AnyElement {
         div()
             .id(id)
             .cursor_pointer()
-            .text_color(theme.color(&color::ACCENT))
+            .underline()
+            .text_color(theme.color(&color::TEXT3))
             .child(text)
             .on_click(move |_, _, cx| crate::open_link(cx, url))
             .test_id(id)
@@ -1036,7 +1194,11 @@ fn other_ways(theme: &castle_kit::Theme) -> AnyElement {
         .child("The Docker pages work without Colima. Other ways:")
         .child(link("install.way-homebrew", "Homebrew", "https://brew.sh"))
         .child("·")
-        .child(link("install.way-nix", "Nix", "https://nixos.org/download/"))
+        .child(link(
+            "install.way-nix",
+            "Nix",
+            "https://nixos.org/download/",
+        ))
         .child("·")
         .child(link(
             "install.way-yourself",

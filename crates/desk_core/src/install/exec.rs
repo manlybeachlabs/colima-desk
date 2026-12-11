@@ -25,7 +25,9 @@ pub struct ExecSpec {
 pub enum Launch {
     Process(ExecSpec),
     /// `command` runs in a terminal window; the page waits for its end.
-    Terminal { command: String },
+    Terminal {
+        command: String,
+    },
 }
 
 /// The `ssh` arguments to run `remote_command` on the target (BatchMode: it never asks a question; `tty` is for the terminal step).
@@ -165,10 +167,15 @@ pub fn failure(code: Option<i32>, tail: &[String], via_ssh: bool) -> DeskError {
         .with_recovery("Check the connection, then press Retry.");
     }
     if unreachable {
-        return DeskError::new(ErrorCode::HostUnreachable, "github.com could not be reached.")
-            .with_recovery("Check the network, then press Retry.");
+        return DeskError::new(
+            ErrorCode::HostUnreachable,
+            "github.com could not be reached.",
+        )
+        .with_recovery("Check the network, then press Retry.");
     }
-    if text.contains("failed") && (text.contains("sha256") || text.contains("checksum") || text.contains(": failed")) {
+    if text.contains("failed")
+        && (text.contains("sha256") || text.contains("checksum") || text.contains(": failed"))
+    {
         return DeskError::new(
             ErrorCode::CommandFailed,
             "A download did not match its checksum, so nothing was installed.",
@@ -183,8 +190,11 @@ pub fn failure(code: Option<i32>, tail: &[String], via_ssh: bool) -> DeskError {
         .with_recovery("Press Retry and confirm the dialog.");
     }
     if text.contains("sudo") && text.contains("password") {
-        return DeskError::new(ErrorCode::PermissionDenied, "sudo asks for a password here.")
-            .with_recovery("Run this step in a terminal, or ask an administrator.");
+        return DeskError::new(
+            ErrorCode::PermissionDenied,
+            "sudo asks for a password here.",
+        )
+        .with_recovery("Run this step in a terminal, or ask an administrator.");
     }
     DeskError::new(ErrorCode::CommandFailed, "The command did not finish.")
         .with_recovery("Show Output has what it printed.")
@@ -276,8 +286,14 @@ fn run_process(
     }
     let (tx, rx) = std::sync::mpsc::channel::<String>();
     for pipe in [
-        child.stdout.take().map(|p| Box::new(p) as Box<dyn std::io::Read + Send>),
-        child.stderr.take().map(|p| Box::new(p) as Box<dyn std::io::Read + Send>),
+        child
+            .stdout
+            .take()
+            .map(|p| Box::new(p) as Box<dyn std::io::Read + Send>),
+        child
+            .stderr
+            .take()
+            .map(|p| Box::new(p) as Box<dyn std::io::Read + Send>),
     ]
     .into_iter()
     .flatten()
@@ -341,7 +357,10 @@ fn run_terminal(
 ) -> DeskResult<()> {
     let dir = std::env::temp_dir().join(format!("colima-desk-install-{}", std::process::id()));
     std::fs::create_dir_all(&dir).map_err(|e| {
-        DeskError::new(ErrorCode::CommandFailed, format!("No temporary folder: {e}"))
+        DeskError::new(
+            ErrorCode::CommandFailed,
+            format!("No temporary folder: {e}"),
+        )
     })?;
     let status = dir.join("status");
     let _ = std::fs::remove_file(&status);
@@ -350,9 +369,8 @@ fn run_terminal(
         "#!/bin/sh\n{command}\ncode=$?\necho $code > '{}'\necho\necho \"Colima Desk goes on by itself. This window can be closed.\"\nsleep 2\nexit $code\n",
         status.display()
     );
-    std::fs::write(&script, text).map_err(|e| {
-        DeskError::new(ErrorCode::CommandFailed, format!("No temporary file: {e}"))
-    })?;
+    std::fs::write(&script, text)
+        .map_err(|e| DeskError::new(ErrorCode::CommandFailed, format!("No temporary file: {e}")))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -384,7 +402,9 @@ fn run_terminal(
         )
         .with_recovery("Run the command yourself, then press Check Again."));
     }
-    let _ = emit(InstallEvent::Output("Waiting for the terminal window…".into()));
+    let _ = emit(InstallEvent::Output(
+        "Waiting for the terminal window…".into(),
+    ));
     let started = Instant::now();
     loop {
         if running.stopped() {

@@ -37,13 +37,13 @@
   {
    "expectText": {
     "id": "machines.notice.no-colima",
-    "text": "This host has no Colima"
+    "text": "Colima is not installed on prod-1"
    }
   },
   {
    "expectText": {
-    "id": "machines.notice.primary",
-    "text": "Install Colima"
+    "id": "install.primary",
+    "text": "Install Colima on prod-1"
    }
   },
   {
@@ -53,10 +53,7 @@
    }
   },
   {
-   "expectText": {
-    "id": "machines.notice.secondary",
-    "text": "Switch host"
-   }
+   "waitFor": "install.check-again"
   },
   {
    "press": "sidebar.commands"
@@ -167,10 +164,10 @@
    "expectAbsent": "toolbar.actions"
   },
   {
-   "note": "Switch host opens the list of connections and the page stays"
+   "note": "O2: on Machines the target chip opens the list of connections and the page stays (the install page has no Switch host button)"
   },
   {
-   "press": "machines.notice.secondary"
+   "press": "toolbar.target"
   },
   {
    "waitFor": "toolbar.target.menu"

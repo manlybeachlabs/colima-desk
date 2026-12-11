@@ -1,0 +1,17 @@
+{
+ "name": "install-remote-terminal",
+ "tags": ["install", "machines", "ssh"],
+ "steps": [
+  {"launch": {"world": "no-colima-remote-sudo-linux", "page": "machines", "appearance": "light", "target": "docker/ssh://deploy@nas"}},
+  {"note": "O2 remote with a sudo password: the step runs in a terminal over ssh, so the button says so. Colima Desk never sees the password."},
+  {"waitFor": "install.page"},
+  {"waitFor": "install.step-1"},
+  {"expectText": {"id": "install.title", "text": "Colima is not installed on nas"}},
+  {"waitFor": "install.primary"},
+  {"expectText": {"id": "install.primary", "text": "Install in a Terminal…"}},
+  {"waitFor": "install.copy-commands"},
+  {"press": "install.copy-commands"},
+  {"waitFor": "install.check-again"},
+  {"quit": {}}
+ ]
+}

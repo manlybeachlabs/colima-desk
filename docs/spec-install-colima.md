@@ -25,7 +25,7 @@ Feature: Install Colima
 
   Scenario: install-S02 Each system gets its own steps
     Then the steps follow the case table (`desk_model::install::plan`), one world per case:
-      1 macOS with Homebrew: `brew install colima docker` (and `krunkit` on a Mac that can use it)
+      1 macOS with Homebrew: `brew install colima docker` (and `krunkit` on a Mac that can use it; the step's note has the link "Use Apple Virtualization instead", which leaves it out and turns into "Use Krunkit")
       2 macOS without Homebrew: Homebrew's own line to copy and the route without it (Colima, Lima and the Docker command into ~/.local)
       3 apt (Debian, Ubuntu): QEMU by apt, then Lima and Colima into ~/.local, then the Docker command if it is missing
       4 dnf (Fedora): `qemu-kvm qemu-img`, then the same; 4b RHEL, Rocky, Alma: no automatic QEMU ("This system's QEMU is not the one Lima looks for.")
@@ -71,7 +71,7 @@ Feature: Install Colima
 
   Scenario: install-S07 What Colima Desk never does
     Then it never runs a downloaded script, never upgrades or removes a tool, and never moves a download into place before its checksum matches
-    And for Colima too old the page says "Colima 0.5.6 is too old. Colima Desk needs 0.6.0 or newer. Your machines stay as they are." with
+    And for Colima too old the page is titled "Colima 0.5.6 is too old" and says "Colima Desk needs Colima 0.6.0 or newer. Your machines and their containers stay as they are." (the mock's words: the table's longer line repeated the title) with
       Update in Terminal…, which opens the command by how it was installed (brew, nix, yay, or the release step)
     And offline it says "Colima Desk cannot reach github.com." before anything runs, with Check Again and Copy Commands
 
@@ -97,6 +97,7 @@ Feature: Install Colima
     Then Machines on this computer or an SSH host without Colima shows it in place of the grey sentence
     And first run's row `Colima · Not installed` has an Install… button that opens the same steps in place
     And Containers, Images, Monitor and the other no-Colima screens keep their "Install Colima" button, which opens Machines
+    And while the page installs, the Machines subtitle says "installing Colima", "install stopped at step 2" or "no machine yet" after it, and the New Machine button waits until Colima is there
     And a cluster has no Colima: Machines says "eks-staging is a cluster" (install-S19)
 
   Scenario: install-S12 First run

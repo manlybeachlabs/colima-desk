@@ -29,7 +29,8 @@ fn running_step() -> Arc<Running> {
 pub fn parse_release_tag(url: &str) -> Option<String> {
     let tag = url.trim().rsplit_once("/tag/")?.1;
     let tag = tag.trim_start_matches('v');
-    (!tag.is_empty() && tag.chars().all(|c| c.is_ascii_digit() || c == '.')).then(|| tag.to_string())
+    (!tag.is_empty() && tag.chars().all(|c| c.is_ascii_digit() || c == '.'))
+        .then(|| tag.to_string())
 }
 
 fn run_capture(spec: ExecSpec, wait: std::time::Duration) -> DeskResult<String> {
@@ -61,11 +62,10 @@ fn run_capture(spec: ExecSpec, wait: std::time::Duration) -> DeskResult<String> 
             Ok(Some(_)) => break,
             Ok(None) if started.elapsed() > wait => {
                 let _ = child.kill();
-                return Err(DeskError::new(
-                    ErrorCode::Timeout,
-                    "The host did not answer in time.",
-                )
-                .with_recovery("Check the connection, then try again."));
+                return Err(
+                    DeskError::new(ErrorCode::Timeout, "The host did not answer in time.")
+                        .with_recovery("Check the connection, then try again."),
+                );
             }
             Ok(None) => std::thread::sleep(std::time::Duration::from_millis(40)),
             Err(e) => {
@@ -80,7 +80,11 @@ fn run_capture(spec: ExecSpec, wait: std::time::Duration) -> DeskResult<String> 
     if !out.status.success() && text.trim().is_empty() {
         let err = String::from_utf8_lossy(&out.stderr).to_string();
         let lines: Vec<String> = err.lines().map(String::from).collect();
-        return Err(exec::failure(out.status.code(), &lines, spec.program == "ssh"));
+        return Err(exec::failure(
+            out.status.code(),
+            &lines,
+            spec.program == "ssh",
+        ));
     }
     Ok(text)
 }

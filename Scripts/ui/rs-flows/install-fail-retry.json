@@ -1,0 +1,19 @@
+{
+ "name": "install-fail-retry",
+ "tags": ["install", "machines"],
+ "steps": [
+  {"launch": {"world": "no-colima-dnf-linux", "page": "machines", "appearance": "light"}},
+  {"waitFor": "install.page"},
+  {"waitFor": "install.step-1"},
+  {"press": "install.primary"},
+  {"note": "The Lima and Colima download fails once: the step stays failed, the ones before it stay done, Retry runs from it."},
+  {"waitFor": {"id": "install.retry", "timeout": 90}},
+  {"waitFor": "install.copy-output"},
+  {"tabTo": {"id": "install.retry", "max": 40}},
+  {"expectFocused": "install.retry"},
+  {"press": "install.retry"},
+  {"waitFor": {"id": "install.create-machine", "timeout": 90}},
+  {"expectAbsent": "install.retry"},
+  {"quit": {}}
+ ]
+}

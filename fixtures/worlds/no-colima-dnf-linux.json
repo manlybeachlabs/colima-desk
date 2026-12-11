@@ -28,6 +28,7 @@
   "qemu": false,
   "docker_cli": true,
   "docker_version": "28.4",
+  "kvm": "not-in-group",
   "fake_fail_once": "lima-colima"
  }
 }

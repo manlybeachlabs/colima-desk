@@ -1,0 +1,20 @@
+{
+ "name": "first-run-install",
+ "tags": ["install", "first-run"],
+ "steps": [
+  {"launch": {"world": "no-colima-apt-linux", "page": "first_run", "appearance": "light"}},
+  {"waitFor": "page.first_run"},
+  {"note": "O2 first run: Colima is not here, so its row says so and has Install…, which opens the same steps."},
+  {"waitFor": "first-run.install"},
+  {"tabTo": {"id": "first-run.install", "max": 40}},
+  {"expectFocused": "first-run.install"},
+  {"press": "first-run.install"},
+  {"waitFor": "install.page"},
+  {"waitFor": "install.step-1"},
+  {"waitFor": "install.primary"},
+  {"press": "first-run.install-back"},
+  {"expectAbsent": "install.page"},
+  {"waitFor": "first-run.install"},
+  {"quit": {}}
+ ]
+}

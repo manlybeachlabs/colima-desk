@@ -1,0 +1,37 @@
+{
+ "name": "no-colima-old-macos",
+ "description": "macOS 15 on Apple silicon with Homebrew; Colima 0.5.6 is there and too old (install case 17, the macOS picture o2-too-old-macos). Not in the list of names: load it by path.",
+ "now": "2026-12-01T09:00:00Z",
+ "colima_installed": false,
+ "failing": false,
+ "machines": [],
+ "remote": [],
+ "ssh_hosts": [],
+ "kubeconfig": {
+  "path": "~/.kube/config",
+  "contexts": []
+ },
+ "docker_contexts": [],
+ "settings": null,
+ "host": {
+  "cpu_count": 10,
+  "memory_bytes": 34359738368,
+  "disk_free_bytes": 442381631488
+ },
+ "probe": {
+  "os": "macos-15.1",
+  "arch": "aarch64",
+  "package_managers": [
+   "brew"
+  ],
+  "lima": true,
+  "qemu": true,
+  "docker_cli": true,
+  "docker_version": "28.4",
+  "pkexec": false,
+  "kvm": "missing",
+  "shell": "zsh",
+  "colima_version": "0.5.6",
+  "colima_path": "/opt/homebrew/bin/colima"
+ }
+}

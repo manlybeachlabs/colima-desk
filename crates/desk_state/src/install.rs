@@ -6,7 +6,6 @@
 //! The reducer is pure: probing, planning and running a step are effects that go through `deps.clients.install`; the clipboard goes through
 //! `deps.host`; a jump goes through `deps.navigator`.
 
-use crate::app::Page;
 use crate::compose::{AlertState, ButtonRole, PresentationAction, Presents};
 use crate::deps::NavigationRequest;
 use crate::Effect;
@@ -191,7 +190,8 @@ pub enum InstallAction {
     OnAppear,
     /// Look at the host again and make the plan again.
     CheckAgain,
-    Probed(Result<Probed, DeskError>),
+    /// Boxed: the facts make this the largest action.
+    Probed(Result<Box<Probed>, DeskError>),
     /// The primary button.
     InstallTapped,
     Alert(PresentationAction<AlertAction>),
@@ -211,7 +211,7 @@ pub enum InstallAction {
     CopiedCleared,
     KrunkitToggled,
     /// After the last step: the host was read again.
-    Verified(Result<ProbeFacts, DeskError>),
+    Verified(Result<Box<ProbeFacts>, DeskError>),
     CreateMachineTapped,
     Delegate(Delegate),
 }
@@ -225,12 +225,17 @@ enum CancelID {
 
 const COPIED_FOR: std::time::Duration = std::time::Duration::from_secs(2);
 
+/// What an install step asks of the desktop through `deps.host` (`HostRequest::Install`): carried out on the window's thread by
+/// `desk_ui::install::run_effect`. The live installer opens its terminals itself (`desk_core::install`), so nothing sends this yet; the
+/// name stays because the host request and the runtime route are part of the shared scaffold.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InstallHostRequest {
+    /// A step that needs a password runs in a terminal window (`ssh -t …` or `sudo …`), and the page waits for its result.
+    OpenTerminal { command: String },
+}
+
 /// The ssh target of a connection and what the plan needs of it.
-pub fn remote_of(
-    name: &str,
-    kind: &TargetKind,
-    tags: &[String],
-) -> Option<(TargetId, RemoteHost)> {
+pub fn remote_of(name: &str, kind: &TargetKind, tags: &[String]) -> Option<(TargetId, RemoteHost)> {
     let TargetKind::Docker {
         endpoint: DockerEndpoint::Ssh { destination, .. },
     } = kind
@@ -284,16 +289,14 @@ fn probe_effect(host_name: Option<String>) -> Effect<InstallAction> {
             }
         };
         let versions = c.install.latest_versions().await.unwrap_or_default();
-        let result = c
-            .install
-            .probe(target.as_ref())
-            .await
-            .map(|facts| Probed {
+        let result = c.install.probe(target.as_ref()).await.map(|facts| {
+            Box::new(Probed {
                 target,
                 remote,
                 facts,
                 versions,
-            });
+            })
+        });
         send.send(InstallAction::Probed(result));
     })
     .cancellable(CancelID::Probe, true)
@@ -315,12 +318,8 @@ fn run_step_effect(
         let mut result = Ok(());
         while let Ok(item) = stream.recv().await {
             match item {
-                Ok(InstallEvent::Output(line)) => {
-                    send.send(InstallAction::StepOutput(index, line))
-                }
-                Ok(InstallEvent::Progress(p)) => {
-                    send.send(InstallAction::StepProgress(index, p))
-                }
+                Ok(InstallEvent::Output(line)) => send.send(InstallAction::StepOutput(index, line)),
+                Ok(InstallEvent::Progress(p)) => send.send(InstallAction::StepProgress(index, p)),
                 Err(e) => {
                     result = Err(e);
                     break;
@@ -334,7 +333,12 @@ fn run_step_effect(
 
 fn verify_effect(target: Option<TargetId>) -> Effect<InstallAction> {
     Effect::run_with("read the host again", move |deps, send| async move {
-        let r = deps.clients.install.probe(target.as_ref()).await;
+        let r = deps
+            .clients
+            .install
+            .probe(target.as_ref())
+            .await
+            .map(Box::new);
         send.send(InstallAction::Verified(r));
     })
 }
@@ -400,6 +404,7 @@ pub fn reduce(state: &mut InstallState, action: InstallAction) -> Vec<Effect<Ins
             vec![probe_effect(state.host_name.clone())]
         }
         A::Probed(Ok(p)) => {
+            let p = *p;
             state.target = p.target;
             state.remote = p.remote;
             state.facts = Some(p.facts);
@@ -554,7 +559,7 @@ pub fn reduce(state: &mut InstallState, action: InstallAction) -> Vec<Effect<Ins
         }
         A::Verified(result) => {
             let facts = match result {
-                Ok(f) => f,
+                Ok(f) => *f,
                 Err(e) => {
                     // The steps ran; the host could not be read again. Say so and let the person check again.
                     state.stage = Stage::ProbeFailed(e);
@@ -593,7 +598,6 @@ pub fn reduce(state: &mut InstallState, action: InstallAction) -> Vec<Effect<Ins
         A::CreateMachineTapped => vec![
             Effect::fire_and_forget("read the targets again", |deps| async move {
                 deps.navigator.open(NavigationRequest::reload_targets());
-                deps.navigator.open(NavigationRequest::page(Page::Machines));
             }),
             Effect::send(A::Delegate(Delegate::CreateMachine)),
         ],

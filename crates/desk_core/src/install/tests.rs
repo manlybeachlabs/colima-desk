@@ -57,7 +57,10 @@ fn install_s01_the_apt_plan_says_what_is_found_and_shows_every_command() {
     );
     assert_eq!(p.primary_label, "Install Colima");
     assert_eq!(ids(&p), ["qemu", "lima-colima", "docker"]);
-    assert_eq!(p.steps[0].command, "sudo apt-get install -y qemu-system-x86 qemu-utils");
+    assert_eq!(
+        p.steps[0].command,
+        "sudo apt-get install -y qemu-system-x86 qemu-utils"
+    );
     assert_eq!(p.steps[0].tag.as_deref(), Some("needs administrator"));
     assert!(p.steps[2].already_there());
     assert_eq!(p.steps[2].tag.as_deref(), Some("docker 28.4"));
@@ -70,12 +73,15 @@ fn install_s01_on_a_host_the_title_and_button_name_it() {
     let p = remote_plan(&f, "nas", false);
     assert_eq!(p.title, "Colima is not installed on nas");
     assert_eq!(p.primary_label, "Install Colima on nas");
-    assert!(p.line.ends_with("Fedora 41 · aarch64 · dnf found · sudo works"));
+    assert!(p
+        .line
+        .ends_with("Fedora 41 · aarch64 · dnf found · sudo works"));
 }
 
 #[test]
 fn install_s02_each_package_manager_has_its_own_first_step() {
-    let step1 = |os: &str, arch: &str, m: &[&str]| plan_of(&facts(os, arch, m)).steps[0].command.clone();
+    let step1 =
+        |os: &str, arch: &str, m: &[&str]| plan_of(&facts(os, arch, m)).steps[0].command.clone();
     assert_eq!(
         step1("ubuntu-24.04", "aarch64", &["apt-get"]),
         "sudo apt-get install -y qemu-system-arm qemu-efi-aarch64 qemu-utils"
@@ -96,7 +102,10 @@ fn install_s02_each_package_manager_has_its_own_first_step() {
         step1("arch", "x86_64", &["pacman"]),
         "sudo pacman -S --needed qemu-full"
     );
-    assert_eq!(step1("macos-15.1", "aarch64", &["brew"]), "brew install colima docker");
+    assert_eq!(
+        step1("macos-15.1", "aarch64", &["brew"]),
+        "brew install colima docker"
+    );
     assert_eq!(
         step1("nixos-24.11", "x86_64", &["nix"]),
         "nix-env -iA nixos.colima nixos.docker-client"
@@ -111,7 +120,10 @@ fn install_s02_each_package_manager_has_its_own_first_step() {
 fn install_s02_arch_with_an_aur_helper_uses_colimas_own_route() {
     let p = plan_of(&facts("arch", "x86_64", &["pacman", "yay"]));
     assert_eq!(p.case, Some(InstallCase::Pacman));
-    assert_eq!(p.steps[0].command, "sudo pacman -S --needed qemu-full docker");
+    assert_eq!(
+        p.steps[0].command,
+        "sudo pacman -S --needed qemu-full docker"
+    );
     assert_eq!(p.steps[1].command, "yay -S lima-bin colima-bin");
 }
 
@@ -122,22 +134,42 @@ fn install_s02_homebrew_on_linux_adds_qemu() {
     assert_eq!(p.steps[0].command, "brew install colima docker qemu");
 }
 
+/// True when a pipe in the script feeds a shell (`| sh`, `| bash`, `| sudo sh`), as `curl … | sh` does. `| shasum` and `| sha256sum` are checks.
+fn pipes_into_a_shell(script: &str) -> bool {
+    script.split('|').skip(1).any(|rest| {
+        let mut words = rest.split_whitespace();
+        let first = words.next().unwrap_or("");
+        let cmd = if first == "sudo" {
+            words.next().unwrap_or("")
+        } else {
+            first
+        };
+        matches!(cmd, "sh" | "bash" | "zsh" | "dash")
+    })
+}
+
 #[test]
-fn install_s02_a_mac_without_homebrew_gets_the_route_without_it_and_never_runs_a_downloaded_script() {
+fn install_s02_a_mac_without_homebrew_gets_the_route_without_it_and_never_runs_a_downloaded_script()
+{
     let p = plan_of(&facts("macos-15.1", "aarch64", &[]));
     assert_eq!(p.case, Some(InstallCase::MacNoBrew));
     assert_eq!(p.primary_label, "Install without Homebrew");
-    assert_eq!(p.line, "Colima runs the Linux machines that hold your containers. Homebrew is not on this Mac.");
+    assert_eq!(
+        p.line,
+        "Colima runs the Linux machines that hold your containers. Homebrew is not on this Mac."
+    );
     // Homebrew's own installer is shown to copy and never run.
     assert_eq!(p.steps[0].run, StepRun::CopyOnly);
     assert!(!p.steps[0].runnable());
     let colima = &p.steps[1].command;
     assert!(colima.contains("colima-Darwin-arm64"));
     assert!(colima.contains("shasum -a 256 -c"));
-    assert!(p.steps[1].command.contains("lima-2.3.1-Darwin-arm64.tar.gz"));
+    assert!(p.steps[1]
+        .command
+        .contains("lima-2.3.1-Darwin-arm64.tar.gz"));
     for s in &p.steps {
         if let StepRun::Script { script } = &s.run {
-            assert!(!script.contains("| sh") && !script.contains("| bash"), "{script}");
+            assert!(!pipes_into_a_shell(script), "{script}");
         }
     }
 }
@@ -146,7 +178,10 @@ fn install_s02_a_mac_without_homebrew_gets_the_route_without_it_and_never_runs_a
 fn install_s02_krunkit_is_added_on_a_mac_that_can_use_it_and_left_out_on_request() {
     let mut f = facts("macos-15.1", "aarch64", &["brew"]);
     f.krunkit_eligible = true;
-    assert_eq!(plan_of(&f).steps[0].command, "brew install colima docker krunkit");
+    assert_eq!(
+        plan_of(&f).steps[0].command,
+        "brew install colima docker krunkit"
+    );
     let p = plan(
         &f,
         &PlanContext {
@@ -185,10 +220,19 @@ fn install_s02_the_release_downloads_name_the_files_by_architecture_and_check_th
     let c = &linux.steps[1].command;
     assert!(c.contains("lima-2.3.1-Linux-aarch64.tar.gz"), "{c}");
     assert!(c.contains("colima-Linux-aarch64.sha256sum"), "{c}");
-    assert!(c.contains("sha256sum -c colima-Linux-aarch64.sha256sum"), "{c}");
+    assert!(
+        c.contains("sha256sum -c colima-Linux-aarch64.sha256sum"),
+        "{c}"
+    );
     assert!(c.contains("SHA256SUMS"), "{c}");
-    assert!(c.contains("github.com/abiosoft/colima/releases/download/v0.10.3/"), "{c}");
-    assert!(c.contains("github.com/lima-vm/lima/releases/download/v2.3.1/"), "{c}");
+    assert!(
+        c.contains("github.com/abiosoft/colima/releases/download/v0.10.3/"),
+        "{c}"
+    );
+    assert!(
+        c.contains("github.com/lima-vm/lima/releases/download/v2.3.1/"),
+        "{c}"
+    );
     // The install into ~/.local comes after the check.
     let check = c.find("sha256sum -c colima").unwrap();
     let put = c.find("install -m 755").unwrap();
@@ -205,7 +249,13 @@ fn install_s03_an_administrator_step_runs_the_program_itself_with_pkexec() {
     assert_eq!(spec.program, "pkexec");
     assert_eq!(
         spec.args,
-        ["/usr/bin/apt-get", "install", "-y", "qemu-system-x86", "qemu-utils"]
+        [
+            "/usr/bin/apt-get",
+            "install",
+            "-y",
+            "qemu-system-x86",
+            "qemu-utils"
+        ]
     );
     assert_eq!(spec.stdin, None);
 }
@@ -220,7 +270,10 @@ fn install_s03_without_a_polkit_agent_the_step_opens_a_terminal() {
     assert_eq!(p.primary_label, "Install in a Terminal…");
     match launch_for(None, &p.steps[0], "dev").unwrap() {
         Launch::Terminal { command } => {
-            assert_eq!(command, "sudo apt-get install -y qemu-system-x86 qemu-utils")
+            assert_eq!(
+                command,
+                "sudo apt-get install -y qemu-system-x86 qemu-utils"
+            )
         }
         other => panic!("{other:?}"),
     }
@@ -268,7 +321,14 @@ fn install_s04_on_a_host_every_step_runs_over_ssh_with_its_commands_on_stdin() {
     assert_eq!(spec.program, "ssh");
     assert_eq!(
         spec.args,
-        ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "deploy@nas", "sh -es"]
+        [
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "deploy@nas",
+            "sh -es"
+        ]
     );
     assert_eq!(
         spec.stdin.as_deref(),
@@ -305,7 +365,15 @@ fn install_s04_a_port_goes_into_the_ssh_command() {
     let e = SshEndpoint::parse("deploy@nas:2222").unwrap();
     assert_eq!(
         ssh_args(&e, true, "sudo true"),
-        ["-t", "-o", "ConnectTimeout=10", "-p", "2222", "deploy@nas", "sudo true"]
+        [
+            "-t",
+            "-o",
+            "ConnectTimeout=10",
+            "-p",
+            "2222",
+            "deploy@nas",
+            "sudo true"
+        ]
     );
 }
 
@@ -330,7 +398,7 @@ fn install_s07_too_old_names_the_minimum_and_the_command_by_how_it_was_installed
     assert_eq!(p.title, "Colima 0.5.6 is too old");
     assert_eq!(
         p.line,
-        "Colima 0.5.6 is too old. Colima Desk needs 0.6.0 or newer. Your machines stay as they are."
+        "Colima Desk needs Colima 0.6.0 or newer. Your machines and their containers stay as they are."
     );
     assert_eq!(p.primary_label, "Update in Terminal…");
     assert_eq!(p.update_command.as_deref(), Some("brew upgrade colima"));
@@ -349,7 +417,10 @@ fn install_s16_only_the_missing_part_is_planned() {
     f.qemu = true;
     let p = plan_of(&f);
     assert_eq!(p.case, Some(InstallCase::LimaMissing));
-    assert_eq!(p.line, "Colima is here but Lima, which runs its machines, is not.");
+    assert_eq!(
+        p.line,
+        "Colima is here but Lima, which runs its machines, is not."
+    );
     assert_eq!(p.primary_label, "Install Lima");
     assert_eq!(ids(&p), ["lima"]);
     f.lima = true;
@@ -390,7 +461,9 @@ fn install_s17_kvm_is_its_own_last_administrator_step() {
 fn install_s09_copy_commands_gives_every_step_that_is_not_there_already_with_its_checks() {
     let p = plan_of(&facts("ubuntu-24.04", "x86_64", &["apt-get"]));
     let text = p.commands_text();
-    assert!(text.starts_with("# Step 1: Install QEMU, which runs the machine\nsudo apt-get install"));
+    assert!(
+        text.starts_with("# Step 1: Install QEMU, which runs the machine\nsudo apt-get install")
+    );
     assert!(text.contains("# Step 2: Install Lima 2.3.1 and Colima 0.10.3 into ~/.local"));
     assert!(text.contains("sha256sum -c colima-Linux-x86_64.sha256sum"));
     // The Docker command is there already: no step 3.
@@ -414,7 +487,7 @@ fn install_s07_the_app_never_pipes_a_download_into_a_shell() {
         f.docker_cli = false;
         for s in plan_of(&f).steps {
             if let StepRun::Script { script } = &s.run {
-                assert!(!script.contains("| sh") && !script.contains("| bash"), "{script}");
+                assert!(!pipes_into_a_shell(script), "{script}");
                 assert!(!script.contains("sh -c \"$(curl"), "{script}");
             }
         }
@@ -449,8 +522,21 @@ fn install_s08_the_probe_output_becomes_facts() {
 #[test]
 fn install_s08_the_probe_script_only_reads() {
     let script = probe::PROBE_SCRIPT;
-    for word in ["rm ", "mv ", "install ", "apt", "dnf install", "tee ", "> /", ">>"] {
-        assert!(!script.contains(word), "the probe must not contain {word:?}");
+    for word in [
+        "rm ",
+        "mv ",
+        "install ",
+        "apt-get install",
+        "apt install",
+        "dnf install",
+        "tee ",
+        "> /",
+        ">>",
+    ] {
+        assert!(
+            !script.contains(word),
+            "the probe must not contain {word:?}"
+        );
     }
     assert!(script.contains("sudo -n true"));
 }
@@ -458,9 +544,16 @@ fn install_s08_the_probe_script_only_reads() {
 #[test]
 fn install_s05_a_failed_step_reads_in_plain_words() {
     use super::exec::failure;
-    let e = failure(Some(6), &["curl: (6) Could not resolve host: github.com".into()], false);
+    let e = failure(
+        Some(6),
+        &["curl: (6) Could not resolve host: github.com".into()],
+        false,
+    );
     assert_eq!(e.message, "github.com could not be reached.");
-    assert_eq!(e.recovery.as_deref(), Some("Check the network, then press Retry."));
+    assert_eq!(
+        e.recovery.as_deref(),
+        Some("Check the network, then press Retry.")
+    );
     let e = failure(Some(1), &["colima-Linux-x86_64: FAILED".into()], false);
     assert!(e.message.contains("checksum"));
     let e = failure(Some(255), &[], true);
@@ -473,7 +566,10 @@ fn install_s08_a_release_tag_comes_from_the_redirect_url() {
         super::parse_release_tag("https://github.com/abiosoft/colima/releases/tag/v0.10.3"),
         Some("0.10.3".to_string())
     );
-    assert_eq!(super::parse_release_tag("https://github.com/x/releases"), None);
+    assert_eq!(
+        super::parse_release_tag("https://github.com/x/releases"),
+        None
+    );
 }
 
 #[test]

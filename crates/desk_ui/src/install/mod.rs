@@ -52,4 +52,9 @@ pub const DRIVER_IDS: &[&str] = &[
 ];
 
 /// `--state` names of the install page (Machines and first run accept them).
-pub const STATES: &[&str] = &["install-plan", "install-run", "install-fail", "install-done"];
+pub const STATES: &[&str] = &[
+    "install-plan",
+    "install-run",
+    "install-fail",
+    "install-done",
+];

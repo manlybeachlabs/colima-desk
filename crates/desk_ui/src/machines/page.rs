@@ -356,8 +356,12 @@ impl MachinesView {
         let s = &self.state;
         let d = dispatch.clone();
         let d2 = dispatch.clone();
+        let installing = self.install.clone();
         let subtitle = if s.colima_missing {
-            "Colima is not installed".to_string()
+            installing
+                .as_ref()
+                .map(|v| v.read(cx).subtitle())
+                .unwrap_or_else(|| "Colima is not installed".to_string())
         } else if s.error.is_some() && s.machines.is_empty() {
             "Cannot read the machines".to_string()
         } else if s.load_state_is_loading() {
@@ -365,19 +369,21 @@ impl MachinesView {
         } else {
             s.subtitle()
         };
-        let mut bar = ToolbarSpec::new()
-            .list_item(ToolbarItem::icon(
-                "refresh",
-                "refresh-cw",
-                "Refresh",
-                move |_, _, cx| d(Action::RetryTapped, cx),
-            ))
-            .lead_item(ToolbarItem::icon(
+        let mut bar = ToolbarSpec::new().list_item(ToolbarItem::icon(
+            "refresh",
+            "refresh-cw",
+            "Refresh",
+            move |_, _, cx| d(Action::RetryTapped, cx),
+        ));
+        // Without Colima there is nothing to create a machine with: the install page's last step is Create a Machine…
+        if !s.colima_missing {
+            bar = bar.lead_item(ToolbarItem::icon(
                 "new",
                 "plus",
                 "New Machine",
                 move |_, _, cx| d2(Action::NewTapped, cx),
             ));
+        }
         if let Some(m) = s
             .selected()
             .filter(|_| s.creating.as_deref() != Some(s.selection.as_deref().unwrap_or("")))
@@ -596,6 +602,8 @@ impl MachinesView {
                 &view,
                 |this, _, ev: &crate::install::InstallViewEvent, cx| match ev {
                     crate::install::InstallViewEvent::Installed => {}
+                    // The page's subtitle follows the install ("installing Colima").
+                    crate::install::InstallViewEvent::Changed => cx.notify(),
                     // Colima is there: read the machines again, then the New Machine sheet.
                     crate::install::InstallViewEvent::CreateMachine => {
                         this.install = None;

@@ -415,6 +415,12 @@ impl FirstRunView {
                     .child(again)
                     .child(skip),
             )
+            .children(self.state.colima_missing.then(|| {
+                text_style(div(), TextStyle::Caption)
+                    .text_color(theme.color(&color::TEXT3))
+                    .child("Install… opens the same steps as the Machines page, with every command shown before it runs.")
+                    .test_id("first-run.install-note")
+            }))
             .into_any_element()
     }
 

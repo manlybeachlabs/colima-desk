@@ -206,7 +206,8 @@ fn case_shell_92_view_every_row_opens_and_a_page_the_host_cannot_show_says_why(
             "machines",
             PageId::Machines,
             "machines.notice.no-colima",
-            "This host has no Colima",
+            // v0.3 (O2): Machines on a host without Colima is the install page (`install.primary`), named for the host.
+            "Colima is not installed on prod-1",
             "Install Colima",
         ),
         (
@@ -240,8 +241,14 @@ fn case_shell_92_view_every_row_opens_and_a_page_the_host_cannot_show_says_why(
         );
         let notice = find(id).unwrap_or_else(|| panic!("the notice {id}"));
         assert_eq!(notice.text, title);
-        let button = find(&format!("{row}.notice.primary")).expect("the main button");
-        assert_eq!(button.text, primary);
+        if row == "machines" {
+            // The install page carries its own buttons (the primary is a terminal one when sudo asks a password).
+            assert!(find("install.page").is_some(), "the install page");
+            assert!(find("install.primary").is_some(), "Install Colima");
+        } else {
+            let button = find(&format!("{row}.notice.primary")).expect("the main button");
+            assert_eq!(button.text, primary);
+        }
         assert!(
             find("shell.toast").is_none_or(|t| !t.text.contains("is not")),
             "no refusal toast"
@@ -262,12 +269,11 @@ fn case_shell_92_view_every_row_opens_and_a_page_the_host_cannot_show_says_why(
     press(cx, &chord("7"));
     assert_eq!(page_of(&shell, cx), PageId::Machines);
     assert!(find("machines.notice.no-colima").is_some());
-    // Machines also offers Switch host: it opens the list of connections, and choosing a host keeps the person on the page.
-    assert!(find("toolbar.target.prod-1").is_none(), "the list is shut");
-    click_row(cx, "machines.notice.secondary");
+    // The target chip still opens the list of connections from the install page.
+    click_row(cx, "toolbar.target");
     assert!(
         find("toolbar.target.prod-1").is_some(),
-        "Switch host opens the list of connections"
+        "the chip opens the list of connections"
     );
     assert_eq!(page_of(&shell, cx), PageId::Machines, "and the page stays");
 }
@@ -473,23 +479,13 @@ fn case_shell_97_view_the_window_title_follows_the_page(cx: &mut TestAppContext)
     assert_eq!(title(cx), "Pods — Colima Desk");
 }
 
-/// CASE-SHELL-98 (O4, owner picture 01): the Commands page of a host with no Colima installed offers Install Colima, which opens
-/// Colima's install page, and Check Again beside it.
+/// CASE-SHELL-98 (O4, owner picture 01): the Commands page of a host with no Colima installed offers Install Colima, which opens the
+/// Machines page (v0.3, O2: the install page is there), and Check Again beside it.
 #[gpui::test]
 fn case_shell_98_view_the_commands_page_without_colima_has_an_install_button(
     cx: &mut TestAppContext,
 ) {
-    let opened = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
-    {
-        let opened = opened.clone();
-        cx.update(|cx| {
-            cx.set_global(desk_ui::LinkOpener(std::rc::Rc::new(move |url: &str| {
-                opened.borrow_mut().push(url.to_string());
-                Ok(())
-            })))
-        });
-    }
-    let Opened { cx, .. } = open(cx, PageId::Commands, "no-colima-linux", None);
+    let Opened { shell, cx, .. } = open(cx, PageId::Commands, "no-colima-linux", None);
     let screen = find("commands.not-installed").unwrap_or_else(|| {
         panic!(
             "the not-installed screen: {:?}",
@@ -502,18 +498,9 @@ fn case_shell_98_view_the_commands_page_without_colima_has_an_install_button(
     let install = find("commands.not-installed.primary").expect("Install Colima");
     assert_eq!(install.text, "Install Colima");
     assert!(install.x > check.x, "the suggested action ends the row");
-    cx.simulate_click(
-        gpui::point(
-            px(install.x + install.w / 2.0),
-            px(install.y + install.h / 2.0),
-        ),
-        gpui::Modifiers::none(),
-    );
-    settle(cx);
-    assert_eq!(
-        *opened.borrow(),
-        vec![desk_state::shell::COLIMA_INSTALL_URL.to_string()]
-    );
+    click_row(cx, "commands.not-installed.primary");
+    assert_eq!(page_of(&shell, cx), PageId::Machines);
+    assert!(find("install.page").is_some(), "the install page");
 }
 
 /// CASE-SHELL-98: the Machines page of a host with no Colima installed has an Install Colima button off the Mac (the Mac's own is
@@ -527,11 +514,8 @@ fn case_shell_98_view_the_machines_page_without_colima_has_an_install_button(
         find("machines-not-installed").is_some(),
         "the not-installed page"
     );
-    let id = if std::env::consts::OS == "macos" {
-        "machines-tools-install"
-    } else {
-        "machines-install-colima"
-    };
-    assert!(find(id).is_some(), "{id}");
-    assert!(find("machines-check-again").is_some());
+    // v0.3 (owner O2): the page is the install page (`docs/spec-install-colima.md`), whose primary button is Install Colima.
+    let primary = find("install.primary").expect("Install Colima");
+    assert_eq!(primary.text, "Install Colima");
+    assert!(find("install.check-again").is_some());
 }

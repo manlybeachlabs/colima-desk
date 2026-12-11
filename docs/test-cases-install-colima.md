@@ -27,3 +27,15 @@ ever run), `desk_state` (the reducer on `TcaStore`, over the fake world) and `de
 | install-S20 | Check Again probes and plans again | P1 | `install_s20_check_again_probes_again_and_plans_again` |
 | install-S21 | Nothing runs until the primary button | P0 | `install_s21_nothing_runs_until_the_primary_button` |
 | install-S22 | The page's named states draw | P2 | `install_s22_the_install_states_are_named_by_the_machines_page` |
+
+## Flows (channel driver, `Scripts/ui/rs-flows/`)
+
+| Flow | World | What it proves |
+|---|---|---|
+| `install-apt-run.json` | `no-colima-apt-linux` | The plan page; Tab reaches Install Colima (`expectFocused`); the steps run and the page ends at `Colima 0.10.3 is installed` with Create a Machine… |
+| `install-fail-retry.json` | `no-colima-dnf-linux` | A download fails once; the step stays failed, Tab reaches `Retry from Step N` (`expectFocused`), Retry finishes |
+| `install-remote-terminal.json` | `no-colima-remote-sudo-linux`, `--target docker/ssh://deploy@nas` | On a host whose sudo asks a password the button says `Install in a Terminal…`; Copy Commands |
+| `install-done-create-machine.json` | `no-colima-apt-linux` | After the install, Create a Machine… opens the New Machine sheet |
+| `first-run-install.json` | `no-colima-apt-linux`, page `first_run` | The Colima row's Install… (Tab reaches it) opens the steps in place; Back returns to the engines |
+
+Nothing in these flows runs a real installer: the fake world's steps only pretend.

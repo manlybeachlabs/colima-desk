@@ -179,7 +179,12 @@ pub fn notice(n: &PageNotice) -> Screen {
         }
         return Screen {
             install_host: Some(n.target.clone()),
-            ..Screen::plain(n.id(), "box", &format!("Colima is not installed on {}", n.target), "")
+            ..Screen::plain(
+                n.id(),
+                "box",
+                &format!("Colima is not installed on {}", n.target),
+                "",
+            )
         };
     }
     Screen {
@@ -259,7 +264,17 @@ pub fn draw(
     // Install Colima is the same on every page: it opens the Machines page, where the install page is.
     let press = |g: Go| -> Press {
         match g {
-            Go::InstallColima => press(Go::Machines),
+            // The shell is the window's root: its navigator opens Machines, whichever page drew this screen.
+            Go::InstallColima => Rc::new(|_, window, cx| {
+                if let Some(Some(shell)) = window.root::<crate::Shell>() {
+                    shell
+                        .read(cx)
+                        .navigator()
+                        .open(desk_state::NavigationRequest::page(
+                            desk_state::app::Page::Machines,
+                        ));
+                }
+            }),
             // The notices' new buttons (job J3) do nothing until they are built.
             Go::EnableKubernetes | Go::ShowPods | Go::AddCluster => Rc::new(|_, _, _| {}),
             g => press(g),
@@ -485,6 +500,15 @@ mod tests {
         };
         let sc = notice(&n);
         assert_eq!(sc.id, "machines.notice.no-colima");
+        // v0.3 (O2): on a host the page is the install page itself, named for the host; its buttons are the page's own.
+        assert_eq!(sc.title, "Colima is not installed on prod-1");
+        assert_eq!(sc.install_host.as_deref(), Some("prod-1"));
+        // Commands keeps the notice with the one button, which opens Machines.
+        let n = desk_state::shell::PageNotice {
+            page: desk_state::shell::ShellPage::Commands,
+            ..n
+        };
+        let sc = notice(&n);
         assert_eq!(sc.title, "This host has no Colima");
         assert_eq!(
             sc.primary,
