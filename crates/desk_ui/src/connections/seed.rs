@@ -143,11 +143,24 @@ pub fn state_for(name: Option<&str>, clients: &DeskClients) -> Option<Connection
             s.send(A::Select(s.id("nas")));
             s.send(A::OpenInTerminalPressed(s.id("nas")));
         }
-        "edit-hand" => s.send(A::EditPressed(s.id("prod-1"))),
-        "edit-config" => s.send(A::EditPressed(s.id("nas"))),
-        "edit-tls" => s.send(A::EditPressed(s.id("lab-tls"))),
-        "duplicate" => s.send(A::DuplicatePressed(s.id("nas"))),
+        "edit-hand" => {
+            s.send(A::Select(s.id("prod-1")));
+            s.send(A::EditPressed(s.id("prod-1")));
+        }
+        "edit-config" => {
+            s.send(A::Select(s.id("nas")));
+            s.send(A::EditPressed(s.id("nas")));
+        }
+        "edit-tls" => {
+            s.send(A::Select(s.id("lab-tls")));
+            s.send(A::EditPressed(s.id("lab-tls")));
+        }
+        "duplicate" => {
+            s.send(A::Select(s.id("nas")));
+            s.send(A::DuplicatePressed(s.id("nas")));
+        }
         "duplicate-same" => {
+            s.send(A::Select(s.id("prod-1")));
             s.send(A::DuplicatePressed(s.id("prod-1")));
             s.send(A::edit(EditAction::Binding(desk_state::binding!(
                 desk_state::connections::EditSheet,

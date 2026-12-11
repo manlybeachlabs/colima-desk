@@ -890,11 +890,11 @@ impl ConnectionsView {
             Table::new("connections", &self.table)
                 .columns([
                     Column::new("star", "").width(34.0).sortable(false),
-                    sortable("name", "Name").width(130.0).min_width(90.0).grow(),
-                    sortable("address", "Address").width(150.0),
-                    sortable("status", "Status").width(150.0),
-                    sortable("engine", "Engine").width(150.0),
-                    Column::new("tags", "Tags").width(100.0).sortable(false),
+                    sortable("name", "Name").width(140.0).min_width(110.0).grow(),
+                    sortable("address", "Address").width(140.0),
+                    sortable("status", "Status").width(140.0),
+                    sortable("engine", "Engine").width(120.0),
+                    Column::new("tags", "Tags").width(90.0).sortable(false),
                     sortable("used", "Used").width(58.0),
                 ])
                 .rows(keys)
