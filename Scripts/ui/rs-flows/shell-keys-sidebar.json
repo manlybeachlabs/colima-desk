@@ -139,6 +139,24 @@
    "expectPage": "containers"
   },
   {
+   "note": "Step 0: the Connections page is a row at the foot, before About and Settings, until the connection switcher lands"
+  },
+  {
+   "tabTo": "sidebar.connections"
+  },
+  {
+   "key": "tab"
+  },
+  {
+   "expectFocused": "sidebar.about"
+  },
+  {
+   "key": "tab"
+  },
+  {
+   "expectFocused": "sidebar.settings"
+  },
+  {
    "quit": {}
   }
  ]

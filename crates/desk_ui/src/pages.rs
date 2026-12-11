@@ -1,5 +1,5 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
-//! The page registry. FROZEN: written once by the skeleton job; page jobs never edit this file.
+//! The page registry. FROZEN: written once by the skeleton job; page jobs never edit this file (the switcher job, J1, owns it after Step 0).
 //!
 //! Every page has a folder `src/<page>/` with a `mod.rs` that exports the same three things, and nothing else is known to the app:
 //!
@@ -46,16 +46,14 @@ pub enum Group {
     Docker,
     Kubernetes,
     Colima,
-    Connections,
     General,
 }
 
 impl Group {
-    pub const ALL: [Group; 5] = [
+    pub const ALL: [Group; 4] = [
         Group::Docker,
         Group::Kubernetes,
         Group::Colima,
-        Group::Connections,
         Group::General,
     ];
 
@@ -64,7 +62,6 @@ impl Group {
             Group::Docker => "Docker",
             Group::Kubernetes => "Kubernetes",
             Group::Colima => "Colima",
-            Group::Connections => "Connections",
             Group::General => "General",
         }
     }
@@ -130,7 +127,8 @@ impl PageId {
         }
     }
 
-    /// The sidebar group, `None` for a page that has no sidebar item (the first run).
+    /// The sidebar group, `None` for a page that has no group: the first run (no sidebar item) and Connections (the switcher and Ctrl+0
+    /// reach it; until the switcher lands it has one temporary row at the foot of the sidebar).
     pub fn group(self) -> Option<Group> {
         Some(match self {
             PageId::Containers | PageId::Images | PageId::Volumes | PageId::Networks => {
@@ -138,9 +136,8 @@ impl PageId {
             }
             PageId::Pods | PageId::Services => Group::Kubernetes,
             PageId::Machines | PageId::Commands => Group::Colima,
-            PageId::Connections => Group::Connections,
             PageId::Monitor | PageId::Settings | PageId::About => Group::General,
-            PageId::FirstRun => return None,
+            PageId::Connections | PageId::FirstRun => return None,
         })
     }
 

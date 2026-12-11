@@ -94,6 +94,7 @@ pub fn build(
             updates,
         )),
         system,
+        install: Arc::new(desk_core::install::LiveInstall),
     };
     let backend = Backend::new(engine, spawner, BackendConfig::default());
     let clients = agents.wrap(DeskClients::live(&backend));

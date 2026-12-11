@@ -34,6 +34,13 @@ pub enum Go {
     /// Open the list of connections, to choose another host (a notice's "Switch host"). Only the shell, which owns the list, draws a
     /// screen with it.
     SwitchHost,
+    /// Turn Kubernetes on in the machine the notice names (Pods and Services on a machine with Kubernetes off). Nothing happens until
+    /// the notices are built (job J3).
+    EnableKubernetes,
+    /// Open the Pods page (the Docker pages' notice on a cluster: "Show Pods"). Nothing happens until built (job J3).
+    ShowPods,
+    /// Add a cluster: the Connections page's Kubernetes tab ("Add a Cluster…"). Nothing happens until built (job J3).
+    AddCluster,
     /// Copy this text.
     Copy(&'static str),
     /// A picture only.
@@ -124,6 +131,10 @@ pub fn no_colima(id: impl Into<String>) -> Screen {
 /// The screen for a reason there is no target (`NoTarget`), on the page `page` (its id prefix: `images` gives `images.no-colima`).
 /// `None` while the targets are still being read: the page's own loading line stands.
 pub fn for_no_target(why: &NoTarget, page: &str) -> Option<Screen> {
+    // A Docker page on a cluster has its own notice (the stub has none yet).
+    if let Some(screen) = crate::notices::docker_page_on_cluster(why, page) {
+        return Some(screen);
+    }
     let id = format!("{page}.{}", why.screen());
     match why {
         NoTarget::Loading => None,
@@ -219,6 +230,8 @@ pub fn draw(
             Go::InstallColima => {
                 Rc::new(|_, _, cx| crate::open_link(cx, desk_state::shell::COLIMA_INSTALL_URL))
             }
+            // The notices' new buttons (job J3) do nothing until they are built.
+            Go::EnableKubernetes | Go::ShowPods | Go::AddCluster => Rc::new(|_, _, _| {}),
             g => press(g),
         }
     };

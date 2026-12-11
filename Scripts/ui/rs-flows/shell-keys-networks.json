@@ -16,29 +16,7 @@
    "waitFor": "sidebar.containers"
   },
   {
-   "key": [
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab"
-   ]
+   "tabTo": "networks-table"
   },
   {
    "expectFocused": "networks-table"

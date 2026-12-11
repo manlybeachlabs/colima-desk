@@ -16,22 +16,7 @@
    "waitFor": "sidebar.containers"
   },
   {
-   "key": [
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab"
-   ]
+   "tabTo": "first-run.use-docker"
   },
   {
    "expectFocused": "first-run.use-docker"

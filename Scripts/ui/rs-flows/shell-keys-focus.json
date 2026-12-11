@@ -19,25 +19,7 @@
    "note": "N1: a page button has the keyboard, a chord changes the page, and the window takes the keyboard; every next chord works"
   },
   {
-   "key": [
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab",
-    "tab"
-   ]
+   "tabTo": "volumes-new"
   },
   {
    "expectFocused": "volumes-new"

@@ -51,6 +51,7 @@ impl DeskClientsLive for DeskClients {
             operations: backend.operations(),
             settings: e.settings,
             system: e.system,
+            install: e.install,
         }
     }
 }

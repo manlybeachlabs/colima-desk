@@ -389,4 +389,6 @@ pub struct DeskClients {
     pub operations: Arc<dyn Operations>,
     pub settings: Arc<dyn Settings>,
     pub system: Arc<dyn System>,
+    /// Install Colima (probe, plan, run a step); a stub until the install job lands.
+    pub install: Arc<dyn Install>,
 }

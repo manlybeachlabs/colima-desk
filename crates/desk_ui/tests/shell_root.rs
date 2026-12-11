@@ -148,11 +148,11 @@ fn case_shell_90_view_the_window_runs_the_root_reducer(app: &mut TestAppContext)
     });
 }
 
-/// CASE-SHELL-91 (N8): a changed connection reaches the sidebar and the chip's menu at once; no restart, no page change.
+/// CASE-SHELL-91 (N8): a changed connection reaches the chip's menu at once; no restart, no page change. (The sidebar no longer lists
+/// connections: design O1.)
 #[gpui::test]
 fn case_shell_91_view_adding_a_host_puts_a_row_in_the_sidebar(cx: &mut TestAppContext) {
     let Opened { shell, cx, world } = open(cx, PageId::Connections, "remote", None);
-    assert!(find("shell.conn.deploy-10-0-0-9").is_none());
     let host = Connection::new(
         "deploy@10.0.0.9",
         TargetKind::Docker {
@@ -168,10 +168,6 @@ fn case_shell_91_view_adding_a_host_puts_a_row_in_the_sidebar(cx: &mut TestAppCo
         s.navigator().open(NavigationRequest::refresh_targets())
     });
     settle(cx);
-    assert!(
-        find("shell.conn.deploy-10-0-0-9").is_some(),
-        "a sidebar row"
-    );
     assert_eq!(page_of(&shell, cx), PageId::Connections, "the page stays");
     // The chip's menu lists it too.
     shell.update(cx, |s, cx| s.act(ShellAction::PickerTapped, cx));
@@ -459,28 +455,6 @@ fn case_shell_95_view_the_connections_toolbar_has_the_target_chip(cx: &mut TestA
     );
     settle(cx);
     assert!(find("toolbar.target.menu").is_some());
-}
-
-/// CASE-SHELL-96 (L-new 7): the check of the chosen connection shows on every page.
-#[gpui::test]
-fn case_shell_96_view_the_check_of_the_chosen_connection_shows_on_every_page(
-    cx: &mut TestAppContext,
-) {
-    for page in [
-        PageId::Containers,
-        PageId::Images,
-        PageId::Volumes,
-        PageId::Networks,
-        PageId::Monitor,
-        PageId::Connections,
-    ] {
-        let Opened { .. } = open(cx, page, "remote", Some("docker/ssh://deploy@prod-1"));
-        assert!(
-            find("shell.conn.prod-1.chosen").is_some(),
-            "{}: the chosen connection has its check",
-            page.id()
-        );
-    }
 }
 
 /// CASE-SHELL-97 (O5): the window's title is the page and the app's name, and follows the page.

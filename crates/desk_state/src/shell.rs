@@ -730,6 +730,8 @@ pub enum ShellAction {
     Picker(PresentationAction<PickerAction>),
     DockerChipTapped,
     DockerPopover(PresentationAction<DockerPopoverAction>),
+    /// Open the connection switcher (a notice's "Switch Host…", Ctrl+Shift+O). Nothing opens until the switcher is built (job J1).
+    OpenSwitcher,
     /// "Use <machine> for docker commands" finished (`Err`: the words of the failure).
     DockerSwitched(Result<String, DeskError>),
     /// "Start <machine>" from the popover while docker waits for it.
@@ -1014,6 +1016,7 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
             state.toast = None;
             Effect::none()
         }
+        ShellAction::OpenSwitcher => Effect::none(),
         // Presented actions the shell has nothing more to do for, and the window's own delegate.
         ShellAction::Picker(_) | ShellAction::DockerPopover(_) | ShellAction::Delegate(_) => {
             Effect::none()

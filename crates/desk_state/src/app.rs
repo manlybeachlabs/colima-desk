@@ -9,6 +9,7 @@
 //! `target`) and stopped when its view is dropped (`EffectRunner`'s `Drop`). `desk_ui/tests/runtime.rs` counts what is left running after
 //! page round trips; `desk_state/tests/root.rs` proves that the pages' state follows the root's handle.
 
+use crate::install::{self, InstallAction, InstallState};
 use crate::shell::{self, ShellAction, ShellState};
 use crate::{case_path, Effect, Reduce, Reducer, ReducerExt, Scope};
 use desk_model::{Appearance, Capabilities, ConnectionStatus, DeskError, TargetId};
@@ -177,6 +178,8 @@ fn fit_page(state: &mut AppState) {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct RootState {
     pub shell: ShellState,
+    /// The install flow (Install Colima); empty until the install job builds it.
+    pub install: InstallState,
     /// `--target <id>`: chosen once, when the targets are loaded and it is among them (a connection removed since is not chosen).
     pub start_target: Option<TargetId>,
 }
@@ -185,6 +188,7 @@ impl RootState {
     pub fn new(shell: ShellState) -> Self {
         Self {
             shell,
+            install: InstallState::default(),
             start_target: None,
         }
     }
@@ -201,6 +205,7 @@ pub enum RootAction {
     /// The window opened: the shell loads, the first page appears.
     OnAppear,
     Shell(ShellAction),
+    Install(InstallAction),
 }
 
 /// What the root does after the shell's own reducer, on every action.
@@ -223,7 +228,7 @@ fn root_logic(state: &mut RootState, action: RootAction) -> Effect<RootAction> {
             }
             Effect::merge(effects)
         }
-        RootAction::Shell(_) => Effect::none(),
+        RootAction::Shell(_) | RootAction::Install(_) => Effect::none(),
     }
 }
 
@@ -234,5 +239,10 @@ pub fn root_reducer() -> impl Reducer<State = RootState, Action = RootAction> {
         case_path!(RootAction::Shell),
         shell::reducer(),
     )
+    .then(Scope::new(
+        |s: &mut RootState| &mut s.install,
+        case_path!(RootAction::Install),
+        Reduce::new(install::reduce),
+    ))
     .then(Reduce::new(root_logic))
 }
