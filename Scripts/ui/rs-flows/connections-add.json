@@ -61,7 +61,7 @@
    "press": "connections.sheet.test"
   },
   {
-   "waitFor": "connections.sheet.test-result"
+   "waitFor": "connections.sheet.result.nas"
   },
   {
    "pictures": {
@@ -79,7 +79,13 @@
    "waitFor": "connections-row-nas"
   },
   {
-   "press": "connections.detail.remove"
+   "press": "connections.detail.more"
+  },
+  {
+   "waitFor": "linux.menu.remove"
+  },
+  {
+   "press": "linux.menu.remove"
   },
   {
    "waitFor": "connections.alert.remove"
@@ -91,7 +97,7 @@
    "expectAbsent": "connections.alert.remove"
   },
   {
-   "note": "N8: the host just added is a row of the chip menu at once, and its detail has Use (the sidebar lists no connections)"
+   "note": "N8: the host just added is a row of the chip menu at once, and its detail has Use (the sidebar lists no connections); Use keeps the page"
   },
   {
    "press": "toolbar.target"
@@ -109,7 +115,7 @@
    "press": "connections.detail.use"
   },
   {
-   "expectPage": "containers"
+   "expectPage": "connections"
   },
   {
    "expectText": {

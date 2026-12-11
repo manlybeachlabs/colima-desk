@@ -270,6 +270,16 @@ pub fn add_sheet(
                             )
                             .into_any_element()
                         };
+                        let result_id = format!("connections.sheet.result.{}", h.alias);
+                        // A click on the name or the address of a host ticks it, as a click on its box does.
+                        let tick_row = {
+                            let me = me.downgrade();
+                            let alias = h.alias.clone();
+                            Rc::new(move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut gpui::App| {
+                                let alias = alias.clone();
+                                me.update(cx, |this, cx| this.dispatch(A::sheet(SheetAction::SshTicked(alias)), cx)).ok();
+                            })
+                        };
                         let result: Option<AnyElement> = match &test {
                             TestState::Idle => None,
                             TestState::Testing => Some(
@@ -297,6 +307,18 @@ pub fn add_sheet(
                                     .into_any_element(),
                             ),
                         };
+                        let result_text = match &test {
+                            TestState::Idle => String::new(),
+                            TestState::Testing => "Testing…".to_string(),
+                            TestState::Done(r) => match r.reachability {
+                                Reachability::Reachable { latency_ms } => format!("Reachable · {latency_ms} ms"),
+                                _ => "Reachable".to_string(),
+                            },
+                            TestState::Failed(e) => e.message.clone(),
+                        };
+                        let result = result.map(|r| {
+                            div().flex_none().child(r).test_id(result_id).text(result_text).into_any_element()
+                        });
                         list = list.child(
                             div()
                                 .h(px(34.0))
@@ -315,7 +337,9 @@ pub fn add_sheet(
                                         .flex_none()
                                         .truncate()
                                         .text_color(theme.color(name_ink))
-                                        .child(h.alias.clone()),
+                                        .child(h.alias.clone())
+                                        .id(SharedString::from(format!("connections-host-name-{}", h.alias)))
+                                        .when(!pattern && !added, |d| d.cursor_pointer().on_click({ let t = tick_row.clone(); move |e, w, cx| t(e, w, cx) })),
                                 )
                                 .child(
                                     text_style(div(), TextStyle::Body)
@@ -323,7 +347,9 @@ pub fn add_sheet(
                                         .min_w_0()
                                         .truncate()
                                         .text_color(theme.color(&color::TEXT2))
-                                        .child(host_address(h)),
+                                        .child(host_address(h))
+                                        .id(SharedString::from(format!("connections-host-address-{}", h.alias)))
+                                        .when(!pattern && !added, |d| d.cursor_pointer().on_click({ let t = tick_row.clone(); move |e, w, cx| t(e, w, cx) })),
                                 )
                                 .children(result)
                                 .when(added, |d| {

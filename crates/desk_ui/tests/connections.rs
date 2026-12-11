@@ -98,13 +98,16 @@ fn connections_s29_ids_are_drawn(cx: &mut TestAppContext) {
         "page.connections",
         "connections-add",
         "connections-refresh",
-        "connections-search",
+        "connections.search",
         "connections.tag.all",
         "connections-list",
         "connections.detail",
         "connections.detail.edit",
         "connections.detail.test",
-        "connections.detail.remove",
+        "connections.detail.use",
+        "connections.detail.more",
+        "connections.group",
+        "connections.sort",
         "connections-row-prod-1",
         "connections-row-gke-prod",
         "connections-row-prod-1-star",
@@ -122,8 +125,15 @@ fn connections_s29_ids_are_drawn(cx: &mut TestAppContext) {
 #[gpui::test]
 fn connections_s30_every_state_draws(cx: &mut TestAppContext) {
     for state in desk_ui::connections::STATES {
-        eprintln!("DBGS {state}");
-        let (_shell, vcx) = open(cx, "remote", Some(state));
+        // The states of the management of many hosts are made on the world of 54 connections.
+        let many = [
+            "sort-status", "sort-used", "group-kind", "group-none", "chip-unreachable", "chip-ci", "search", "select-nas",
+            "select-prod-db", "menu-more", "menu-group", "menu-sort", "copied", "terminal", "edit-hand", "edit-config", "edit-tls",
+            "duplicate", "duplicate-same", "remove-many", "remove-many-prod", "select-several", "add-ssh-ticked",
+            "add-ssh-ticked-tested", "add-ssh-filter",
+        ]
+        .contains(state);
+        let (_shell, vcx) = open(cx, if many { "busy-54-linux" } else { "remote" }, Some(state));
         let table = ids(vcx);
         assert!(
             table.iter().any(|e| e.id == "page.connections"),
@@ -137,6 +147,16 @@ fn connections_s30_every_state_draws(cx: &mut TestAppContext) {
             "no-match" => "connections.no-match",
             "banner" => "connections.banner",
             "unreachable" | "token-expired" => "connections.detail.error",
+            "menu-more" => "connections.detail.more-menu",
+            "menu-group" => "connections.group-menu",
+            "menu-sort" => "connections.sort-menu",
+            "copied" | "terminal" => "connections.detail.info",
+            "edit-hand" | "edit-config" | "edit-tls" | "duplicate" | "duplicate-same" => "connections.edit.save",
+            "remove-many" | "remove-many-prod" => "connections.alert.remove",
+            "add-ssh-ticked" | "add-ssh-ticked-tested" | "add-ssh-filter" => "connections.sheet.add",
+            "sort-status" | "sort-used" | "group-kind" | "group-none" | "chip-unreachable" | "chip-ci" | "search"
+            | "select-several" => "connections-list",
+            "select-nas" | "select-prod-db" => "connections.detail",
             s if s.starts_with("add-") => "connections.sheet.add",
             _ => "connections-row-prod-1",
         };
@@ -158,9 +178,9 @@ fn connections_s22_add_ssh(cx: &mut TestAppContext) {
     let table = ids(vcx);
     let result = table
         .iter()
-        .find(|e| e.id == "connections.sheet.test-result")
-        .expect("the test result");
-    assert!(result.text.contains("Docker 28.4.0"), "{}", result.text);
+        .find(|e| e.id == "connections.sheet.result.nas")
+        .expect("the test result beside the host");
+    assert!(result.text.contains("Reachable"), "{}", result.text);
     click(vcx, "connections.sheet.add");
     assert!(!has(vcx, "connections.sheet.add"), "the sheet should close");
     assert!(has(vcx, "connections-row-nas"));
@@ -169,12 +189,39 @@ fn connections_s22_add_ssh(cx: &mut TestAppContext) {
 #[gpui::test]
 fn connections_s12_remove_confirm_and_cancel(cx: &mut TestAppContext) {
     let (_shell, vcx) = open(cx, "remote", None);
-    click(vcx, "connections.detail.remove");
+    // Remove… sits in the detail's ⋯ menu.
+    click(vcx, "connections.detail.more");
+    click(vcx, "linux.menu.remove");
     assert!(has(vcx, "connections.alert.remove"));
     click(vcx, "connections.alert.cancel");
     assert!(has(vcx, "connections-row-prod-1"));
-    click(vcx, "connections.detail.remove");
+    click(vcx, "connections.detail.more");
+    click(vcx, "linux.menu.remove");
     click(vcx, "connections.alert.remove");
     assert!(gone(vcx, "connections.alert.remove"));
     assert!(gone(vcx, "connections-row-prod-1"));
+}
+
+#[gpui::test]
+fn connections_s56_many_hosts_states_draw(cx: &mut TestAppContext) {
+    // 54 connections: the table draws the rows that are on screen, not all of them.
+    let (_shell, vcx) = open(cx, "busy-54-linux", None);
+    let table = ids(vcx);
+    let rows = table
+        .iter()
+        .filter(|e| e.id.starts_with("connections-row-") && !e.id.ends_with("-star"))
+        .count();
+    assert!(rows >= 8, "the first screen has rows: {rows}");
+    assert!(rows < 30, "only the rows on screen are drawn: {rows} of 54");
+    for id in ["connections.search", "connections.tag.all", "connections.group", "connections.sort", "connections-list"] {
+        assert!(table.iter().any(|e| e.id == id), "{id} is not drawn");
+    }
+    // The chips show their counts.
+    let all = table.iter().find(|e| e.id == "connections.tag.all").unwrap();
+    assert!(all.text.contains("All 54"), "{}", all.text);
+    // Each state of the page draws on the world of 54.
+    for state in ["sort-status", "group-kind", "menu-more", "edit-config", "remove-many-prod", "add-ssh-ticked"] {
+        let (_shell, vcx) = open(cx, "busy-54-linux", Some(state));
+        assert!(has(vcx, "page.connections"), "{state}: no page");
+    }
 }

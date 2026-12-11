@@ -194,7 +194,13 @@ impl ConnectionsView {
             edit_socket,
             host_filter,
             ssh_tag,
-            menu: None,
+            // The pictures of the menus: the state names the menu that is open.
+            menu: match env.state.as_deref() {
+                Some("menu-more") => Some(Menu::More),
+                Some("menu-group") => Some(Menu::Group),
+                Some("menu-sort") => Some(Menu::Sort),
+                _ => None,
+            },
             type_ahead: (String::new(), None),
             fleet,
             focus: cx.focus_handle(),
