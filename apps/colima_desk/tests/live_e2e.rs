@@ -257,12 +257,12 @@ fn case_wire_90_no_flag_starts_on_live_clients_and_lists_the_fake_tools_containe
     // Rows of the golden file; the world of the demo (busy-20) has none of these names, so this is the live engine.
     assert!(s.find("containers.row.shop-db-1").is_some());
     assert!(s.find("containers.row.blog-app-1").is_some());
-    // The target chip names the machine the fake colima lists.
+    // The engine picker names the machine the fake colima lists.
     assert!(
-        s.find("toolbar.target")
+        s.find("toolbar.engine")
             .is_some_and(|e| e.text.contains("default")),
         "{:?}",
-        s.find("toolbar.target")
+        s.find("toolbar.engine")
     );
     let _ = &rig.dir;
 }

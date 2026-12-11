@@ -25,31 +25,31 @@
    "key": "tab"
   },
   {
-   "expectFocused": "toolbar.target"
+   "expectFocused": "toolbar.engine"
   },
   {
    "key": "enter"
   },
   {
-   "waitFor": "toolbar.target.menu"
+   "waitFor": "toolbar.engine.menu"
   },
   {
-   "expectFocused": "toolbar.target.default"
+   "expectFocused": "toolbar.engine.default"
   },
   {
-   "expectNotFocused": "toolbar.target"
+   "expectNotFocused": "toolbar.engine"
   },
   {
    "key": "down"
   },
   {
-   "expectFocused": "toolbar.target.work"
+   "expectFocused": "toolbar.engine.work"
   },
   {
    "key": "up"
   },
   {
-   "expectFocused": "toolbar.target.default"
+   "expectFocused": "toolbar.engine.default"
   },
   {
    "key": [
@@ -64,7 +64,7 @@
    ]
   },
   {
-   "waitFor": "toolbar.target.menu"
+   "waitFor": "toolbar.engine.menu"
   },
   {
    "expectNotFocused": "images-refresh"
@@ -76,34 +76,34 @@
    "key": "escape"
   },
   {
-   "expectAbsent": "toolbar.target.menu"
+   "expectAbsent": "toolbar.engine.menu"
   },
   {
-   "expectFocused": "toolbar.target"
+   "expectFocused": "toolbar.engine"
   },
   {
    "key": "space"
   },
   {
-   "waitFor": "toolbar.target.menu"
+   "waitFor": "toolbar.engine.menu"
   },
   {
-   "expectFocused": "toolbar.target.default"
+   "expectFocused": "toolbar.engine.default"
   },
   {
    "key": "escape"
   },
   {
-   "expectAbsent": "toolbar.target.menu"
+   "expectAbsent": "toolbar.engine.menu"
   },
   {
-   "expectFocused": "toolbar.target"
+   "expectFocused": "toolbar.engine"
   },
   {
    "key": "enter"
   },
   {
-   "waitFor": "toolbar.target.menu"
+   "waitFor": "toolbar.engine.menu"
   },
   {
    "key": [
@@ -112,16 +112,16 @@
    ]
   },
   {
-   "expectAbsent": "toolbar.target.menu"
+   "expectAbsent": "toolbar.engine.menu"
   },
   {
    "expectText": {
-    "id": "toolbar.target",
+    "id": "toolbar.engine",
     "contains": "work"
    }
   },
   {
-   "expectFocused": "toolbar.target"
+   "expectFocused": "toolbar.engine"
   },
   {
    "quit": {}

@@ -444,7 +444,7 @@ Feature: The window's reducer and the second review's shell items (Rust)
     When the text matches nothing and is no address
     Then the popover says "No connection matches" and keeps Add Remote Host… and Manage Connections…
     And with more than 12 connections, Hosts and Clusters become one Recent section (the five used last, in this window) and a last row
-      "Show all 54 connections…" that moves the keyboard to the filter; the filter looks through all of them
+      "Show all 54 connections…" that lists every connection (the keyboard stays in the filter); the filter looks through all of them
     And opening the popover tests every row whose answer is older than 60 s, four at a time, each showing "Connecting…" with a grey dot until it
       answers; choosing a row never waits for its test
 

@@ -1,0 +1,164 @@
+{
+ "name": "shell-switcher-open",
+ "tags": [
+  "shell",
+  "switcher",
+  "keyboard"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "remote",
+    "page": "containers",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "shell.switcher"
+  },
+  {
+   "note": "shell-S75/S76: the button names the connection and how it is; shut at first"
+  },
+  {
+   "expectText": {
+    "id": "shell.switcher",
+    "contains": "This "
+   }
+  },
+  {
+   "expectText": {
+    "id": "shell.switcher",
+    "contains": "·"
+   }
+  },
+  {
+   "expectAbsent": "shell.switcher-menu"
+  },
+  {
+   "note": "shell-S77: Tab reaches the button, Enter opens the popover with the filter focused and a row per connection"
+  },
+  {
+   "tabTo": "shell.switcher"
+  },
+  {
+   "expectFocused": "shell.switcher"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "shell.switcher-menu"
+  },
+  {
+   "expectFocused": "shell.switcher-filter"
+  },
+  {
+   "waitFor": "shell.switcher.computer"
+  },
+  {
+   "waitFor": "shell.switcher.prod-1"
+  },
+  {
+   "waitFor": "shell.switcher.gke-prod"
+  },
+  {
+   "waitFor": "shell.switcher.add-host"
+  },
+  {
+   "waitFor": "shell.switcher.manage"
+  },
+  {
+   "expectText": {
+    "id": "shell.switcher-highlight",
+    "contains": "This "
+   }
+  },
+  {
+   "note": "the arrows move the highlight while the keyboard stays in the filter; Return chooses; the page stays"
+  },
+  {
+   "key": "down"
+  },
+  {
+   "expectText": {
+    "id": "shell.switcher-highlight",
+    "contains": "prod-1"
+   }
+  },
+  {
+   "expectFocused": "shell.switcher-filter"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "expectAbsent": "shell.switcher-menu"
+  },
+  {
+   "expectText": {
+    "id": "shell.switcher",
+    "contains": "prod-1"
+   }
+  },
+  {
+   "expectText": {
+    "id": "shell.toast",
+    "text": "Showing prod-1"
+   }
+  },
+  {
+   "expectPage": "containers"
+  },
+  {
+   "note": "Escape shuts it and gives the keyboard back to the button"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "shell.switcher-menu"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectAbsent": "shell.switcher-menu"
+  },
+  {
+   "expectFocused": "shell.switcher"
+  },
+  {
+   "note": "a click opens it too; typing narrows the list"
+  },
+  {
+   "press": "shell.switcher"
+  },
+  {
+   "waitFor": "shell.switcher-menu"
+  },
+  {
+   "type": "build"
+  },
+  {
+   "waitFor": "shell.switcher.build-box"
+  },
+  {
+   "expectAbsent": "shell.switcher.gke-prod"
+  },
+  {
+   "expectText": {
+    "id": "shell.switcher-highlight",
+    "contains": "build-box"
+   }
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectAbsent": "shell.switcher-menu"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

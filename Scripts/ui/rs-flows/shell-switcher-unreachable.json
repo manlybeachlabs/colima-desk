@@ -1,0 +1,128 @@
+{
+ "name": "shell-switcher-unreachable",
+ "tags": [
+  "shell",
+  "switcher",
+  "notices"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "remote",
+    "page": "containers",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "shell.switcher"
+  },
+  {
+   "note": "shell-S71: a host that does not answer is chosen anyway; the page stays and says why, with three ways on"
+  },
+  {
+   "press": "shell.switcher"
+  },
+  {
+   "waitFor": "shell.switcher.staging-2"
+  },
+  {
+   "press": "shell.switcher.staging-2"
+  },
+  {
+   "waitFor": "containers.notice.unreachable"
+  },
+  {
+   "expectText": {
+    "id": "containers.notice.unreachable",
+    "contains": "staging-2 is unreachable"
+   }
+  },
+  {
+   "expectText": {
+    "id": "shell.switcher",
+    "contains": "staging-2"
+   }
+  },
+  {
+   "expectPage": "containers"
+  },
+  {
+   "waitFor": "containers.notice.unreachable.test-again"
+  },
+  {
+   "waitFor": "containers.notice.unreachable.switch"
+  },
+  {
+   "waitFor": "containers.notice.unreachable.edit"
+  },
+  {
+   "note": "Test Again asks the host again; it still does not answer, so the notice stays"
+  },
+  {
+   "press": "containers.notice.unreachable.test-again"
+  },
+  {
+   "waitFor": "containers.notice.unreachable"
+  },
+  {
+   "note": "every engine page says the same"
+  },
+  {
+   "press": "sidebar.images"
+  },
+  {
+   "waitFor": "images.notice.unreachable"
+  },
+  {
+   "expectPage": "images"
+  },
+  {
+   "press": "sidebar.networks"
+  },
+  {
+   "waitFor": "networks.notice.unreachable"
+  },
+  {
+   "note": "Switch Host… opens the popover; This computer clears the notice and the page stays"
+  },
+  {
+   "press": "networks.notice.unreachable.switch"
+  },
+  {
+   "waitFor": "shell.switcher-menu"
+  },
+  {
+   "press": "shell.switcher.computer"
+  },
+  {
+   "expectAbsent": "shell.switcher-menu"
+  },
+  {
+   "expectAbsent": "networks.notice.unreachable"
+  },
+  {
+   "expectPage": "networks"
+  },
+  {
+   "note": "Edit Connection… opens Connections"
+  },
+  {
+   "press": "shell.switcher"
+  },
+  {
+   "press": "shell.switcher.staging-2"
+  },
+  {
+   "waitFor": "networks.notice.unreachable.edit"
+  },
+  {
+   "press": "networks.notice.unreachable.edit"
+  },
+  {
+   "expectPage": "connections"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

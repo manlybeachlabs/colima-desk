@@ -17,8 +17,8 @@
   },
   {
    "expectText": {
-    "id": "toolbar.target",
-    "text": "default"
+    "id": "toolbar.engine",
+    "contains": "default"
    }
   },
   {
@@ -62,8 +62,8 @@
   },
   {
    "expectText": {
-    "id": "toolbar.target",
-    "text": "default"
+    "id": "toolbar.engine",
+    "contains": "default"
    }
   },
   {

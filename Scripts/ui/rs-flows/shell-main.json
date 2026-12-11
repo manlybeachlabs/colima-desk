@@ -16,29 +16,35 @@
   },
   {
    "expectText": {
-    "id": "toolbar.target",
-    "text": "default"
+    "id": "shell.switcher",
+    "contains": "This "
    }
   },
   {
-   "press": "toolbar.target"
+   "expectText": {
+    "id": "toolbar.engine",
+    "contains": "default"
+   }
   },
   {
-   "waitFor": "toolbar.target.menu"
+   "press": "shell.switcher"
   },
   {
-   "waitFor": "toolbar.target.gke-prod"
+   "waitFor": "shell.switcher-menu"
   },
   {
-   "press": "toolbar.target.prod-1"
+   "waitFor": "shell.switcher.gke-prod"
   },
   {
-   "expectAbsent": "toolbar.target.menu"
+   "press": "shell.switcher.prod-1"
+  },
+  {
+   "expectAbsent": "shell.switcher-menu"
   },
   {
    "expectText": {
-    "id": "toolbar.target",
-    "text": "prod-1"
+    "id": "shell.switcher",
+    "contains": "prod-1"
    }
   },
   {
@@ -51,18 +57,24 @@
    "expectPage": "containers"
   },
   {
-   "press": "toolbar.target"
+   "note": "the page stays when the connection changes (S63); a cluster has no Docker engine, so Containers shows its notice"
   },
   {
-   "press": "toolbar.target.kind-dev"
+   "press": "shell.switcher"
   },
   {
-   "waitFor": "page.pods"
+   "press": "shell.switcher.kind-dev"
+  },
+  {
+   "waitFor": "containers.notice.no-docker"
+  },
+  {
+   "expectPage": "containers"
   },
   {
    "expectText": {
-    "id": "toolbar.target",
-    "text": "kind-dev"
+    "id": "shell.switcher",
+    "contains": "kind-dev"
    }
   },
   {
@@ -82,14 +94,14 @@
   },
   {
    "expectText": {
-    "id": "toolbar.target",
-    "text": "kind-dev"
+    "id": "shell.switcher",
+    "contains": "kind-dev"
    }
   },
   {
    "expectText": {
-    "id": "toolbar.target",
-    "text": "kind-dev"
+    "id": "shell.switcher",
+    "contains": "kind-dev"
    }
   },
   {

@@ -31,6 +31,8 @@ struct Inner {
     navigator: Navigator,
     /// The page was built for an ask to open its Add connection sheet (first run's "Add a Remote Host…").
     open_add: bool,
+    /// The address typed in the switcher's field for that ask ("Add deploy@203.0.113.7 as an SSH host…"): the sheet starts with it.
+    add_address: Option<String>,
 }
 
 /// What a page may put in the toolbar row.
@@ -53,6 +55,15 @@ impl ToolbarSlots {
 
     pub(crate) fn set_open_add(&self, open_add: bool) {
         self.inner.borrow_mut().open_add = open_add;
+    }
+
+    pub(crate) fn set_add_address(&self, address: Option<String>) {
+        self.inner.borrow_mut().add_address = address;
+    }
+
+    /// The address to start the Add connection sheet with (shell-S77): set only with [`ToolbarSlots::open_add_asked`].
+    pub fn add_address(&self) -> Option<String> {
+        self.inner.borrow().add_address.clone()
     }
 
     /// Whether the shell built this page because something asked for its Add connection sheet (shell-S69): the Connections page opens

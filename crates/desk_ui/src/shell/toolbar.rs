@@ -1,12 +1,14 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
-//! The toolbar row (shell-S68) and the target picker with its popovers (shell-S62, S63, S41, S53), laid out as the Swift app's.
+//! The toolbar row (shell-S68) and the engine picker with its popovers (shell-S62, S41, S53), laid out as the Swift app's.
 //!
-//! Row (52 high, the page's own background, a hairline under it): the title and under it one line, `target ▾ · docker chip · the page's
-//! subtitle`; the page's round buttons at 356 from the content's left; the page's search field and the round Open in New Window button
-//! at the right end. Ids: `toolbar`, `toolbar.title`, `toolbar.target` (the picker's label; its text is the target's name),
-//! `toolbar.subtitle`, `toolbar.actions`, `toolbar.search`, `toolbar.open-window`, `toolbar.docker` (the docker chip: its text is what it
-//! says), `toolbar.docker.menu`, `toolbar.docker.use`, `toolbar.docker.start`, `toolbar.target.menu`, `toolbar.target.<slug>` (a row of
-//! the picker), `toolbar.target.use.<slug>`, `toolbar.target.retry`, `toolbar.target.new-machine`, `toolbar.target.manage`.
+//! Row (52 high, the page's own background, a hairline under it): the title and under it one line, `connection · engine picker ·
+//! docker chip · the page's subtitle`; the page's round buttons at 356 from the content's left; the page's search field and the round
+//! Open in New Window button at the right end. While the sidebar is folded the compact connection switcher follows the round toggle.
+//! Ids: `toolbar`, `toolbar.title`, `toolbar.connection` (the connection's name in the subtitle), `toolbar.engine` (the picker's label on
+//! this computer; its text is the machine's name), `toolbar.subtitle`, `toolbar.actions`, `toolbar.search`, `toolbar.open-window`,
+//! `toolbar.docker` (the docker chip: its text is what it says), `toolbar.docker.menu`, `toolbar.docker.use`, `toolbar.docker.start`,
+//! `toolbar.engine.menu`, `toolbar.engine.<slug>` (a row of the picker), `toolbar.engine.use.<slug>`, `toolbar.engine.new-machine`,
+//! `toolbar.engine.manage`.
 
 use super::{act_on_enter, dot_tone, sidebar, slug, Shell};
 use castle_kit::text_fit::text_width;
@@ -18,7 +20,6 @@ use castle_kit::{
 use castle_tokens::{color, metrics, TextStyle};
 use desk_state::shell::{
     reachability_words, DockerChip, DockerPopoverAction, PickerAction, ShellAction, ShellPage,
-    TargetGroup, TargetsLoad,
 };
 use desk_state::PresentationAction;
 use gpui::{div, prelude::*, px, AnyElement, Context, ElementId, FontWeight, SharedString, Window};
@@ -39,38 +40,19 @@ const SEARCH_RESERVE: f32 = 228.0;
 /// Where the title starts with the sidebar open: 20 past its edge (shell-S52).
 const TITLE_LEFT: f32 = 19.0;
 
-/// What the picker's label says: the target's name, or a word for the states without one.
-pub fn chip_words(shell: &Shell) -> (String, Tone, Option<String>) {
+/// What the engine picker's label says: the engine's name, its dot and, when it does not run, its state in words. `None` when this
+/// connection has no picker: a host, a cluster, a computer with no Colima machine, or no engine chosen.
+pub fn engine_words(shell: &Shell) -> Option<(String, Tone, Option<String>)> {
     let s = &shell.root.shell;
-    match (&s.load, s.selected()) {
-        (_, Some(t)) => {
-            let note = (!t.reachability.is_reachable()).then(|| reachability_words(t));
-            (t.connection.name.clone(), dot_tone(t), note)
-        }
-        (TargetsLoad::Loading, None) => ("Loading…".into(), Tone::Accent, None),
-        (TargetsLoad::Failed(e), None) => (
-            if e.code == desk_model::ErrorCode::ColimaNotInstalled {
-                "Colima not installed"
-            } else {
-                "Machines unavailable"
-            }
-            .into(),
-            Tone::Orange,
-            None,
-        ),
-        (TargetsLoad::Loaded, None) => ("No machine".into(), Tone::Gray, None),
+    if s.current_conn() != desk_state::shell::ConnId::Computer {
+        return None;
     }
-}
-
-/// The words of the picker's header: "Show containers of", "Show pods of".
-fn header_words(page: ShellPage) -> String {
-    use ShellPage::*;
-    match page {
-        Containers | Volumes | Images | Networks | Pods | Services => {
-            format!("Show {} of", page.id())
-        }
-        _ => "Show pages of".to_string(),
-    }
+    let has_machine = s
+        .computer_engines()
+        .any(|t| matches!(t.connection.kind, desk_model::TargetKind::Colima { .. }));
+    let t = s.selected().filter(|_| has_machine)?;
+    let note = (!t.reachability.is_reachable()).then(|| reachability_words(t));
+    Some((t.connection.name.clone(), dot_tone(t), note))
 }
 
 fn docker_tag(words: &str, theme: &castle_kit::Theme) -> gpui::Div {
@@ -173,11 +155,11 @@ fn chip_machine(chip: &DockerChip) -> String {
     }
 }
 
-/// The picker's label under the title: `name ▾`.
-fn picker_label(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
+/// The engine picker's label in the subtitle: `name ⌄`.
+fn picker_label(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Option<AnyElement> {
     let theme = cx.theme();
-    let (name, tone, note) = chip_words(shell);
-    let id = "toolbar-target";
+    let (name, tone, note) = engine_words(shell)?;
+    let id = "toolbar-engine";
     let open = shell.root.shell.chip_open();
     let el = div()
         .id(ElementId::from(id))
@@ -222,7 +204,7 @@ fn picker_label(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
         Some(n) => format!("{name} · {n}"),
         None => name,
     };
-    el.test_id("toolbar.target").text(text).into_any_element()
+    Some(el.test_id("toolbar.engine").text(text).into_any_element())
 }
 
 pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
@@ -233,7 +215,12 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
     let title_left = if open {
         TITLE_LEFT
     } else {
-        sidebar::toggle_left() + metrics::size::TOOLBAR_ROUND + 15.0
+        // The round toggle, then the compact switcher, then the title.
+        sidebar::toggle_left()
+            + metrics::size::TOOLBAR_ROUND
+            + 8.0
+            + super::switcher::COMPACT_WIDTH
+            + 15.0
     };
 
     // The page's buttons and tabs (the Swift `pageToolbar`): the ones over the list column are right-aligned to its end, the title
@@ -327,18 +314,43 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         .h(px(16.0))
         .overflow_hidden();
     if follows_target {
-        subtitle = subtitle.child(picker_label(shell, window, cx));
-        if let Some((chip, chip_w)) = docker_chip_view(shell, window, cx) {
-            // The chip is never cut: it stays whole when the label (up to 90), the chip and the whole count fit in the block, else it goes.
-            let (name, _, _) = chip_words(shell);
-            let label_w = (text_width(window, &name, TextStyle::Caption) + 30.0).min(90.0);
-            let count_w = shell
-                .slots
-                .subtitle()
-                .map(|w| text_width(window, &w, TextStyle::Caption) + 14.0)
-                .unwrap_or(0.0);
-            if label_w + 6.0 + chip_w + count_w <= title_w {
-                subtitle = subtitle.child(chip);
+        let name = shell.root.shell.current_row().name;
+        let picker = picker_label(shell, window, cx);
+        subtitle = subtitle.child(
+            text_style(div(), TextStyle::Caption)
+                .flex_shrink(1.0)
+                .min_w_0()
+                .truncate()
+                .text_color(theme.color(&color::TEXT3))
+                .child(name.clone())
+                .test_id("toolbar.connection")
+                .text(name.clone()),
+        );
+        if let Some(label) = picker {
+            subtitle = subtitle
+                .child(
+                    text_style(div(), TextStyle::Caption)
+                        .text_color(theme.color(&color::TEXT3))
+                        .child("·"),
+                )
+                .child(label);
+            if let Some((chip, chip_w)) = docker_chip_view(shell, window, cx) {
+                // The chip is never cut: it stays whole when the name, the label (up to 90), the chip and the whole count fit in the
+                // block, else it goes.
+                let label_name = engine_words(shell)
+                    .map(|(name, _, _)| name)
+                    .unwrap_or_default();
+                let label_w =
+                    (text_width(window, &label_name, TextStyle::Caption) + 30.0).min(90.0);
+                let name_w = text_width(window, &name, TextStyle::Caption) + 12.0;
+                let count_w = shell
+                    .slots
+                    .subtitle()
+                    .map(|w| text_width(window, &w, TextStyle::Caption) + 14.0)
+                    .unwrap_or(0.0);
+                if name_w + label_w + 6.0 + chip_w + count_w <= title_w {
+                    subtitle = subtitle.child(chip);
+                }
             }
         }
     }
@@ -406,7 +418,9 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
                 .bottom_0()
                 .flex()
                 .items_center()
-                .child(sidebar::toggle_button(shell, window, cx)),
+                .gap(px(8.0))
+                .child(sidebar::toggle_button(shell, window, cx))
+                .child(super::switcher::button(shell, true, window, cx)),
         );
     }
     if show_title {
@@ -673,12 +687,19 @@ pub fn menu(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Opti
         castle_kit::sheet_host::modal_closed("shell-chip-panel", window, cx);
         return None;
     }
-    // The panel hangs under the label, from the content column's left (the Swift popover starts 21 past the sidebar's edge).
-    let left = if shell.root.shell.sidebar_open {
-        21.0
+    // The panel hangs under the engine label, which follows the connection's name in the subtitle.
+    let name = shell.root.shell.current_row().name;
+    let name_w = text_width(window, &name, TextStyle::Caption).min(120.0) + 12.0;
+    let title_left = if shell.root.shell.sidebar_open {
+        TITLE_LEFT
     } else {
-        sidebar::toggle_left() + metrics::size::TOOLBAR_ROUND + 16.0
+        sidebar::toggle_left()
+            + metrics::size::TOOLBAR_ROUND
+            + 8.0
+            + super::switcher::COMPACT_WIDTH
+            + 15.0
     };
+    let left = title_left + name_w - 4.0;
     let panel = if picker_open {
         picker_panel(shell, window, cx)
     } else {
@@ -714,195 +735,84 @@ pub fn menu(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Opti
 fn picker_panel(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     let theme = cx.theme();
     let state = shell.root.shell.clone();
-    let groups_shown = TargetGroup::ALL
-        .into_iter()
-        .filter(|g| state.in_group(*g).count() > 0)
-        .count();
-    let only_machines = state.connection_rows().next().is_none();
-    let sentence = if only_machines {
-        "Each machine has its own containers, images, volumes and networks."
-    } else {
-        "Each target has its own containers, images, volumes and networks."
-    };
-    let has_list = !state.targets.is_empty();
-    let mut body = div()
-        .w(px(PICKER_WIDTH))
-        .floating_panel(&theme)
-        .child(
-            text_style(div(), TextStyle::CaptionSemibold)
-                .px(px(8.0))
-                .pt(px(8.0))
-                .pb(px(if has_list { 0.0 } else { 6.0 }))
-                .text_color(theme.color(&color::TEXT2))
-                .child(header_words(state.page)),
-        )
-        .when(has_list, |d| {
-            d.child(
-                text_style(div(), TextStyle::Caption)
-                    .px(px(8.0))
-                    .pb(px(6.0))
-                    .w(px(300.0))
-                    .text_color(theme.color(&color::TEXT3))
-                    .child(sentence),
-            )
-        });
-    if let TargetsLoad::Failed(e) = &state.load {
-        // The read failed: the words and the way out in a soft block (gray for "not installed", red for the rest), then Try Again.
-        let not_installed = e.code == desk_model::ErrorCode::ColimaNotInstalled;
-        let (fill, rim) = if not_installed {
-            (color::FILL, color::SEP)
-        } else {
-            (color::RED_BG, color::SEP)
-        };
-        body = body.child(
-            div()
-                .m(px(4.0))
-                .p(px(12.0))
-                .flex()
-                .flex_col()
-                .gap(px(4.0))
-                .rounded(px(12.0))
-                .bg(theme.color(&fill))
-                .border(px(metrics::size::HAIRLINE))
-                .border_color(theme.color(&rim))
-                .child(
-                    text_style(div(), TextStyle::BodyMedium)
-                        .text_color(theme.color(&color::TEXT))
-                        .child(e.message.clone())
-                        .test_id("toolbar.target.error")
-                        .text(e.message.clone()),
-                )
-                .when_some(e.recovery.clone(), |d, r| {
-                    d.child(
-                        text_style(div(), TextStyle::Caption)
-                            .text_color(theme.color(&color::TEXT3))
-                            .child(r),
-                    )
-                })
-                .child(
-                    div().flex().pt(px(6.0)).child(
-                        Button::new("toolbar-target-retry", ButtonRole::Secondary)
-                            .size(ButtonSize::Small)
-                            .label("Try Again")
-                            .on_click(cx.listener(|s, _, _, cx| s.act(ShellAction::Load, cx)))
-                            .build(window, cx)
-                            .test_id("toolbar.target.retry")
-                            .text("Try Again"),
-                    ),
-                ),
-        );
-    } else if state.targets.is_empty() {
-        body = body.child(
-            div()
-                .px(px(8.0))
-                .pb(px(8.0))
-                .flex()
-                .flex_col()
-                .gap(px(8.0))
-                .child(
-                    text_style(div(), TextStyle::Body)
-                        .text_color(theme.color(&color::TEXT))
-                        .child("No machine yet. A machine runs Docker and Kubernetes for the other pages."),
-                )
-                .child(
-                    div().flex().child(
-                        Button::new("toolbar-target-new", ButtonRole::Primary)
-                            .size(ButtonSize::Small)
-                            .label("New Machine…")
-                            .on_click(cx.listener(|s, _, _, cx| {
-                                s.act(
-                                    ShellAction::Picker(PresentationAction::Presented(
-                                        PickerAction::NewMachineTapped,
-                                    )),
-                                    cx,
-                                )
-                            }))
-                            .build(window, cx)
-                            .test_id("toolbar.target.new-machine")
-                            .text("New Machine…"),
-                    ),
-                ),
-        );
-    }
+    let mut body = div().w(px(PICKER_WIDTH)).floating_panel(&theme).child(
+        text_style(div(), TextStyle::CaptionSemibold)
+            .px(px(8.0))
+            .pt(px(8.0))
+            .pb(px(4.0))
+            .text_color(theme.color(&color::TEXT2))
+            .child("Docker commands go to"),
+    );
     // A running machine docker does not use offers "Use for docker", in one slot for every row when any row does.
     let docker_known = !matches!(state.docker, desk_state::shell::DockerTarget::Unknown);
     let offers_use = docker_known
-        && state.in_group(TargetGroup::Machine).any(|t| {
-            t.reachability.is_reachable() && !machine_uses_docker(&state, &t.connection.kind)
+        && state.computer_engines().any(|t| {
+            matches!(t.connection.kind, desk_model::TargetKind::Colima { .. })
+                && t.reachability.is_reachable()
+                && !machine_uses_docker(&state, &t.connection.kind)
         });
-    for group in TargetGroup::ALL {
-        let rows: Vec<_> = state
-            .in_group(group)
-            .map(|t| {
-                (
-                    t.connection.id(),
-                    t.connection.name.clone(),
-                    dot_tone(t),
-                    reachability_words_picker(t),
-                    machine_uses_docker(&state, &t.connection.kind),
-                    t.reachability.is_reachable() && group == TargetGroup::Machine,
-                )
-            })
-            .collect();
-        if rows.is_empty() {
-            continue;
-        }
-        if groups_shown > 1 {
-            body = body.child(
-                text_style(div(), TextStyle::CaptionSemibold)
-                    .px(px(8.0))
-                    .pt(px(8.0))
-                    .pb(px(2.0))
-                    .text_color(theme.color(&color::TEXT3))
-                    .child(group.title()),
-            );
-        }
-        for (target, name, tone, words, docker, running) in rows {
-            let checked = state.target_id().as_ref() == Some(&target);
-            let slug_ = slug(&name);
-            let id = format!("toolbar.target.{slug_}");
-            let tag = docker.then(|| docker_tag(">_ docker", &theme).into_any_element());
-            let use_slot =
-                (offers_use && running && !docker && state.creating.is_none()).then(|| {
-                    let machine = name.clone();
-                    use_for_docker_link(
-                        format!("toolbar.target.use.{slug_}"),
-                        move |s, cx| {
-                            s.act(
-                                ShellAction::Picker(PresentationAction::Presented(
-                                    PickerAction::UseForDockerTapped(machine.clone()),
-                                )),
-                                cx,
-                            )
-                        },
-                        cx,
-                    )
-                });
-            let use_slot = if offers_use && use_slot.is_none() {
-                Some(div().into_any_element())
-            } else {
-                use_slot
-            };
-            body = body.child(menu_row(
-                id,
-                status_dot(tone, 8.0, &theme).into_any_element(),
-                name,
-                tag,
-                Some(words),
-                checked,
-                use_slot,
+    let rows: Vec<_> = state
+        .computer_engines()
+        .map(|t| {
+            let machine = matches!(t.connection.kind, desk_model::TargetKind::Colima { .. });
+            (
+                t.connection.id(),
+                t.connection.name.clone(),
+                dot_tone(t),
+                if machine {
+                    reachability_words(t)
+                } else {
+                    "Not Colima".to_string()
+                },
+                machine_uses_docker(&state, &t.connection.kind),
+                t.reachability.is_reachable() && machine,
+            )
+        })
+        .collect();
+    for (target, name, tone, words, docker, running) in rows {
+        let checked = state.target_id().as_ref() == Some(&target);
+        let slug_ = slug(&name);
+        let id = format!("toolbar.engine.{slug_}");
+        let tag = docker.then(|| docker_tag(">_ docker", &theme).into_any_element());
+        let use_slot = (offers_use && running && !docker && state.creating.is_none()).then(|| {
+            let machine = name.clone();
+            use_for_docker_link(
+                format!("toolbar.engine.use.{slug_}"),
                 move |s, cx| {
                     s.act(
-                        ShellAction::Picker(PresentationAction::Presented(PickerAction::Picked(
-                            target.clone(),
-                        ))),
+                        ShellAction::Picker(PresentationAction::Presented(
+                            PickerAction::UseForDockerTapped(machine.clone()),
+                        )),
                         cx,
                     )
                 },
-                window,
                 cx,
-            ));
-        }
+            )
+        });
+        let use_slot = if offers_use && use_slot.is_none() {
+            Some(div().into_any_element())
+        } else {
+            use_slot
+        };
+        body = body.child(menu_row(
+            id,
+            status_dot(tone, 8.0, &theme).into_any_element(),
+            name,
+            tag,
+            Some(words),
+            checked,
+            use_slot,
+            move |s, cx| {
+                s.act(
+                    ShellAction::Picker(PresentationAction::Presented(PickerAction::Picked(
+                        target.clone(),
+                    ))),
+                    cx,
+                )
+            },
+            window,
+            cx,
+        ));
     }
     // Docker goes to another app: its own row with [Use <machine>].
     if state.docker == desk_state::shell::DockerTarget::Other {
@@ -923,7 +833,7 @@ fn picker_panel(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
                             .child("Not Colima"),
                     )
                     .child(
-                        Button::new("toolbar-target-use-other", ButtonRole::Secondary)
+                        Button::new("toolbar-engine-use-other", ButtonRole::Secondary)
                             .size(ButtonSize::Small)
                             .label("Use")
                             .disabled(!can)
@@ -936,12 +846,14 @@ fn picker_panel(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
                                 )
                             }))
                             .build(window, cx)
-                            .test_id("toolbar.target.use")
+                            .test_id("toolbar.engine.use")
                             .text("Use"),
                     ),
             );
         }
     }
+    let manage_chord = super::keys::page_chord(ShellPage::Machines).map(|c| c.text());
+    let _ = manage_chord;
     body = body
         .child(
             div()
@@ -950,31 +862,25 @@ fn picker_panel(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
                 .my(px(6.0))
                 .bg(theme.color(&color::SEP)),
         )
-        .children(has_list.then(|| {
-            footer_row(
-                "toolbar.target.new-machine",
-                "plus",
-                "New Machine…",
-                |s, cx| {
-                    s.act(
-                        ShellAction::Picker(PresentationAction::Presented(
-                            PickerAction::NewMachineTapped,
-                        )),
-                        cx,
-                    )
-                },
-                window,
-                cx,
-            )
-        }))
         .child(footer_row(
-            "toolbar.target.manage",
-            if only_machines { "server" } else { "plug" },
-            if only_machines {
-                "Manage Machines…"
-            } else {
-                "Manage Connections…"
+            "toolbar.engine.new-machine",
+            "plus",
+            "New Machine…",
+            |s, cx| {
+                s.act(
+                    ShellAction::Picker(PresentationAction::Presented(
+                        PickerAction::NewMachineTapped,
+                    )),
+                    cx,
+                )
             },
+            window,
+            cx,
+        ))
+        .child(footer_row(
+            "toolbar.engine.manage",
+            "server",
+            "Manage Machines…",
             |s, cx| {
                 s.act(
                     ShellAction::Picker(PresentationAction::Presented(PickerAction::ManageTapped)),
@@ -984,12 +890,7 @@ fn picker_panel(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
             window,
             cx,
         ));
-    body.test_id("toolbar.target.menu").into_any_element()
-}
-
-/// The words at the right of a row: the machine's state; a host or cluster says how it answers.
-fn reachability_words_picker(t: &desk_model::ConnectionStatus) -> String {
-    reachability_words(t)
+    body.test_id("toolbar.engine.menu").into_any_element()
 }
 
 fn machine_uses_docker(
