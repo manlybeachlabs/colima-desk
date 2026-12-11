@@ -659,7 +659,7 @@ fn logic(state: &mut VolumesState, action: Action) -> Effect<Action> {
                 return Effect::none();
             }
             state.inactive_open = !state.inactive_shown();
-            if !state.inactive_shown() && state.selection_in_fold() {
+            if !state.inactive_open && !state.nothing_in_use() && state.selection_in_fold() {
                 return Effect::send(Action::CloseDetailTapped);
             }
             Effect::none()

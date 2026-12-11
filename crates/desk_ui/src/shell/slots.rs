@@ -172,9 +172,7 @@ impl ToolbarSlots {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{
-        div, prelude::*, AnyElement, Context, Entity, IntoElement, Render, TestAppContext, Window,
-    };
+    use gpui::{div, prelude::*, Context, Entity, IntoElement, Render, TestAppContext, Window};
 
     /// What the shell does: draws the slots' subtitle, with a page below it that fills the slots while it is drawn.
     struct Owner {
@@ -199,7 +197,7 @@ mod tests {
     impl Render for Owner {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             self.drawn_subtitle = self.slots.subtitle();
-            div().child(AnyElement::from(self.page.clone().into_any_element()))
+            div().child(self.page.clone())
         }
     }
 

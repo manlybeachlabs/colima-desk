@@ -1409,7 +1409,7 @@ fn logic(state: &mut ImagesState, action: Action) -> Effect<Action> {
             }
             state.inactive_open = !state.inactive_shown();
             // Folding hides the selected image: the detail closes (no ghost selection).
-            if !state.inactive_shown() && state.selection_in_fold() {
+            if !state.inactive_open && !state.nothing_in_use() && state.selection_in_fold() {
                 state.selection = None;
                 state.users.clear();
                 return close_files(state);
