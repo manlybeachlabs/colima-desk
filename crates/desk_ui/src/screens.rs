@@ -66,7 +66,8 @@ pub struct Screen {
     /// A line of working progress ("Starting Docker… 0:12").
     pub progress: Option<&'static str>,
     /// The SSH host this screen is the install page for (Machines on a host without Colima): [`draw`] shows the install view in its place.
-    pub install_host: Option<String>,
+    /// The install page in place of this screen: `Some(None)` for this computer, `Some(Some(host))` for an SSH host.
+    pub install_host: Option<Option<String>>,
 }
 
 impl Screen {
@@ -178,11 +179,19 @@ pub fn notice(n: &PageNotice) -> Screen {
             };
         }
         return Screen {
-            install_host: Some(n.target.clone()),
+            // `None` inside: this computer (the install runs here), else the SSH host by name.
+            install_host: Some((!n.local).then(|| n.target.clone())),
             ..Screen::plain(
                 n.id(),
                 "box",
-                &format!("Colima is not installed on {}", n.target),
+                &format!(
+                    "Colima is not installed on {}",
+                    if n.local {
+                        "this computer".to_string()
+                    } else {
+                        n.target.clone()
+                    }
+                ),
                 "",
             )
         };
@@ -250,8 +259,8 @@ pub fn draw(
     cx: &mut App,
     press: &dyn Fn(Go) -> Press,
 ) -> AnyElement {
-    if let Some(host) = sc.install_host.as_deref() {
-        if let Some(view) = crate::install::host_notice(host, window, cx) {
+    if let Some(host) = sc.install_host.as_ref() {
+        if let Some(view) = crate::install::host_notice(host.as_deref(), window, cx) {
             return div()
                 .size_full()
                 .child(view)
@@ -497,12 +506,23 @@ mod tests {
             reason: desk_state::shell::NoticeReason::NoColima,
             target: "prod-1".into(),
             noun: "host",
+            local: false,
         };
         let sc = notice(&n);
         assert_eq!(sc.id, "machines.notice.no-colima");
         // v0.3 (O2): on a host the page is the install page itself, named for the host; its buttons are the page's own.
         assert_eq!(sc.title, "Colima is not installed on prod-1");
-        assert_eq!(sc.install_host.as_deref(), Some("prod-1"));
+        assert_eq!(sc.install_host, Some(Some("prod-1".to_string())));
+        // This computer's own engine (the owner's qnix1: Docker on a local socket, no Colima): the install runs here, not over ssh to a
+        // host named "Docker" ("Docker is not an SSH host Colima Desk knows" before).
+        let here = desk_state::shell::PageNotice {
+            target: desk_state::shell::THIS_COMPUTER.into(),
+            local: true,
+            ..n.clone()
+        };
+        let sc = notice(&here);
+        assert_eq!(sc.title, "Colima is not installed on this computer");
+        assert_eq!(sc.install_host, Some(None));
         // Commands keeps the notice with the one button, which opens Machines.
         let n = desk_state::shell::PageNotice {
             page: desk_state::shell::ShellPage::Commands,

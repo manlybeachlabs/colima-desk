@@ -221,6 +221,9 @@ impl NoticeAction {
     }
 }
 
+/// How a notice names this computer's own engine (the switcher's local row, design O1).
+pub const THIS_COMPUTER: &str = "This computer";
+
 /// The notice a page shows in place of its body when the chosen target cannot show it. Same screen as the no-target ones
 /// (`desk_ui::screens`): a tile, a title, a line and buttons.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -231,6 +234,9 @@ pub struct PageNotice {
     pub target: String,
     /// "host" for a Docker host, "cluster" for a cluster.
     pub noun: &'static str,
+    /// The target is this computer's own engine (a local socket, not an SSH host): the notice names it "This computer", and Machines
+    /// installs Colima here, not over ssh.
+    pub local: bool,
 }
 
 impl PageNotice {
@@ -1299,6 +1305,10 @@ impl ShellState {
             return None;
         }
         let is_cluster = matches!(target.connection.kind, TargetKind::Kube { .. });
+        let local = matches!(
+            &target.connection.kind,
+            TargetKind::Docker { endpoint } if !matches!(endpoint, desk_model::DockerEndpoint::Ssh { .. })
+        );
         let reason = match page {
             ShellPage::Machines | ShellPage::Commands => NoticeReason::NoColima,
             ShellPage::Pods | ShellPage::Services => NoticeReason::NoKubernetes,
@@ -1307,8 +1317,13 @@ impl ShellState {
         Some(PageNotice {
             page,
             reason,
-            target: target.connection.name.clone(),
+            target: if local {
+                THIS_COMPUTER.to_string()
+            } else {
+                target.connection.name.clone()
+            },
             noun: if is_cluster { "cluster" } else { "host" },
+            local,
         })
     }
 

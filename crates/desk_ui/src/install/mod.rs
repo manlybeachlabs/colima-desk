@@ -30,13 +30,15 @@ pub fn run_effect(_request: InstallHostRequest, _cx: &mut App) -> bool {
 
 /// The install page for the SSH host `name`, in place of the notice "this host has no Colima". Kept across frames by `use_keyed_state`.
 /// `None` when no clients were provided (a window built without `Shell::new`).
-pub fn host_notice(name: &str, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+/// `name` `None`: this computer (its own engine had no Colima), so the install runs here.
+pub fn host_notice(name: Option<&str>, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
     let clients = cx.try_global::<InstallClients>()?.0.clone();
-    let host = name.to_string();
+    let host = name.map(str::to_string);
+    let key = format!("install-host-{}", name.unwrap_or("this-computer"));
     let entity = window.use_keyed_state(
-        gpui::ElementId::from(gpui::SharedString::from(format!("install-host-{name}"))),
+        gpui::ElementId::from(gpui::SharedString::from(key)),
         cx,
-        move |window, cx| InstallView::new(clients, None, Some(host), None, window, cx),
+        move |window, cx| InstallView::new(clients, None, host, None, window, cx),
     );
     Some(entity.into_any_element())
 }
