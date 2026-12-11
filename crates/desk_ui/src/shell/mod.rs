@@ -320,12 +320,6 @@ impl Shell {
             .map(|p| format!("sidebar.{}", p.id()))
             .collect();
         ids.extend(
-            self.root
-                .shell
-                .connection_rows()
-                .map(|t| format!("shell.conn.{}", slug(&t.connection.name))),
-        );
-        ids.extend(
             [
                 "toolbar.target",
                 "toolbar.docker",

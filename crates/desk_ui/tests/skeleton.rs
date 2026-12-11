@@ -58,13 +58,15 @@ fn case_skel_01_every_page_has_one_id_a_title_and_an_entry() {
         assert_eq!(desk_ui::entry(page).id, page);
     }
     assert_eq!(seen.len(), 13);
-    // Twelve pages sit in the sidebar groups; the first run is reached by `--page first_run` only.
+    // Eleven pages sit in the sidebar groups; the first run is reached by `--page first_run` only, Connections by the switcher and Ctrl+0
+    // (design O1; until the switcher lands it has one temporary row at the foot, outside the groups).
     let in_sidebar: usize = Group::ALL
         .iter()
         .map(|g| PageId::in_group(*g).count())
         .sum();
-    assert_eq!(in_sidebar, 12);
+    assert_eq!(in_sidebar, 11);
     assert_eq!(PageId::FirstRun.group(), None);
+    assert_eq!(PageId::Connections.group(), None);
 }
 
 #[gpui::test]

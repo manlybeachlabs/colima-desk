@@ -144,7 +144,13 @@ impl ContainersView {
                 cx,
             ),
             // Install Colima is carried out by `screens::draw`; Switch host is only on the shell's notices.
-            Go::Start | Go::Nothing | Go::InstallColima | Go::SwitchHost => {}
+            Go::Start
+            | Go::Nothing
+            | Go::InstallColima
+            | Go::SwitchHost
+            | Go::EnableKubernetes
+            | Go::ShowPods
+            | Go::AddCluster => {}
         }
     }
 }

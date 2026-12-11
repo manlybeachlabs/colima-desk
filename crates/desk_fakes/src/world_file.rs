@@ -76,4 +76,8 @@ pub struct WorldFile {
     #[serde(default)]
     pub settings: Option<DeskSettings>,
     pub host: HostResources,
+    /// What the install probe finds on this host (`os`, `arch`, `package_managers`, `sudo`, `pkexec`, `kvm`, `online`,
+    /// `colima_version`, `lima`, `qemu`, `docker_cli`); every fact left out has [`ProbeFacts`]'s default (a healthy Ubuntu 24.04).
+    #[serde(default)]
+    pub probe: ProbeFacts,
 }

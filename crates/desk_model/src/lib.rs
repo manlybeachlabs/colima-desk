@@ -9,6 +9,7 @@
 pub mod clients;
 pub mod container;
 pub mod error;
+pub mod install;
 pub mod kube;
 pub mod machine;
 pub mod notify;
@@ -20,6 +21,7 @@ pub mod target;
 pub use clients::*;
 pub use container::*;
 pub use error::*;
+pub use install::*;
 pub use kube::*;
 pub use machine::*;
 pub use notify::*;

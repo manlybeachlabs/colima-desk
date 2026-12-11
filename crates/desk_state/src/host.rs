@@ -50,6 +50,8 @@ pub enum HostRequest {
         suggested_name: String,
         reply: Reply<Option<PathBuf>>,
     },
+    /// What an install step asks of the desktop (a terminal for a password); carried out by `desk_ui::install::run_effect`.
+    Install(crate::install::InstallHostRequest),
 }
 
 /// The desktop's side of the app. Both calls return at once: the request is carried out where the window lives.

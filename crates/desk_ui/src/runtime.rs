@@ -136,6 +136,10 @@ impl<A: Send + 'static> EffectRunner<A> {
                                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(text))
                             }
                             HostRequest::OpenUrl(url) => crate::launch::open_link(cx, &url),
+                            // What an install step asks of the desktop (a terminal for a password).
+                            HostRequest::Install(request) => {
+                                crate::install::run_effect(request, cx);
+                            }
                             // The desktop's save prompt, in Downloads; the answer goes back to the effect that asked.
                             HostRequest::PickSavePath {
                                 suggested_name,

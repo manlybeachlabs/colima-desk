@@ -45,6 +45,8 @@ pub struct Inner {
     pub colima_installed: bool,
     pub failing: bool,
     pub linux_host: bool,
+    /// What the install probe finds (`Install` client, job J2).
+    pub probe: ProbeFacts,
     pub nodes: Vec<Node>,
     pub operations: Vec<DeskOperation>,
     pub op_seq: u32,
@@ -183,6 +185,7 @@ impl Inner {
             ssh_hosts: file.ssh_hosts,
             kubeconfig: file.kubeconfig,
             host: file.host,
+            probe: file.probe,
             port_forwards: vec![],
             next_local_port: 18080,
             activity: vec![],

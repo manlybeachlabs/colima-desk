@@ -18,6 +18,7 @@
 
 mod conn;
 mod docker;
+mod install;
 mod kube;
 mod machines;
 mod state;
@@ -66,6 +67,30 @@ pub const LINUX_WORLD_NAMES: [&str; 10] = [
     "remote-linux",
 ];
 
+/// The worlds of the install page (design O2, job J2), one per case of its table: a computer without Colima, or with part of it, in the
+/// state the case describes. The Linux ones are `-linux` worlds already; the two Mac ones have no Linux variant (so they are not in
+/// [`WORLD_NAMES`]).
+pub const INSTALL_WORLD_NAMES: [&str; 14] = [
+    "no-colima-apt-linux",
+    "no-colima-dnf-linux",
+    "no-colima-pacman-linux",
+    "no-colima-zypper-linux",
+    "no-colima-nix-linux",
+    "no-colima-brew-linux",
+    "no-colima-none-linux",
+    "no-colima-nosudo-linux",
+    "no-colima-remote-sudo-linux",
+    "no-colima-old-linux",
+    "no-colima-no-lima-linux",
+    "no-colima-offline-linux",
+    "no-colima-brew",
+    "no-colima-nobrew",
+];
+
+/// The worlds of the connections page that are not a Mac world's Linux twin (design O3, job J3): `busy-54-linux`, 54 connections with
+/// 3 unreachable and 9 tags.
+pub const CONNECTIONS_WORLD_NAMES: [&str; 1] = ["busy-54-linux"];
+
 /// The world an app starts with when none is asked for: `busy-20` on a Mac, `busy-20-linux` on Linux.
 pub fn default_world_name() -> &'static str {
     if std::env::consts::OS == "linux" {
@@ -107,6 +132,21 @@ fn embedded(name: &str) -> Option<&'static str> {
         "busy-200-linux" => include_str!("../../../fixtures/worlds/busy-200-linux.json"),
         "remote" => include_str!("../../../fixtures/worlds/remote.json"),
         "remote-linux" => include_str!("../../../fixtures/worlds/remote-linux.json"),
+        "no-colima-apt-linux" => include_str!("../../../fixtures/worlds/no-colima-apt-linux.json"),
+        "no-colima-dnf-linux" => include_str!("../../../fixtures/worlds/no-colima-dnf-linux.json"),
+        "no-colima-pacman-linux" => include_str!("../../../fixtures/worlds/no-colima-pacman-linux.json"),
+        "no-colima-zypper-linux" => include_str!("../../../fixtures/worlds/no-colima-zypper-linux.json"),
+        "no-colima-nix-linux" => include_str!("../../../fixtures/worlds/no-colima-nix-linux.json"),
+        "no-colima-brew-linux" => include_str!("../../../fixtures/worlds/no-colima-brew-linux.json"),
+        "no-colima-none-linux" => include_str!("../../../fixtures/worlds/no-colima-none-linux.json"),
+        "no-colima-nosudo-linux" => include_str!("../../../fixtures/worlds/no-colima-nosudo-linux.json"),
+        "no-colima-remote-sudo-linux" => include_str!("../../../fixtures/worlds/no-colima-remote-sudo-linux.json"),
+        "no-colima-old-linux" => include_str!("../../../fixtures/worlds/no-colima-old-linux.json"),
+        "no-colima-no-lima-linux" => include_str!("../../../fixtures/worlds/no-colima-no-lima-linux.json"),
+        "no-colima-offline-linux" => include_str!("../../../fixtures/worlds/no-colima-offline-linux.json"),
+        "no-colima-brew" => include_str!("../../../fixtures/worlds/no-colima-brew.json"),
+        "no-colima-nobrew" => include_str!("../../../fixtures/worlds/no-colima-nobrew.json"),
+        "busy-54-linux" => include_str!("../../../fixtures/worlds/busy-54-linux.json"),
         _ => return None,
     })
 }
@@ -138,9 +178,11 @@ impl World {
         match embedded(name_or_path) {
             Some(text) => Self::from_json(text),
             None => Err(format!(
-                "No world named {name_or_path}; the worlds are {}, and on a Linux host the same with -linux ({})",
+                "No world named {name_or_path}; the worlds are {}, and on a Linux host the same with -linux ({}); also {} and {}",
                 WORLD_NAMES.join(", "),
-                LINUX_WORLD_NAMES.join(", ")
+                LINUX_WORLD_NAMES.join(", "),
+                INSTALL_WORLD_NAMES.join(", "),
+                CONNECTIONS_WORLD_NAMES.join(", ")
             )),
         }
     }
@@ -211,7 +253,8 @@ impl World {
             connections: w.clone(),
             operations: w.clone(),
             settings: w.clone(),
-            system: w,
+            system: w.clone(),
+            install: w,
         }
     }
 

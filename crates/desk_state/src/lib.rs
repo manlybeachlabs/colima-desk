@@ -27,6 +27,7 @@ pub mod containers_tabs;
 pub mod first_run;
 pub mod fleet;
 pub mod images;
+pub mod install;
 pub mod kube;
 pub mod machines;
 pub mod menubar;
