@@ -15,7 +15,7 @@ use std::sync::Arc;
 pub const ASK_EVERY: std::time::Duration = std::time::Duration::from_secs(3600);
 
 pub fn build(env: &AppEnv, factory: BackendFactory) -> Arc<dyn Updates> {
-    let version = env!("CARGO_PKG_VERSION");
+    let version = desk_ui::about::app_version();
     let config = UpdaterConfig {
         settings_dir: env.config_dir.clone(),
         app_version: version.to_string(),
@@ -37,7 +37,7 @@ pub fn build(env: &AppEnv, factory: BackendFactory) -> Arc<dyn Updates> {
 
 /// The real engine (Velopack), found from the running executable.
 pub fn real(env: &AppEnv) -> Arc<dyn Updates> {
-    build(env, velopack_factory(env!("CARGO_PKG_VERSION")))
+    build(env, velopack_factory(desk_ui::about::app_version()))
 }
 
 #[cfg(test)]

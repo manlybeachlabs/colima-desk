@@ -260,20 +260,20 @@ fn case_tbr_04_a_narrow_window_folds_buttons_into_a_menu(cx: &mut TestAppContext
     // The app's least size is 900x600: every page fits there, and with tabs in the row from 960.
     every_page_fits(cx, (900.0, 600.0), true);
     every_page_fits(cx, (960.0, 640.0), false);
-    // Below it the Activity Monitor's five buttons fold into a "…" menu and still stand inside the row. The sidebar is 230 wide (the
-    // connection switcher's two lines), so 701 leaves the page the 471 points a 640 window left it beside the old 169 sidebar.
-    let (_shell, _vcx) = open(cx, PageId::Monitor, "busy-20", None, (701.0, 600.0));
+    // Below it the Activity Monitor's five buttons fold into a "…" menu and still stand inside the row. The sidebar is 268 wide (the
+    // connection switcher's two lines), so 739 leaves the page the 471 points that 701 left it beside the 230 sidebar of before E5.
+    let (_shell, _vcx) = open(cx, PageId::Monitor, "busy-20", None, (739.0, 600.0));
     let table = snapshot();
-    assert_fits(&table, "monitor", (701.0, 600.0), "monitor at 701");
+    assert_fits(&table, "monitor", (739.0, 600.0), "monitor at 739");
     assert!(
         find(&table, "monitor-overflow").is_some(),
-        "at 701 the monitor buttons are behind a \"…\" menu"
+        "at 739 the monitor buttons are behind a \"…\" menu"
     );
 }
 
 #[gpui::test]
 fn case_tbr_05_the_overflow_menu_runs_the_button(cx: &mut TestAppContext) {
-    let (_shell, vcx) = open(cx, PageId::Images, "busy-20", None, (621.0, 600.0));
+    let (_shell, vcx) = open(cx, PageId::Images, "busy-20", None, (659.0, 600.0));
     let table = snapshot();
     let more = find(&table, "images-overflow").expect("the \"…\" button");
     vcx.simulate_click(

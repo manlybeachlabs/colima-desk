@@ -13,3 +13,4 @@ The compact mode (icons only, then a "…" menu) is `castle_kit::toolbar`; the t
 | CASE-TBR-05 | The "…" menu opens and a row does what its button did | `case_tbr_05_the_overflow_menu_runs_the_button` |
 | CASE-TBR-06 | The count under the title is the page's words (14 running, 12 images · 3.5 GB) | `case_tbr_06_the_subtitle_is_the_pages_count` |
 | CASE-TBR-07 | The Logs tab's bar fits the pane at 1040 and its less used buttons are in the "…" menu | `case_tbr_07_the_logs_bar_fits_a_narrow_pane` |
+| CASE-TBR-08 | A page sets its subtitle or buttons while it is drawn (its rows just arrived): the shell draws the new words in the next frame, with nothing else asking it to ("Loading" never stays under rows) | `case_tbr_08_the_shell_draws_the_subtitle_a_page_sets_while_it_is_drawn` |

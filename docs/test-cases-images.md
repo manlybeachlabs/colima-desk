@@ -49,3 +49,4 @@ Case ids are `CASE-IMAGES-nn`; each belongs to the scenario `images-Snn` of `doc
 | CASE-IMAGES-41 | images-S34 | Import asks for a path and shows progress, then what Docker loaded (Rust) | P1 | `case_images_30_import_loads_an_archive_and_a_bad_file_says_why`, flow `resources-images` |
 | CASE-IMAGES-42 | images-S35 | Terminal tab shows the placeholder until the kit terminal view lands (Rust) | P2 | surface `images.terminal-tab` |
 | CASE-IMAGES-43 | images-S36 | Engine off is recognised from the error code (Rust) | P0 | `images_s24_engine_off_is_recognised_from_the_error`, surface `images.engine-off.stopped` |
+| CASE-IMAGES-44 | images-S37 | A host where no image is in use lists its images: the Unused fold is open, and pressing its header does not fold it or close a selected image's detail (explore test of beta.3, E4) | P1 | `case_images_44_a_host_with_nothing_in_use_lists_its_rows` |
