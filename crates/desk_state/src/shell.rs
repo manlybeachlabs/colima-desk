@@ -1431,7 +1431,7 @@ pub enum ShellAction {
     ConnectionTested {
         id: TargetId,
         at: SystemTime,
-        result: Result<desk_model::TestReport, DeskError>,
+        result: Box<Result<desk_model::TestReport, DeskError>>,
     },
     /// "Test Again" on the unreachable notice: the chosen connection is tried at once.
     TestAgain,
@@ -1766,7 +1766,7 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
             state.tested_at.retain(|(i, _)| i != &id);
             state.tested_at.push((id.clone(), at));
             if let Some(t) = state.targets.iter_mut().find(|t| t.connection.id() == id) {
-                match result {
+                match *result {
                     Ok(report) => {
                         t.reachability = report.reachability;
                         t.engine_version =
@@ -1986,7 +1986,7 @@ fn test_connections(
                 send.send(ShellAction::ConnectionTested {
                     id,
                     at: deps.date.now(),
-                    result,
+                    result: Box::new(result),
                 });
             }
         }

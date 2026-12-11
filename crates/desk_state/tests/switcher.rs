@@ -23,8 +23,10 @@ fn clients(world: &str) -> DeskClients {
 fn loaded_state(world: &str) -> (ShellState, DeskClients) {
     let clients = clients(world);
     let list = block_on(clients.connections.list()).unwrap();
-    let mut s = ShellState::default();
-    s.load = TargetsLoad::Loaded;
+    let mut s = ShellState {
+        load: TargetsLoad::Loaded,
+        ..Default::default()
+    };
     s.target.set(shell::first_choice(&list));
     s.targets = list;
     (s, clients)
@@ -491,7 +493,7 @@ fn case_shell_110_a_connection_that_stops_answering_changes_nothing_by_itself() 
         ShellAction::ConnectionTested {
             id: ssh(),
             at: SystemTime::UNIX_EPOCH,
-            result: Err(DeskError::new(ErrorCode::HostUnreachable, "Timed out")),
+            result: Box::new(Err(DeskError::new(ErrorCode::HostUnreachable, "Timed out"))),
         },
         |_| {},
     );

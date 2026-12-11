@@ -278,6 +278,7 @@ fn row_view(
 }
 
 /// A plain line of the foot: an icon, a label and a chord.
+#[allow(clippy::too_many_arguments)] // what a foot line is made of: its id, icon, words, chord, highlight, place and press
 fn foot_row(
     id: &str,
     glyph: &'static str,
