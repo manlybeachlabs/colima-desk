@@ -12,9 +12,7 @@ mod view;
 mod window;
 
 pub use view::SettingsView;
-pub use window::{
-    open_window, window_title, SettingsWindowOpener, WINDOW_SIZE,
-};
+pub use window::{open_window, window_title, SettingsWindowOpener, WINDOW_SIZE};
 
 use crate::PageEnv;
 use gpui::{AnyView, App, AppContext as _, Window};

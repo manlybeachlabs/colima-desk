@@ -60,7 +60,10 @@ impl Ctl {
     /// The main window, when it is open.
     pub fn main_window(&self, cx: &mut App) -> Option<WindowHandle<Shell>> {
         let handle = (*self.main.borrow())?;
-        handle.is_active(cx).map(|_| handle)
+        cx.windows()
+            .iter()
+            .any(|w| w.window_id() == handle.window_id())
+            .then_some(handle)
     }
 
     /// Whether the person is looking at the main window now.
@@ -74,7 +77,12 @@ impl Ctl {
     /// The Settings window, when it is open.
     pub fn settings_window(&self, cx: &mut App) -> Option<WindowHandle<SettingsView>> {
         let handle = (*self.settings.borrow())?;
-        handle.is_active(cx).map(|_| handle)
+        // Asked from the window itself (⌘, while Settings is in front) the window is borrowed and cannot be read: the list of open windows
+        // is the answer that does not need it.
+        cx.windows()
+            .iter()
+            .any(|w| w.window_id() == handle.window_id())
+            .then_some(handle)
     }
 
     /// Where Settings is a window of its own (the Mac sets the opener at start), whether this is it.
@@ -85,11 +93,10 @@ impl Ctl {
     /// Opens the Settings window, or brings it forward when it is open (⌘, again does not make a second one).
     pub fn open_settings(self: &Rc<Self>, cx: &mut App) -> Option<WindowHandle<SettingsView>> {
         if let Some(handle) = self.settings_window(cx) {
-            let shown = handle.update(cx, |_, window, _| window.activate_window());
-            if shown.is_ok() {
-                cx.activate(true);
-                return Some(handle);
-            }
+            // From the window itself the update fails because it is borrowed: it is in front already.
+            let _ = handle.update(cx, |_, window, _| window.activate_window());
+            cx.activate(true);
+            return Some(handle);
         }
         match desk_ui::settings::open_window(
             self.env.clients.clone(),
@@ -143,7 +150,12 @@ impl Ctl {
         }
         let mut env = self.env.clone();
         env.state = None;
-        let first = page.unwrap_or(self.page);
+        let mut first = page.unwrap_or(self.page);
+        // Where Settings is a window of its own the main window never opens on it (`--page settings` opens the window beside Containers).
+        let settings_too = first == desk_ui::PageId::Settings && Self::settings_is_a_window(cx);
+        if settings_too {
+            first = desk_ui::PageId::Containers;
+        }
         let (w, h) = self.size;
         let bounds = Bounds::centered(None, size(px(w as f32), px(h as f32)), cx);
         let options = desk_ui::main_window_options(bounds, &first_title(first));
@@ -160,6 +172,9 @@ impl Ctl {
                     on_window(handle, cx);
                 }
                 cx.activate(true);
+                if settings_too {
+                    self.open_settings(cx);
+                }
             }
             Err(e) => eprintln!("colima_desk: the window did not open: {e:#}"),
         }

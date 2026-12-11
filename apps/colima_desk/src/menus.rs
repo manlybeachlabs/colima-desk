@@ -49,6 +49,10 @@ actions!(
         ShowCommands,
         ShowConnections,
         MigrateFromDockerDesktop,
+        HelpColimaDesk,
+        HelpColimaDocs,
+        HelpReportBug,
+        HelpRequestFeature,
     ]
 );
 
@@ -172,6 +176,7 @@ fn menus() -> Vec<Menu> {
                 PageCommand::RestartMachine,
                 PageCommand::DeleteMachine,
                 PageCommand::RefreshMachines,
+                PageCommand::CopyDockerContext,
             ]
             .map(page_item),
         ),
@@ -182,12 +187,29 @@ fn menus() -> Vec<Menu> {
                 PageCommand::RestartContainer,
                 PageCommand::PauseContainer,
                 PageCommand::ResumeContainer,
+                PageCommand::StatsTogglePause,
+                PageCommand::FilesEnclosingFolder,
+                PageCommand::FilesCopyPath,
+                PageCommand::FilesDownload,
+                PageCommand::LogsFind,
+                PageCommand::LogsNext,
+                PageCommand::LogsPrevious,
+                PageCommand::LogsSave,
+                PageCommand::LogsClear,
             ]
             .map(page_item),
         ),
         Menu::new("Window").items([
             MenuItem::action("Minimize", MinimizeWindow),
             MenuItem::action("Zoom", ZoomWindow),
+        ]),
+        // The Help menu of the Swift app: the project's pages and Colima's, each in the browser (Show Logs and Copy Diagnostics are the
+        // Swift app's two other items; they come with the log folder of the Rust app).
+        Menu::new("Help").items([
+            MenuItem::action("Colima Desk Help", HelpColimaDesk),
+            MenuItem::action("Colima Documentation", HelpColimaDocs),
+            MenuItem::action("Report a Bug", HelpReportBug),
+            MenuItem::action("Request a Feature", HelpRequestFeature),
         ]),
     ]
 }
@@ -224,11 +246,16 @@ pub fn install(ctl: &Rc<Ctl>, cx: &mut App) {
     let page_bindings: Vec<KeyBinding> = PageCommand::ALL
         .into_iter()
         .filter_map(|command| {
-            let context = gpui::KeyBindingContextPredicate::parse(page_menu::key_context(command.page())).ok()?;
+            let context = match command.page() {
+                Some(page) => Some(Rc::new(
+                    gpui::KeyBindingContextPredicate::parse(page_menu::key_context(page)).ok()?,
+                )),
+                None => None,
+            };
             KeyBinding::load(
                 &command.chord().binding(Platform::current()),
                 command.action(),
-                Some(Rc::new(context)),
+                context,
                 false,
                 None,
                 cx,
@@ -287,6 +314,33 @@ pub fn install(ctl: &Rc<Ctl>, cx: &mut App) {
         let ctl = ctl.clone();
         cx.on_action(move |_: &CheckForUpdates, cx: &mut App| ctl.check_for_updates(cx));
     }
+    // The Help menu's pages: the project's own carry the campaign tag "help" (the Swift app's `BrandLinks.help`).
+    let help = |path: &str, label: &str| {
+        let base = if path.is_empty() {
+            desk_state::about::REPO.to_string()
+        } else {
+            format!("{}/{path}?labels={label}", desk_state::about::REPO)
+        };
+        let sep = if base.contains('?') { '&' } else { '?' };
+        format!(
+            "{base}{sep}utm_source=colima-desk&utm_medium=app&utm_campaign=help&utm_content=github"
+        )
+    };
+    cx.on_action({
+        let url = help("", "");
+        move |_: &HelpColimaDesk, cx: &mut App| desk_ui::open_link(cx, &url)
+    });
+    cx.on_action(|_: &HelpColimaDocs, cx: &mut App| {
+        desk_ui::open_link(cx, desk_state::about::COLIMA_DOCS)
+    });
+    cx.on_action({
+        let url = help("issues/new", "bug");
+        move |_: &HelpReportBug, cx: &mut App| desk_ui::open_link(cx, &url)
+    });
+    cx.on_action({
+        let url = help("issues/new", "enhancement");
+        move |_: &HelpRequestFeature, cx: &mut App| desk_ui::open_link(cx, &url)
+    });
     cx.on_action(|_: &QuitColimaDesk, cx: &mut App| cx.quit());
     cx.on_action(|_: &HideColimaDesk, cx: &mut App| cx.hide());
     cx.on_action(|_: &HideOthers, cx: &mut App| cx.hide_other_apps());
@@ -354,7 +408,16 @@ mod tests {
         let names: Vec<String> = menus().into_iter().map(|m| m.name.to_string()).collect();
         assert_eq!(
             names,
-            ["Colima Desk", "File", "Edit", "View", "Machine", "Container", "Window"]
+            [
+                "Colima Desk",
+                "File",
+                "Edit",
+                "View",
+                "Machine",
+                "Container",
+                "Window",
+                "Help"
+            ]
         );
     }
 }

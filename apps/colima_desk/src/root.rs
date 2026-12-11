@@ -137,7 +137,13 @@ fn fake_ctl(args: &Args, clients: DeskClients, world: WorldInfo, cx: &mut App) -
             let ctl = ctl.clone();
             Rc::new(move |c, cx: &mut App| ctl.command(c, cx))
         };
-        let tray = TrayHost::start(ctl.env.clients.clone(), command, ctl.tray.clone(), false, cx);
+        let tray = TrayHost::start(
+            ctl.env.clients.clone(),
+            command,
+            ctl.tray.clone(),
+            false,
+            cx,
+        );
         ctl.keep.borrow_mut().push(Box::new(tray));
     }
     ctl

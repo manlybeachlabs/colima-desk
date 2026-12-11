@@ -46,6 +46,13 @@ pub struct TabEvent(pub TabsAction);
 
 impl gpui::EventEmitter<TabEvent> for ContainersView {}
 
+/// A command of the Container menu for the log view (Find in Logs, Next and Previous Match, Save Logs, Clear Logs): the kit's widget does
+/// it, so the page tells the open Logs tab.
+#[derive(Clone, Copy, Debug)]
+pub struct TabCommand(pub crate::shell::page_menu::PageCommand);
+
+impl gpui::EventEmitter<TabCommand> for ContainersView {}
+
 /// How a tab view reaches its state: the page's `ContainersState::tabs` child. The view never owns the state or an effect runner; it
 /// sends the tab's actions to the page, reads the child in `render`, and listens for [`TabEvent`].
 #[derive(Clone)]

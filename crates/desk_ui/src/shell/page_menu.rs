@@ -8,6 +8,7 @@
 //! Container on Containers).
 
 use castle_kit::key_chord::KeyChord;
+use desk_state::containers::Tab;
 use desk_state::shell::ShellPage;
 use gpui::actions;
 
@@ -26,6 +27,16 @@ actions!(
         RestartContainer,
         PauseContainer,
         ResumeContainer,
+        CopyDockerContext,
+        StatsTogglePause,
+        FilesEnclosingFolder,
+        FilesCopyPath,
+        FilesDownload,
+        LogsFind,
+        LogsNext,
+        LogsPrevious,
+        LogsSave,
+        LogsClear,
     ]
 );
 
@@ -44,10 +55,20 @@ pub enum PageCommand {
     RestartContainer,
     PauseContainer,
     ResumeContainer,
+    CopyDockerContext,
+    StatsTogglePause,
+    FilesEnclosingFolder,
+    FilesCopyPath,
+    FilesDownload,
+    LogsFind,
+    LogsNext,
+    LogsPrevious,
+    LogsSave,
+    LogsClear,
 }
 
 impl PageCommand {
-    pub const ALL: [PageCommand; 12] = [
+    pub const ALL: [PageCommand; 22] = [
         PageCommand::NewMachine,
         PageCommand::StartMachine,
         PageCommand::StopMachine,
@@ -60,18 +81,45 @@ impl PageCommand {
         PageCommand::RestartContainer,
         PageCommand::PauseContainer,
         PageCommand::ResumeContainer,
+        PageCommand::CopyDockerContext,
+        PageCommand::StatsTogglePause,
+        PageCommand::FilesEnclosingFolder,
+        PageCommand::FilesCopyPath,
+        PageCommand::FilesDownload,
+        PageCommand::LogsFind,
+        PageCommand::LogsNext,
+        PageCommand::LogsPrevious,
+        PageCommand::LogsSave,
+        PageCommand::LogsClear,
     ];
 
-    /// The page the command belongs to.
-    pub fn page(self) -> ShellPage {
+    /// The page the command belongs to; `None` for a command of every page (Copy Docker Context Command).
+    pub fn page(self) -> Option<ShellPage> {
         match self {
+            Self::CopyDockerContext => None,
             Self::NewMachine
             | Self::StartMachine
             | Self::StopMachine
             | Self::RestartMachine
             | Self::DeleteMachine
-            | Self::RefreshMachines => ShellPage::Machines,
-            _ => ShellPage::Containers,
+            | Self::RefreshMachines => Some(ShellPage::Machines),
+            _ => Some(ShellPage::Containers),
+        }
+    }
+
+    /// The detail tab of a container a command acts on (Stats, Files, Logs); `None` for a command of the whole page.
+    pub fn tab(self) -> Option<Tab> {
+        match self {
+            Self::StatsTogglePause => Some(Tab::Stats),
+            Self::FilesEnclosingFolder | Self::FilesCopyPath | Self::FilesDownload => {
+                Some(Tab::Files)
+            }
+            Self::LogsFind
+            | Self::LogsNext
+            | Self::LogsPrevious
+            | Self::LogsSave
+            | Self::LogsClear => Some(Tab::Logs),
+            _ => None,
         }
     }
 
@@ -90,6 +138,16 @@ impl PageCommand {
             Self::RestartContainer => "Restart Container",
             Self::PauseContainer => "Pause Container",
             Self::ResumeContainer => "Resume Container",
+            Self::CopyDockerContext => "Copy Docker Context Command",
+            Self::StatsTogglePause => "Pause or Resume Stats",
+            Self::FilesEnclosingFolder => "Enclosing Folder",
+            Self::FilesCopyPath => "Copy File Path",
+            Self::FilesDownload => "Download File",
+            Self::LogsFind => "Find in Logs",
+            Self::LogsNext => "Next Match",
+            Self::LogsPrevious => "Previous Match",
+            Self::LogsSave => "Save Logs…",
+            Self::LogsClear => "Clear Logs",
         }
     }
 
@@ -106,6 +164,16 @@ impl PageCommand {
             Self::StopContainer => KeyChord::cmd("x").shift(),
             Self::PauseContainer => KeyChord::cmd("p").shift(),
             Self::ResumeContainer => KeyChord::cmd("u").shift(),
+            Self::CopyDockerContext => KeyChord::cmd("d").option().shift(),
+            Self::StatsTogglePause => KeyChord::cmd("p").option(),
+            Self::FilesEnclosingFolder => KeyChord::cmd("[").option(),
+            Self::FilesCopyPath => KeyChord::cmd("c").option(),
+            Self::FilesDownload => KeyChord::cmd("d").shift(),
+            Self::LogsFind => KeyChord::cmd("f"),
+            Self::LogsNext => KeyChord::cmd("g"),
+            Self::LogsPrevious => KeyChord::cmd("g").shift(),
+            Self::LogsSave => KeyChord::cmd("s"),
+            Self::LogsClear => KeyChord::cmd("k"),
         }
     }
 
@@ -123,6 +191,16 @@ impl PageCommand {
             Self::RestartContainer => Box::new(RestartContainer),
             Self::PauseContainer => Box::new(PauseContainer),
             Self::ResumeContainer => Box::new(ResumeContainer),
+            Self::CopyDockerContext => Box::new(CopyDockerContext),
+            Self::StatsTogglePause => Box::new(StatsTogglePause),
+            Self::FilesEnclosingFolder => Box::new(FilesEnclosingFolder),
+            Self::FilesCopyPath => Box::new(FilesCopyPath),
+            Self::FilesDownload => Box::new(FilesDownload),
+            Self::LogsFind => Box::new(LogsFind),
+            Self::LogsNext => Box::new(LogsNext),
+            Self::LogsPrevious => Box::new(LogsPrevious),
+            Self::LogsSave => Box::new(LogsSave),
+            Self::LogsClear => Box::new(LogsClear),
         }
     }
 }
@@ -147,7 +225,10 @@ mod tests {
         for a in PageCommand::ALL {
             for b in PageCommand::ALL {
                 if a != b && a.chord().binding(Platform::Mac) == b.chord().binding(Platform::Mac) {
-                    assert_ne!(a.page(), b.page(), "{a:?} and {b:?} share a key on one page");
+                    assert!(
+                        a.page().is_some() && b.page().is_some() && a.page() != b.page(),
+                        "{a:?} and {b:?} share a key on one page"
+                    );
                 }
             }
         }
@@ -155,9 +236,15 @@ mod tests {
 
     #[test]
     fn case_mac_05_the_swift_apps_keys_and_words_are_kept() {
-        assert_eq!(PageCommand::StopMachine.chord().binding(Platform::Mac), "alt-cmd-.");
+        assert_eq!(
+            PageCommand::StopMachine.chord().binding(Platform::Mac),
+            "alt-cmd-."
+        );
         assert_eq!(PageCommand::PauseContainer.title(), "Pause Container");
         assert_eq!(PageCommand::DeleteMachine.title(), "Delete Machine…");
-        assert_eq!(PageCommand::ResumeContainer.chord().binding(Platform::Mac), "shift-cmd-u");
+        assert_eq!(
+            PageCommand::ResumeContainer.chord().binding(Platform::Mac),
+            "shift-cmd-u"
+        );
     }
 }

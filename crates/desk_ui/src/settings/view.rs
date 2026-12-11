@@ -397,7 +397,10 @@ impl SettingsView {
                     .gap(px(metrics::S8))
                     .rounded(px(metrics::RADIUS_CONTROL))
                     .when(selected, |d| d.bg(theme.color(&color::ACCENT_FILL)))
-                    .hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
+                    // The selected row keeps its green under the pointer (the Swift list does).
+                    .when(!selected, |d| {
+                        d.hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
+                    })
                     .cursor_pointer()
                     .child(castle_kit::icon(
                         pane.icon(),

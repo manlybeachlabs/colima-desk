@@ -6,6 +6,7 @@ use super::page::ContainersView;
 use crate::shell::page_menu::PageCommand;
 use desk_model::{ContainerAction, ContainerState};
 use desk_state::containers::ContainersAction;
+use desk_state::containers_tabs::{files::FilesAction, stats::StatsAction, TabsAction};
 use gpui::Context;
 
 impl ContainersView {
@@ -13,6 +14,10 @@ impl ContainersView {
     pub(crate) fn menu_enabled(&self, command: PageCommand) -> bool {
         if command == PageCommand::NewContainer {
             return self.screen.is_none();
+        }
+        // A command of a detail tab is on while that tab shows (Swift `RootCommands.isEnabled`).
+        if let Some(tab) = command.tab() {
+            return self.screen.is_none() && self.state.tab == tab && self.state.tabs.is_some();
         }
         let keys = self.state.selection.ids();
         let selected = self.state.containers_of(&keys);
@@ -39,6 +44,43 @@ impl ContainersView {
             PageCommand::RestartContainer => ContainerAction::Restart,
             PageCommand::PauseContainer => ContainerAction::Pause,
             PageCommand::ResumeContainer => ContainerAction::Unpause,
+            PageCommand::StatsTogglePause => {
+                self.dispatch(
+                    ContainersAction::Tabs(TabsAction::Stats(StatsAction::TogglePause)),
+                    cx,
+                );
+                return;
+            }
+            PageCommand::FilesEnclosingFolder => {
+                self.dispatch(
+                    ContainersAction::Tabs(TabsAction::Files(FilesAction::Up)),
+                    cx,
+                );
+                return;
+            }
+            PageCommand::FilesCopyPath => {
+                self.dispatch(
+                    ContainersAction::Tabs(TabsAction::Files(FilesAction::CopyPath)),
+                    cx,
+                );
+                return;
+            }
+            PageCommand::FilesDownload => {
+                self.dispatch(
+                    ContainersAction::Tabs(TabsAction::Files(FilesAction::Download)),
+                    cx,
+                );
+                return;
+            }
+            // The log view is the kit's widget: it does these (find, next, previous, save, clear) itself.
+            PageCommand::LogsFind
+            | PageCommand::LogsNext
+            | PageCommand::LogsPrevious
+            | PageCommand::LogsSave
+            | PageCommand::LogsClear => {
+                cx.emit(super::tabs::TabCommand(command));
+                return;
+            }
             _ => return,
         };
         self.dispatch(

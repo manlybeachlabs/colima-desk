@@ -83,6 +83,9 @@ pub struct MacTray {
     item: Retained<NSStatusItem>,
     target: Retained<Target>,
     image: Retained<NSImage>,
+    /// The one menu of the item. A new state is written into it in place, so a menu that is open shows it at once (a replaced menu would
+    /// leave the open one as it was drawn).
+    menu: Retained<NSMenu>,
     last: RefCell<Option<TrayState>>,
 }
 
@@ -100,14 +103,21 @@ impl MacTray {
         image.setTemplate(true);
         let item = NSStatusBar::systemStatusBar().statusItemWithLength(NSVariableStatusItemLength);
         let target = Target::new(mtm, events.clone());
+        let menu = NSMenu::new(mtm);
+        menu.setAutoenablesItems(false);
+        menu.setDelegate(Some(objc2::runtime::ProtocolObject::from_ref(&*target)));
+        item.setMenu(Some(&menu));
         let tray = MacTray {
             item,
             target,
             image,
+            menu,
             last: RefCell::new(None),
         };
         tray.show(initial, mtm);
-        let _ = events.try_send(TrayEvent::Availability(crate::tray::Availability::Available));
+        let _ = events.try_send(TrayEvent::Availability(
+            crate::tray::Availability::Available,
+        ));
         Some(tray)
     }
 
@@ -120,15 +130,12 @@ impl MacTray {
             button.setAlphaValue(strength(state.icon));
             button.setToolTip(Some(&NSString::from_str(&state.tooltip)));
         }
-        let menu = NSMenu::new(mtm);
-        menu.setAutoenablesItems(false);
-        menu.setDelegate(Some(objc2::runtime::ProtocolObject::from_ref(&*self.target)));
+        self.menu.removeAllItems();
         let mut ids = vec![];
         for entry in &state.menu {
-            self.add(&menu, entry, &mut ids, mtm);
+            self.add(&self.menu, entry, &mut ids, mtm);
         }
         *self.target.ivars().ids.borrow_mut() = ids;
-        self.item.setMenu(Some(&menu));
         *self.last.borrow_mut() = Some(state.clone());
     }
 
@@ -162,7 +169,12 @@ impl MacTray {
         }
     }
 
-    fn item_of(&self, title: &str, action: Option<Sel>, mtm: MainThreadMarker) -> Retained<NSMenuItem> {
+    fn item_of(
+        &self,
+        title: &str,
+        action: Option<Sel>,
+        mtm: MainThreadMarker,
+    ) -> Retained<NSMenuItem> {
         // SAFETY: a plain item with a title, an optional action and no key equivalent.
         unsafe {
             NSMenuItem::initWithTitle_action_keyEquivalent(

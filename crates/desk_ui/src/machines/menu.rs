@@ -11,12 +11,13 @@ use gpui::Context;
 impl MachinesView {
     /// Whether the selected machine can take the command now (New and Refresh need only the list).
     pub(crate) fn menu_enabled(&self, command: PageCommand) -> bool {
-        let loaded = self.state.has_loaded && !self.state.colima_missing && self.state.error.is_none();
+        let loaded =
+            self.state.has_loaded && !self.state.colima_missing && self.state.error.is_none();
         match command {
             PageCommand::NewMachine | PageCommand::RefreshMachines => loaded,
-            PageCommand::StartMachine => self.status().is_some_and(|s| {
-                matches!(s, MachineStatus::Stopped | MachineStatus::Error)
-            }),
+            PageCommand::StartMachine => self
+                .status()
+                .is_some_and(|s| matches!(s, MachineStatus::Stopped | MachineStatus::Error)),
             PageCommand::StopMachine | PageCommand::RestartMachine => {
                 self.status() == Some(MachineStatus::Running)
             }

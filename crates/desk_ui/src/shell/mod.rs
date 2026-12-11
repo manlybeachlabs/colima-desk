@@ -546,7 +546,9 @@ impl Shell {
                 ShellAction::ShowPage(ShellPage::Settings) | ShellAction::Open(ShellPage::Settings)
             )
         ) {
-            if let Some(opener) = cx.try_global::<crate::settings::SettingsWindowOpener>().cloned()
+            if let Some(opener) = cx
+                .try_global::<crate::settings::SettingsWindowOpener>()
+                .cloned()
             {
                 let open = opener.0;
                 cx.defer(move |cx| open(cx));
@@ -771,11 +773,22 @@ impl Shell {
 
     /// Whether the page on show can take a command of the Machine or Container menu now (the right page, not behind a notice, a row
     /// selected that the command fits).
-    pub(crate) fn page_command_enabled(&self, command: page_menu::PageCommand, cx: &gpui::App) -> bool {
-        if self.covered() || self.root.shell.page != command.page() {
+    pub(crate) fn page_command_enabled(
+        &self,
+        command: page_menu::PageCommand,
+        cx: &gpui::App,
+    ) -> bool {
+        if self.covered() {
             return false;
         }
-        match command.page() {
+        let Some(page) = command.page() else {
+            // Copy Docker Context Command: on every page, while the chosen target is a Colima machine.
+            return self.root.shell.picked_machine().is_some();
+        };
+        if self.root.shell.page != page {
+            return false;
+        }
+        match page {
             ShellPage::Machines => self
                 .page_view
                 .clone()
@@ -808,7 +821,10 @@ impl Shell {
                 cx.notify();
             }
         };
-        if let Ok(v) = page_view.clone().downcast::<crate::machines::MachinesView>() {
+        if let Ok(v) = page_view
+            .clone()
+            .downcast::<crate::machines::MachinesView>()
+        {
             self.page_watch = Some(cx.observe(&v, move |this, _, cx| check(this, cx)));
         } else if let Ok(v) = page_view.downcast::<crate::containers::ContainersView>() {
             self.page_watch = Some(cx.observe(&v, move |this, _, cx| check(this, cx)));
@@ -816,13 +832,31 @@ impl Shell {
     }
 
     /// Does a command of the Machine or Container menu on the page's selected row.
-    pub(crate) fn run_page_command(&mut self, command: page_menu::PageCommand, cx: &mut Context<Self>) {
+    pub(crate) fn run_page_command(
+        &mut self,
+        command: page_menu::PageCommand,
+        cx: &mut Context<Self>,
+    ) {
         if !self.page_command_enabled(command, cx) {
             return;
         }
-        match command.page() {
+        let Some(page) = command.page() else {
+            if let Some(machine) = self.root.shell.picked_machine() {
+                let text = format!(
+                    "docker context use {}",
+                    desk_state::settings::context_of_machine(machine)
+                );
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+            }
+            return;
+        };
+        match page {
             ShellPage::Machines => {
-                if let Ok(v) = self.page_view.clone().downcast::<crate::machines::MachinesView>() {
+                if let Ok(v) = self
+                    .page_view
+                    .clone()
+                    .downcast::<crate::machines::MachinesView>()
+                {
                     v.update(cx, |v, cx| v.menu_run(command, cx));
                 }
             }
@@ -1135,9 +1169,10 @@ impl Render for Shell {
         macro_rules! take {
             ($command:expr, $action:ty) => {
                 if on.contains(&$command) {
-                    root = root.on_action(cx.listener(|this, _: &$action, _, cx| {
-                        this.run_page_command($command, cx)
-                    }));
+                    root =
+                        root.on_action(cx.listener(|this, _: &$action, _, cx| {
+                            this.run_page_command($command, cx)
+                        }));
                 }
             };
         }
@@ -1154,6 +1189,16 @@ impl Render for Shell {
         take!(C::RestartContainer, page_menu::RestartContainer);
         take!(C::PauseContainer, page_menu::PauseContainer);
         take!(C::ResumeContainer, page_menu::ResumeContainer);
+        take!(C::CopyDockerContext, page_menu::CopyDockerContext);
+        take!(C::StatsTogglePause, page_menu::StatsTogglePause);
+        take!(C::FilesEnclosingFolder, page_menu::FilesEnclosingFolder);
+        take!(C::FilesCopyPath, page_menu::FilesCopyPath);
+        take!(C::FilesDownload, page_menu::FilesDownload);
+        take!(C::LogsFind, page_menu::LogsFind);
+        take!(C::LogsNext, page_menu::LogsNext);
+        take!(C::LogsPrevious, page_menu::LogsPrevious);
+        take!(C::LogsSave, page_menu::LogsSave);
+        take!(C::LogsClear, page_menu::LogsClear);
         root.test_id("shell.root").focus(&self.focus)
     }
 }
