@@ -202,6 +202,8 @@ pub(crate) fn act_on_enter(
 
 impl Shell {
     pub fn new(env: ShellEnv, page: PageId, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        // The install view drawn inside a notice reads the clients from here (J2's `install::provide`).
+        crate::install::provide(&env.clients, cx);
         // A state the page names itself goes to the page (the Connections page has its own `loading`).
         let shell_state = env
             .state
@@ -421,6 +423,11 @@ impl Shell {
     }
 
     /// The window's state: the root's (`desk_state::app`).
+    /// The connection clients (a notice's own buttons read them while the shell draws: the entity cannot be read then).
+    pub fn clients(&self) -> &DeskClients {
+        &self.env.clients
+    }
+
     pub fn root(&self) -> &RootState {
         &self.root
     }
@@ -806,12 +813,13 @@ fn synthetic_machines() -> Vec<ConnectionStatus> {
 /// (`screens::draw` does it); Switch host opens the list of connections.
 fn notice_view(
     n: &desk_state::shell::PageNotice,
+    shell: &Shell,
     window: &mut Window,
     cx: &mut Context<Shell>,
 ) -> gpui::AnyElement {
     let me = cx.entity();
     // A page's own notice (J3's: Pods, Services, Commands, Docker pages on a cluster, with working buttons) wins over the generic one.
-    if let Some(el) = crate::notices::draw_page_notice(n, &me, window, cx) {
+    if let Some(el) = crate::notices::draw_page_notice(n, shell, &me, window, cx) {
         return el;
     }
     let prefix = format!("{}.notice", n.page.id());
@@ -932,7 +940,7 @@ impl Render for Shell {
                     .text(page.title())
                     .into_any_element()
             }
-            (None, Some(n)) => notice_view(&n, window, cx),
+            (None, Some(n)) => notice_view(&n, &*self, window, cx),
             (None, None) => self.page_view.clone().into_any_element(),
         };
         let switcher_open = self.root.shell.switcher.is_presented();

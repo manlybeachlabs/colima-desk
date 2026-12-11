@@ -15,7 +15,8 @@ pub fn docker_page_on_cluster(_why: &NoTarget, _page: &str) -> Option<Screen> {
 /// job J3. The stub draws none: `None` keeps the generic notice.
 pub fn draw_page_notice(
     _n: &desk_state::shell::PageNotice,
-    _shell: &gpui::Entity<crate::shell::Shell>,
+    _shell: &crate::shell::Shell,
+    _me: &gpui::Entity<crate::shell::Shell>,
     _window: &mut gpui::Window,
     _cx: &mut gpui::Context<crate::shell::Shell>,
 ) -> Option<gpui::AnyElement> {

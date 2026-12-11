@@ -9,3 +9,7 @@ use gpui::App;
 pub fn run_effect(_request: InstallHostRequest, _cx: &mut App) -> bool {
     false
 }
+
+/// Makes the connection clients reachable by the install view where the shell draws it inside a notice (Machines on an SSH host without
+/// Colima), so it does not need the Machines page to be built. `Shell::new` calls it once. Owned by job J2; the stub keeps nothing.
+pub fn provide(_clients: &desk_model::DeskClients, _cx: &mut App) {}
