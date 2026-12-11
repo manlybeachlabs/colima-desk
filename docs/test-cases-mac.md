@@ -14,3 +14,4 @@ going and coming back) were proven with real key presses, menu clicks and mouse 
 | CASE-MAC-05 | The Swift app's keys and words of the Machine and Container menus are kept | P1 | `desk_ui shell/page_menu.rs::case_mac_05_the_swift_apps_keys_and_words_are_kept` |
 | CASE-MAC-06 | The toolbar subtitle drops the connection part first and keeps the count whole | P0 | `desk_ui shell/toolbar.rs::case_mac_06_the_subtitle_drops_the_connection_part_first_and_keeps_the_count` |
 | CASE-MAC-07 | The page's count line gives up its trailing parts before it is cut (folded sidebar) | P1 | `desk_ui shell/toolbar.rs::case_mac_07_the_pages_count_gives_up_trailing_parts_before_it_is_cut` |
+| CASE-MAC-08 | The menu bar item lists Containers before Machines as the Swift app does | P2 | `desk_platform mac/tray.rs::case_mac_08_the_menu_lists_containers_before_machines_as_the_swift_app_does` |

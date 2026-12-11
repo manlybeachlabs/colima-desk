@@ -31,6 +31,32 @@ pub fn strength(icon: TrayIcon) -> f64 {
     }
 }
 
+/// The menu in the Swift app's order: the Containers section stands before the Machines section (the Linux tray lists the machines
+/// first, spec linux-S29). The menu is cut at its separators; the group of machines (the second) and the group of containers (the
+/// third, its first line "Containers" or "Containers on …") change places, and anything else stays as it was.
+pub fn swift_order(menu: &[TrayEntry]) -> Vec<TrayEntry> {
+    let mut groups: Vec<Vec<TrayEntry>> = vec![vec![]];
+    for entry in menu {
+        if *entry == TrayEntry::Separator {
+            groups.push(vec![]);
+        } else if let Some(last) = groups.last_mut() {
+            last.push(entry.clone());
+        }
+    }
+    let is_containers = |g: &Vec<TrayEntry>| matches!(g.first(), Some(TrayEntry::Header(h)) if h.starts_with("Containers"));
+    if groups.len() > 2 && is_containers(&groups[2]) {
+        groups.swap(1, 2);
+    }
+    let mut out = vec![];
+    for (i, group) in groups.into_iter().enumerate() {
+        if i > 0 {
+            out.push(TrayEntry::Separator);
+        }
+        out.extend(group);
+    }
+    out
+}
+
 struct Ivars {
     events: async_channel::Sender<TrayEvent>,
     /// The id of every chosen-able item of the menu now shown, by the item's tag.
@@ -132,7 +158,7 @@ impl MacTray {
         }
         self.menu.removeAllItems();
         let mut ids = vec![];
-        for entry in &state.menu {
+        for entry in &swift_order(&state.menu) {
             self.add(&self.menu, entry, &mut ids, mtm);
         }
         *self.target.ivars().ids.borrow_mut() = ids;
@@ -205,6 +231,51 @@ impl Drop for MacTray {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn case_mac_08_the_menu_lists_containers_before_machines_as_the_swift_app_does() {
+        let h = |t: &str| TrayEntry::Header(t.to_string());
+        let item = |id: &str| TrayEntry::Item {
+            id: id.into(),
+            label: id.into(),
+            enabled: true,
+        };
+        let sep = TrayEntry::Separator;
+        let menu = vec![
+            h("default running"),
+            item("open"),
+            sep.clone(),
+            h("Machines"),
+            item("m1"),
+            sep.clone(),
+            h("Containers"),
+            item("c1"),
+            sep.clone(),
+            item("updates"),
+        ];
+        let want = vec![
+            h("default running"),
+            item("open"),
+            sep.clone(),
+            h("Containers"),
+            item("c1"),
+            sep.clone(),
+            h("Machines"),
+            item("m1"),
+            sep.clone(),
+            item("updates"),
+        ];
+        assert_eq!(swift_order(&menu), want);
+        // No containers section (no machine runs): the menu is as it was.
+        let none = vec![
+            h("x"),
+            sep.clone(),
+            h("No machines yet"),
+            sep.clone(),
+            item("q"),
+        ];
+        assert_eq!(swift_order(&none), none);
+    }
 
     #[test]
     fn case_mac_01_the_llama_is_whole_when_machines_run_and_faint_when_none_does() {
