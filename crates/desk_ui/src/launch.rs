@@ -4,7 +4,7 @@
 
 use castle_kit::{register_fonts, Theme};
 use castle_tokens::Appearance;
-use gpui::{px, size, App, Bounds, Pixels, TitlebarOptions, WindowOptions};
+use gpui::{point, px, size, App, Bounds, Pixels, TitlebarOptions, WindowOptions};
 use std::sync::Arc;
 
 /// The app's identity on the desktop: the X11 `WM_CLASS`, the Wayland `app_id`, the name of the `.desktop` file
@@ -40,13 +40,26 @@ pub fn main_window_options(bounds: Bounds<Pixels>, title: &str) -> WindowOptions
     WindowOptions {
         window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
         window_min_size: Some(size(px(MIN_SIZE.0 as f32), px(MIN_SIZE.1 as f32))),
-        titlebar: Some(TitlebarOptions {
-            title: Some(title.to_string().into()),
-            ..Default::default()
-        }),
+        titlebar: Some(titlebar(title)),
         app_id: Some(APP_ID.to_string()),
         icon: window_icon(),
         ..Default::default()
+    }
+}
+
+/// Where the Mac's traffic lights stand in the 52 pt band that the sidebar and the toolbar share (the Swift window's unified toolbar): the
+/// first button's left edge, and the margin above and below the buttons (GPUI centres them in a bar of `2 * margin + button height`).
+pub const TRAFFIC_LIGHTS: (f32, f32) = (20.0, 19.0);
+
+/// The title bar. Linux and Windows keep the system's, with the title in it. The Mac draws no title bar of its own: the content runs up
+/// under a transparent one, the sidebar's and toolbar's band (52 pt) holds the three traffic-light buttons at the left, and the title
+/// stays only as the window's name in the Window menu and Mission Control (the Swift window is the same).
+fn titlebar(title: &str) -> TitlebarOptions {
+    let mac = castle_kit::key_chord::Platform::current().is_mac();
+    TitlebarOptions {
+        title: Some(title.to_string().into()),
+        appears_transparent: mac,
+        traffic_light_position: mac.then(|| point(px(TRAFFIC_LIGHTS.0), px(TRAFFIC_LIGHTS.1))),
     }
 }
 

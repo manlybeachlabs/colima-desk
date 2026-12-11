@@ -742,10 +742,23 @@ impl Shell {
                 return;
             }
         }
-        match command_for(&e.keystroke, platform) {
-            Some(Command::Page(p)) => self.dispatch(ShellAction::ShowPage(p), cx),
-            Some(Command::ToggleSidebar) => self.dispatch(ShellAction::ToggleSidebar, cx),
-            Some(Command::OpenInNewWindow)
+        if let Some(command) = command_for(&e.keystroke, platform) {
+            self.run_command(command, cx);
+        }
+    }
+
+    /// Whether the window is the Mac's first run: the Swift window has no sidebar and no toolbar, only the title.
+    fn bare_first_run(&self) -> bool {
+        castle_kit::key_chord::Platform::current().is_mac() && self.page() == PageId::FirstRun
+    }
+
+    /// Does what a window chord does. The key handler calls it, and so do the Mac's menu items (the menu bar has the same commands with
+    /// their keys beside them).
+    pub fn run_command(&mut self, command: Command, cx: &mut Context<Self>) {
+        match command {
+            Command::Page(p) => self.dispatch(ShellAction::ShowPage(p), cx),
+            Command::ToggleSidebar => self.dispatch(ShellAction::ToggleSidebar, cx),
+            Command::OpenInNewWindow
                 if self.root.shell.target_id().is_some()
                     && !matches!(
                         self.root.shell.page,
@@ -754,12 +767,29 @@ impl Shell {
             {
                 self.dispatch(ShellAction::OpenInNewWindowTapped, cx)
             }
-            Some(Command::OpenInNewWindow) => {}
-            Some(Command::OpenSwitcher) => self.dispatch(ShellAction::SwitcherTapped, cx),
-            Some(Command::Host(n)) => self.dispatch(ShellAction::ChooseNumber(n), cx),
-            None => {}
+            Command::OpenInNewWindow => {}
+            Command::OpenSwitcher => self.dispatch(ShellAction::SwitcherTapped, cx),
+            Command::Host(n) => self.dispatch(ShellAction::ChooseNumber(n), cx),
         }
     }
+}
+
+/// The band of the Mac's first run: the app's name centred between the traffic lights and the right edge, as the Swift title bar.
+fn title_band(theme: &castle_kit::Theme) -> gpui::AnyElement {
+    div()
+        .h(px(sidebar::BAND))
+        .flex_none()
+        .w_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(
+            castle_kit::text_style(div(), castle_tokens::TextStyle::CalloutSemibold)
+                .text_color(theme.color(&color::TEXT))
+                .child(crate::launch::APP_NAME),
+        )
+        .test_id("toolbar")
+        .into_any_element()
 }
 
 /// Eleven machines in every state, one with a long name: the picker's `many-machines` and `long-name` pictures (the Swift fakes).
@@ -920,12 +950,16 @@ impl Render for Shell {
             self.window_title = title;
         }
         let theme = cx.theme();
-        let sidebar = self
-            .root
-            .shell
-            .sidebar_open
+        // The Mac's first run is the Swift window: no sidebar and no toolbar, the app's name in the title band between the traffic lights
+        // (the pages stay off until an engine is chosen). Elsewhere it is a page of the shell.
+        let bare_first_run = self.bare_first_run();
+        let sidebar = (self.root.shell.sidebar_open && !bare_first_run)
             .then(|| sidebar::render(self, window, cx));
-        let toolbar = toolbar::render(self, window, cx);
+        let toolbar = if bare_first_run {
+            title_band(&theme)
+        } else {
+            toolbar::render(self, window, cx)
+        };
         let menu = toolbar::menu(self, window, cx);
         let toast_line = self.root.shell.toast.clone();
         // A page the chosen target cannot show: its notice in place of the page (the page behind it is still built, so the target may

@@ -14,6 +14,35 @@ use desk_state::about::{
     APP_LEAD, APP_NAME, BRAND_HEADING, BRAND_LINE, COLIMA_HEADING, COLIMA_LEAD, COLIMA_POINTS,
     COPY_VERSION_INFO, INSTALLED_HEADING, LICENCES,
 };
+
+/// The words of this system: the Mac page says "native Mac app", "your Mac" and has no Linux sentence (the Swift page's own words).
+fn app_lead() -> &'static str {
+    if on_mac() {
+        about::APP_LEAD_MAC
+    } else {
+        APP_LEAD
+    }
+}
+
+fn brand_line() -> &'static str {
+    if on_mac() {
+        about::BRAND_LINE_MAC
+    } else {
+        BRAND_LINE
+    }
+}
+
+fn colima_points() -> [&'static str; 3] {
+    let mut points = COLIMA_POINTS;
+    if on_mac() {
+        points[2] = about::COLIMA_ENGINES_MAC;
+    }
+    points
+}
+
+fn on_mac() -> bool {
+    castle_kit::key_chord::Platform::current().is_mac()
+}
 use desk_state::compose::{PresentationAction, Reducer};
 use gpui::{
     div, prelude::*, px, AnyElement, App, Context, Entity, IntoElement, Render, ScrollHandle,
@@ -287,9 +316,9 @@ impl AboutView {
             .flex_col()
             .gap(px(metrics::S8))
             .child(
-                text(theme, TextStyle::Body, &color::TEXT, APP_LEAD)
+                text(theme, TextStyle::Body, &color::TEXT, app_lead())
                     .test_id("about.app-lead")
-                    .text(APP_LEAD),
+                    .text(app_lead()),
             )
             .child(
                 text(theme, TextStyle::Body, &color::TEXT2, APP_INDEPENDENT)
@@ -332,7 +361,7 @@ impl AboutView {
                 .test_id("about.brand-heading")
                 .text(BRAND_HEADING),
             )
-            .child(text(theme, TextStyle::Body, &color::TEXT2, BRAND_LINE))
+            .child(text(theme, TextStyle::Body, &color::TEXT2, brand_line()))
             .child(
                 div()
                     .flex()
@@ -354,7 +383,7 @@ impl AboutView {
         cx: &mut App,
     ) -> AnyElement {
         let mut points = div().flex().flex_col().gap(px(metrics::S8));
-        for p in COLIMA_POINTS {
+        for p in colima_points() {
             points = points.child(
                 div()
                     .flex()

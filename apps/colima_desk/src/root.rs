@@ -103,6 +103,8 @@ pub fn run(args: Args) -> Result<(), String> {
                 cx.on_window_closed(move |cx, _window| ctl.window_closed(cx))
                     .detach();
             }
+            // The Mac's menu bar (About, Settings…, Quit, Edit, View, Window); other systems have none to fill.
+            crate::menus::install(&ctl, cx);
             ctl.open_main(None, cx);
             if ctl.main.borrow().is_none() {
                 cx.quit();
