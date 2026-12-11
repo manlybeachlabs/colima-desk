@@ -93,6 +93,12 @@ mod tests {
     #[test]
     fn a_variable_desktop_font_draws_semibold_wider_than_regular() {
         use gpui::{Font, FontFeatures, FontRun, SharedString};
+        // The Mac makes its platform, and with it the real text system, on the main thread only, and a test thread is not (GPUI's test
+        // context has a stand-in text system that gives one font to every weight). The Mac draws the system font, SF Pro, and the real
+        // window shows its weights; this check is for the Linux desktop fonts.
+        if crate::Platform::current() == crate::Platform::Mac {
+            return;
+        }
         let platform = gpui_platform::current_platform(true);
         let system = platform.text_system();
         let Some(family) = ["Ubuntu Sans", "Cantarell"]
