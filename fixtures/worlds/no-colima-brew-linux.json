@@ -1,6 +1,6 @@
 {
  "name": "no-colima-brew-linux",
- "description": "Placeholder for no-colima-brew-linux: the same as no-colima-linux until the install job fills it (a Linux host: QEMU machines on x86_64)",
+ "description": "Alpine with Homebrew on Linux and no other package manager (install case 8)",
  "now": "2026-12-01T09:00:00Z",
  "colima_installed": false,
  "failing": false,
@@ -18,5 +18,15 @@
   "memory_bytes": 34359738368,
   "disk_free_bytes": 442381631488
  },
- "linux_host": true
+ "linux_host": true,
+ "probe": {
+  "os": "alpine-3.20",
+  "package_managers": [
+   "brew"
+  ],
+  "lima": false,
+  "qemu": false,
+  "docker_cli": false,
+  "docker_version": null
+ }
 }

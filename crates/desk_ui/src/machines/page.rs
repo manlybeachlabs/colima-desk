@@ -43,6 +43,11 @@ pub struct MachinesView {
     pub(super) frozen: bool,
     /// `--state <name>`: applied once the list has loaded.
     pending_state: Option<String>,
+    /// The install page, built the first time the page says Colima is not installed (spec install-S01).
+    install: Option<Entity<crate::install::InstallView>>,
+    install_seed: Option<String>,
+    clients: DeskClients,
+    navigator: desk_state::Navigator,
     _subs: Vec<Subscription>,
 }
 
@@ -82,6 +87,10 @@ impl MachinesView {
             toolbar_slots: env.toolbar.clone(),
             reducer: Box::new(machines_reducer()),
             pending_state: env.state.clone(),
+            install: None,
+            install_seed: env.state.clone().filter(|n| n.starts_with("install-")),
+            clients: env.clients.clone(),
+            navigator: env.toolbar.navigator(),
             frozen: loading,
             state,
             table,
@@ -347,8 +356,12 @@ impl MachinesView {
         let s = &self.state;
         let d = dispatch.clone();
         let d2 = dispatch.clone();
+        let installing = self.install.clone();
         let subtitle = if s.colima_missing {
-            "Colima is not installed".to_string()
+            installing
+                .as_ref()
+                .map(|v| v.read(cx).subtitle())
+                .unwrap_or_else(|| "Colima is not installed".to_string())
         } else if s.error.is_some() && s.machines.is_empty() {
             "Cannot read the machines".to_string()
         } else if s.load_state_is_loading() {
@@ -356,19 +369,21 @@ impl MachinesView {
         } else {
             s.subtitle()
         };
-        let mut bar = ToolbarSpec::new()
-            .list_item(ToolbarItem::icon(
-                "refresh",
-                "refresh-cw",
-                "Refresh",
-                move |_, _, cx| d(Action::RetryTapped, cx),
-            ))
-            .lead_item(ToolbarItem::icon(
+        let mut bar = ToolbarSpec::new().list_item(ToolbarItem::icon(
+            "refresh",
+            "refresh-cw",
+            "Refresh",
+            move |_, _, cx| d(Action::RetryTapped, cx),
+        ));
+        // Without Colima there is nothing to create a machine with: the install page's last step is Create a Machine…
+        if !s.colima_missing {
+            bar = bar.lead_item(ToolbarItem::icon(
                 "new",
                 "plus",
                 "New Machine",
                 move |_, _, cx| d2(Action::NewTapped, cx),
             ));
+        }
         if let Some(m) = s
             .selected()
             .filter(|_| s.creating.as_deref() != Some(s.selection.as_deref().unwrap_or("")))
@@ -566,123 +581,43 @@ impl MachinesView {
         .into_any_element()
     }
 
-    /// Colima is not there (S04). On Linux the Colima group is hidden by the shell (`Delegate::ColimaAvailable(false)`) and this
-    /// page, reached by a link, says how to add it.
+    /// Colima is not there (install-S01): the install page, with the plan for this computer (spec `spec-install-colima.md`).
     fn not_installed(
         &mut self,
         _err: &DeskError,
-        dispatch: &Dispatch,
+        _dispatch: &Dispatch,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let theme = cx.theme();
-        let d = dispatch.clone();
-        let mac = self.state.mac_engines;
-        let intro = if mac {
-            "Unlike Docker Desktop and OrbStack, Colima Desk uses free command-line tools you install once with Homebrew."
-        } else {
-            "Colima Desk manages Colima machines. Add Colima to this computer once; the Docker pages work without it."
-        };
-        let how = if mac {
-            "brew install colima docker"
-        } else {
-            desk_model::install_colima_words()
-        };
-        let card = div()
-            .w(px(520.0))
-            .rounded(px(metrics::RADIUS_CARD))
-            .bg(theme.color(&color::CARD))
-            .p(px(metrics::S16))
-            .flex()
-            .flex_col()
-            .gap(px(4.0))
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .justify_between()
-                    .child(
-                        text_style(div(), TextStyle::Body)
-                            .text_color(theme.color(&color::TEXT))
-                            .child("Colima"),
-                    )
-                    .child(
-                        text_style(div(), TextStyle::Caption)
-                            .text_color(theme.color(&color::TEXT2))
-                            .child("Not installed")
-                            .test_id("machines-tool-colima-state")
-                            .text("Not installed"),
-                    ),
-            )
-            .child(
-                text_style(div(), TextStyle::Caption)
-                    .text_color(theme.color(&color::TEXT2))
-                    .child("Runs the Linux machines that hold your containers."),
-            )
-            .child(
-                text_style(div(), TextStyle::Mono)
-                    .pt(px(4.0))
-                    .text_color(theme.color(&color::TEXT3))
-                    .child(how),
-            )
-            .test_id("machines-tools");
-        let check = Button::new("machines-check-again", ButtonRole::Secondary)
-            .label("Check Again")
-            .on_click(move |_, _, cx| d(Action::RetryTapped, cx))
-            .build(window, cx)
-            .test_id("machines-check-again")
-            .text("Check Again");
-        let mut buttons = vec![check.into_any_element()];
-        if mac {
-            buttons.push(
-                Button::new("machines-tools-install", ButtonRole::Primary)
-                    .label("Install with Homebrew")
-                    .build(window, cx)
-                    .test_id("machines-tools-install")
-                    .text("Install with Homebrew")
-                    .into_any_element(),
+        if self.install.is_none() {
+            let (clients, navigator, seed) = (
+                self.clients.clone(),
+                self.navigator.clone(),
+                self.install_seed.clone(),
             );
-        } else {
-            // Off the Mac the button opens Colima's install page (the seam where a later change runs the install; see `NoticeAction`).
-            buttons.push(
-                Button::new("machines-install-colima", ButtonRole::Primary)
-                    .label("Install Colima")
-                    .on_click(|_, _, cx| {
-                        crate::open_link(cx, desk_state::shell::COLIMA_INSTALL_URL)
-                    })
-                    .build(window, cx)
-                    .test_id("machines-install-colima")
-                    .text("Install Colima")
-                    .into_any_element(),
-            );
+            let view = cx.new(|cx| {
+                crate::install::InstallView::new(clients, Some(navigator), None, seed, window, cx)
+            });
+            self._subs.push(cx.subscribe(
+                &view,
+                |this, _, ev: &crate::install::InstallViewEvent, cx| match ev {
+                    crate::install::InstallViewEvent::Installed => {}
+                    // The page's subtitle follows the install ("installing Colima").
+                    crate::install::InstallViewEvent::Changed => cx.notify(),
+                    // Colima is there: read the machines again, then the New Machine sheet.
+                    crate::install::InstallViewEvent::CreateMachine => {
+                        this.install = None;
+                        this.dispatch(Action::RetryTapped, cx);
+                        this.dispatch(Action::NewTapped, cx);
+                    }
+                },
+            ));
+            self.install = Some(view);
         }
+        let view = self.install.clone().expect("the install view");
         div()
             .size_full()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap(px(metrics::S12))
-            .child(
-                text_style(div(), TextStyle::Title)
-                    .text_color(theme.color(&color::TEXT))
-                    .child("What Colima Desk needs"),
-            )
-            .child(
-                text_style(div(), TextStyle::Body)
-                    .max_w(px(520.0))
-                    .text_center()
-                    .text_color(theme.color(&color::TEXT2))
-                    .child(intro),
-            )
-            .child(card)
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .gap(px(metrics::S12))
-                    .children(buttons),
-            )
+            .child(view)
             .test_id("machines-not-installed")
             .text("What Colima Desk needs")
             .into_any_element()

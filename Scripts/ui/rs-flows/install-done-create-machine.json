@@ -1,0 +1,15 @@
+{
+ "name": "install-done-create-machine",
+ "tags": ["install", "machines"],
+ "steps": [
+  {"launch": {"world": "no-colima-apt-linux", "page": "machines", "appearance": "light"}},
+  {"waitFor": "install.page"},
+  {"press": "install.primary"},
+  {"waitFor": {"id": "install.create-machine", "timeout": 90}},
+  {"note": "Done: the person goes straight to the first machine. Create a Machine… opens the New Machine sheet."},
+  {"press": "install.create-machine"},
+  {"waitFor": {"id": "machines-sheet", "timeout": 15}},
+  {"expectAbsent": "install.page"},
+  {"quit": {}}
+ ]
+}

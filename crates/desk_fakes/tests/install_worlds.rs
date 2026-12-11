@@ -1,18 +1,22 @@
-//! Step 0 of the install and connections jobs: every new world name loads, and a world that says nothing about its probe has the
-//! default facts (a healthy Ubuntu 24.04).
+//! Every install and connections world name loads. A connections world says nothing about its probe, so it has the default facts (a
+//! healthy Ubuntu 24.04); an install world says what its host has (`no-colima-*`), and the fake installer answers the probe from it.
 
 use desk_fakes::{World, CONNECTIONS_WORLD_NAMES, INSTALL_WORLD_NAMES};
 use desk_model::{KvmFact, ProbeFacts, SudoFact, TargetId};
 
 #[test]
-fn every_install_and_connections_world_loads_with_the_default_probe() {
-    for name in INSTALL_WORLD_NAMES
-        .iter()
-        .chain(CONNECTIONS_WORLD_NAMES.iter())
-    {
+fn every_install_and_connections_world_loads_with_its_probe() {
+    for name in CONNECTIONS_WORLD_NAMES {
         let w = World::load(name).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert_eq!(w.name(), *name);
+        assert_eq!(w.name(), name);
         assert_eq!(w.probe_facts(), ProbeFacts::default(), "{name}");
+    }
+    for name in INSTALL_WORLD_NAMES {
+        let w = World::load(name).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(w.name(), name);
+        // A host without Colima: the probe does not find it. Two worlds have Colima with something wrong (too old, no Lima).
+        let there = name.contains("-old-") || name.contains("-no-lima-");
+        assert_eq!(w.probe_facts().colima_version.is_some(), there, "{name}");
     }
     assert_eq!(INSTALL_WORLD_NAMES.len(), 14);
 }
@@ -34,10 +38,11 @@ fn a_world_file_can_set_the_probe_facts() {
 }
 
 #[test]
-fn the_install_client_says_not_built_yet() {
+fn the_install_client_probes_from_the_world_file() {
     let w = World::load("no-colima-apt-linux").unwrap();
-    let err =
-        futures_lite::future::block_on(w.clients().install.probe(&TargetId::colima("default")))
-            .unwrap_err();
-    assert_eq!(err.code, desk_model::ErrorCode::NotBuiltYet);
+    let facts =
+        futures_lite::future::block_on(w.clients().install.probe(None::<&TargetId>)).unwrap();
+    assert_eq!(facts, w.probe_facts());
+    assert_eq!(facts.package_managers, ["apt-get"]);
+    assert!(!facts.qemu && !facts.lima);
 }

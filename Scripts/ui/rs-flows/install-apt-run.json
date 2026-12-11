@@ -1,0 +1,21 @@
+{
+ "name": "install-apt-run",
+ "tags": ["install", "machines"],
+ "steps": [
+  {"launch": {"world": "no-colima-apt-linux", "page": "machines", "appearance": "light"}},
+  {"waitFor": "install.page"},
+  {"note": "O2 plan: what was found, every command, and the primary button. Nothing runs until it is pressed."},
+  {"expectText": {"id": "install.title", "text": "Colima is not installed"}},
+  {"waitFor": "install.step-1"},
+  {"waitFor": "install.copy-commands"},
+  {"waitFor": "install.check-again"},
+  {"tabTo": {"id": "install.primary", "max": 40}},
+  {"expectFocused": "install.primary"},
+  {"press": "install.primary"},
+  {"note": "The steps tick one by one: output streams, the page ends at Create a Machine."},
+  {"waitFor": {"id": "install.show-output", "timeout": 20}},
+  {"waitFor": {"id": "install.create-machine", "timeout": 90}},
+  {"expectText": {"id": "install.title", "text": "Colima 0.10.3 is installed"}},
+  {"quit": {}}
+ ]
+}

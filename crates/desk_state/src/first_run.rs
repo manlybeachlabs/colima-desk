@@ -1,7 +1,8 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
-//! The first run on Linux (settings-S50 to S56). Twin in spirit of `Sources/FeatureFirstRun`, with a new step: instead of installing Colima
-//! the page finds the engines this computer already has (Docker, rootless Docker, Podman, Colima machines), lists each with its state, and
-//! asks which to use, or to add a remote host. It never installs anything and never starts an engine.
+//! The first run on Linux (settings-S50 to S56). Twin in spirit of `Sources/FeatureFirstRun`, with a new step: the page finds the engines
+//! this computer already has (Docker, rootless Docker, Podman, Colima machines), lists each with its state, and asks which to use, or to
+//! add a remote host. It never starts an engine. When Colima is missing its row has an Install… button that opens the install steps in
+//! place (`docs/spec-install-colima.md`, install-S12): nothing runs until the person presses the install page's own button.
 
 use crate::app::Page;
 use crate::deps::NavigationRequest;
@@ -117,6 +118,10 @@ pub struct FirstRunState {
     pub choosing: Option<String>,
     pub toast: Option<String>,
     pub finished: bool,
+    /// Colima is not installed: its row says so and has Install….
+    pub colima_missing: bool,
+    /// The install steps are open in place of the engines.
+    pub installing: bool,
 }
 
 impl Default for FirstRunState {
@@ -133,6 +138,8 @@ impl FirstRunState {
             choosing: None,
             toast: None,
             finished: false,
+            colima_missing: false,
+            installing: false,
         }
     }
     pub fn any_running(&self) -> bool {
@@ -167,6 +174,12 @@ pub enum FirstRunAction {
     AddRemoteHost,
     SkipTapped,
     ToastCleared,
+    /// Colima's list said it is not installed (sent after `Loaded`).
+    ColimaMissing(bool),
+    /// The Install… button of the Colima row.
+    InstallTapped,
+    /// The install steps closed (the way back, or Colima is there): the engines are read again.
+    InstallClosed,
     Delegate(Delegate),
 }
 
@@ -186,9 +199,13 @@ fn find_engines() -> Effect<FirstRunAction> {
     Effect::run_with("find engines", |deps, send| async move {
         let c = &deps.clients;
         // Colima missing is zero machines, not a failure: a Docker-only Linux host is the common case (settings-S50, S55).
+        let mut missing = false;
         let machines = match c.machines.list().await {
             Ok(m) => m,
-            Err(e) if e.code == ErrorCode::ColimaNotInstalled => vec![],
+            Err(e) if e.code == ErrorCode::ColimaNotInstalled => {
+                missing = true;
+                vec![]
+            }
             Err(e) => {
                 send.send(FirstRunAction::LoadFailed(e));
                 return;
@@ -254,6 +271,9 @@ fn find_engines() -> Effect<FirstRunAction> {
             EngineKind::Colima => 3,
         });
         send.send(FirstRunAction::Loaded(engines));
+        if missing {
+            send.send(FirstRunAction::ColimaMissing(true));
+        }
     })
     .cancellable(CancelID::Load, true)
 }
@@ -294,6 +314,21 @@ pub fn reduce(state: &mut FirstRunState, action: FirstRunAction) -> Vec<Effect<F
         A::OnAppear => find_engines(),
         A::CheckAgain => {
             state.load = Load::Loading;
+            state.colima_missing = false;
+            find_engines()
+        }
+        A::ColimaMissing(missing) => {
+            state.colima_missing = missing;
+            Effect::none()
+        }
+        A::InstallTapped => {
+            state.installing = true;
+            Effect::none()
+        }
+        A::InstallClosed => {
+            state.installing = false;
+            state.load = Load::Loading;
+            state.colima_missing = false;
             find_engines()
         }
         A::Loaded(engines) => {

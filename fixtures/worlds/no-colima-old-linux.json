@@ -1,6 +1,6 @@
 {
  "name": "no-colima-old-linux",
- "description": "Placeholder for no-colima-old-linux: the same as no-colima-linux until the install job fills it (a Linux host: QEMU machines on x86_64)",
+ "description": "Ubuntu with Linuxbrew where Colima 0.5.6 is too old (install case 14)",
  "now": "2026-12-01T09:00:00Z",
  "colima_installed": false,
  "failing": false,
@@ -18,5 +18,17 @@
   "memory_bytes": 34359738368,
   "disk_free_bytes": 442381631488
  },
- "linux_host": true
+ "linux_host": true,
+ "probe": {
+  "os": "ubuntu-24.04",
+  "package_managers": [
+   "brew"
+  ],
+  "colima_version": "0.5.6",
+  "colima_path": "/home/linuxbrew/.linuxbrew/bin/colima",
+  "lima": true,
+  "qemu": true,
+  "docker_cli": true,
+  "docker_version": "28.4"
+ }
 }

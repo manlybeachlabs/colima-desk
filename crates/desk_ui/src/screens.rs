@@ -65,6 +65,8 @@ pub struct Screen {
     pub code: Option<&'static str>,
     /// A line of working progress ("Starting Docker… 0:12").
     pub progress: Option<&'static str>,
+    /// The SSH host this screen is the install page for (Machines on a host without Colima): [`draw`] shows the install view in its place.
+    pub install_host: Option<String>,
 }
 
 impl Screen {
@@ -82,6 +84,7 @@ impl Screen {
             note: None,
             code: None,
             progress: None,
+            install_host: None,
         }
     }
 }
@@ -160,6 +163,30 @@ fn go_of(action: NoticeAction) -> Go {
 /// The notice of a page the chosen target cannot show (`PageNotice`): the tile, the title that says why, one line and the way out.
 /// The id is `<page>.notice.<reason>`, its buttons `<page>.notice.primary` and `.secondary`.
 pub fn notice(n: &PageNotice) -> Screen {
+    use desk_state::shell::{NoticeReason, ShellPage};
+    // Machines on a cluster (spec install-S19) and on a host without Colima (install-S11: the install page itself).
+    if n.page == ShellPage::Machines && n.reason == NoticeReason::NoColima {
+        if n.noun == "cluster" {
+            return Screen {
+                primary: Some(("Switch Host…".into(), Go::SwitchHost)),
+                ..Screen::plain(
+                    n.id(),
+                    "box",
+                    &format!("{} is a cluster", n.target),
+                    "Machines are the Colima machines of a computer. Switch to this computer or an SSH host to see them.",
+                )
+            };
+        }
+        return Screen {
+            install_host: Some(n.target.clone()),
+            ..Screen::plain(
+                n.id(),
+                "box",
+                &format!("Colima is not installed on {}", n.target),
+                "",
+            )
+        };
+    }
     Screen {
         primary: Some((n.primary().label().into(), go_of(n.primary()))),
         secondary: n.secondary().map(|a| (a.label().into(), go_of(a))),
@@ -223,13 +250,31 @@ pub fn draw(
     cx: &mut App,
     press: &dyn Fn(Go) -> Press,
 ) -> AnyElement {
+    if let Some(host) = sc.install_host.as_deref() {
+        if let Some(view) = crate::install::host_notice(host, window, cx) {
+            return div()
+                .size_full()
+                .child(view)
+                .test_id(sc.id.clone())
+                .text(sc.title.clone())
+                .into_any_element();
+        }
+    }
     let theme = cx.theme();
-    // Install Colima is the same on every page: it opens the install page.
+    // Install Colima is the same on every page: it opens the Machines page, where the install page is.
     let press = |g: Go| -> Press {
         match g {
-            Go::InstallColima => {
-                Rc::new(|_, _, cx| crate::open_link(cx, desk_state::shell::COLIMA_INSTALL_URL))
-            }
+            // The shell is the window's root: its navigator opens Machines, whichever page drew this screen.
+            Go::InstallColima => Rc::new(|_, window, cx| {
+                if let Some(Some(shell)) = window.root::<crate::Shell>() {
+                    shell
+                        .read(cx)
+                        .navigator()
+                        .open(desk_state::NavigationRequest::page(
+                            desk_state::app::Page::Machines,
+                        ));
+                }
+            }),
             // The notices' new buttons (job J3) do nothing until they are built.
             Go::EnableKubernetes | Go::ShowPods | Go::AddCluster => Rc::new(|_, _, _| {}),
             g => press(g),
@@ -455,6 +500,15 @@ mod tests {
         };
         let sc = notice(&n);
         assert_eq!(sc.id, "machines.notice.no-colima");
+        // v0.3 (O2): on a host the page is the install page itself, named for the host; its buttons are the page's own.
+        assert_eq!(sc.title, "Colima is not installed on prod-1");
+        assert_eq!(sc.install_host.as_deref(), Some("prod-1"));
+        // Commands keeps the notice with the one button, which opens Machines.
+        let n = desk_state::shell::PageNotice {
+            page: desk_state::shell::ShellPage::Commands,
+            ..n
+        };
+        let sc = notice(&n);
         assert_eq!(sc.title, "This host has no Colima");
         assert_eq!(
             sc.primary,
