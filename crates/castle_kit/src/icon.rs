@@ -24,14 +24,21 @@ pub type Icon = &'static str;
 const DEFAULT_POINT_RATIO: f32 = 0.8125;
 
 /// An icon of `size` points drawn in `color`: a Lucide drawing, or the system's symbol where the app installed a provider.
+///
+/// `name` is a Lucide id. Where the Swift view draws a symbol the id does not map to, the id may carry it after a colon
+/// (`"rotate-cw:arrow.clockwise.circle"`): the part before is the Lucide fallback, the part after the SF Symbol.
 pub fn icon(name: Icon, size: f32, color: Hsla) -> IconEl {
+    let (name, symbol) = match name.split_once(':') {
+        Some((lucide, sf)) => (lucide, Some(sf)),
+        None => (name, None),
+    };
     IconEl {
         name,
         size,
         color,
         point: None,
         weight: None,
-        symbol: None,
+        symbol,
         scale: Scale::Medium,
         mode: None,
         lucide: false,
