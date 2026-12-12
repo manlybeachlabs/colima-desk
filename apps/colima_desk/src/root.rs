@@ -211,7 +211,7 @@ fn live_ctl(
     // The app's own log (Help > Show Logs): the Mac keeps it where the Swift app does (`~/Library/Logs/Colima Desk`, of the run's HOME),
     // other systems in the config folder; the first line says what started.
     {
-        let folder = if cfg!(target_os = "macos") {
+        let folder = if std::env::consts::OS == "macos" {
             env.home.join("Library/Logs/Colima Desk")
         } else {
             env.config_dir.join("logs")
