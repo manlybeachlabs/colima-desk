@@ -3,6 +3,7 @@
 //! and every page that has no target to show draw the screen [`for_no_target`] gives, so one world looks the same on each page (the
 //! Swift `containers.no-colima`, `containers.machines-error` and `containers.no-machine`). A page maps [`Go`] to its own action.
 
+use castle_kit::symbols::Weight;
 use castle_kit::{
     icon, test_id::TestIdExt as _, text_style, Button, ButtonRole, ButtonSize, ThemeExt as _,
 };
@@ -200,7 +201,17 @@ pub fn notice(n: &PageNotice) -> Screen {
         primary: Some((n.primary().label().into(), go_of(n.primary()))),
         secondary: n.secondary().map(|a| (a.label().into(), go_of(a))),
         secondary_first: n.secondary().is_some(),
-        ..Screen::plain(n.id(), n.glyph(), &n.title(), &n.line())
+        ..Screen::plain(n.id(), notice_glyph(n.glyph()), &n.title(), &n.line())
+    }
+}
+
+/// The SF Symbol of a notice's tile where the Swift app draws another one than the id's own: Kubernetes is `circle.hexagongrid`
+/// (the Pods sidebar row, `Sidebar.swift:50`), Docker is `shippingbox` (the Containers empty pages).
+fn notice_glyph(glyph: &'static str) -> &'static str {
+    match glyph {
+        "compass" => "compass:circle.hexagongrid",
+        "layers" => "layers:shippingbox",
+        g => g,
     }
 }
 
@@ -372,7 +383,17 @@ pub fn draw(
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(icon(sc.glyph, 18.0, tile_ink)),
+                // Swift's tiles are 44 and 56 pt (the engine-off page: symbol 20 medium; `ErrorScreen`: 28 regular); this one is 36, so the
+                // symbol keeps the Swift proportion (20 * 36/44, 28 * 36/56) and the box is unchanged.
+                .child(if sc.warn {
+                    icon(sc.glyph, 18.0, tile_ink)
+                        .point(18.0)
+                        .weight(Weight::Regular)
+                } else {
+                    icon(sc.glyph, 18.0, tile_ink)
+                        .point(16.4)
+                        .weight(Weight::Medium)
+                }),
         )
         .child(
             text_style(div(), TextStyle::Title)
@@ -394,7 +415,8 @@ pub fn draw(
                 .flex()
                 .items_center()
                 .gap(px(metrics::S4))
-                .child(icon("loader", 12.0, theme.color(&color::ACCENT)))
+                // Swift draws a `ProgressView` spinner here (`StepProgressView.swift:96`), not a symbol.
+                .child(icon("loader", 12.0, theme.color(&color::ACCENT)).lucide())
                 .child(
                     text_style(div(), TextStyle::Caption)
                         .text_color(theme.color(&color::TEXT2))

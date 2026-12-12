@@ -2,6 +2,7 @@
 //! The Add connection sheet (SSH, Kubernetes, Import) and the Edit connection sheet.
 
 use super::view::{sender, ConnectionsView};
+use castle_kit::symbols::Weight;
 use castle_kit::validation::{field_label, hint, problem};
 use castle_kit::{
     checkbox, icon, status_dot, test_id::TestIdExt as _, text_field, text_segmented, text_style,
@@ -249,7 +250,12 @@ pub fn add_sheet(
                                 .w(px(24.0))
                                 .flex()
                                 .justify_center()
-                                .child(icon("minus", 14.0, theme.color(&color::TEXT3)))
+                                // A pattern host has no box to tick: `minus` as Swift's popover mark (`EngineChoiceView.swift:177`, 10 semibold).
+                                .child(
+                                    icon("minus", 14.0, theme.color(&color::TEXT3))
+                                        .point(10.0)
+                                        .weight(Weight::Semibold),
+                                )
                                 .into_any_element()
                         } else {
                             checkbox(
@@ -644,7 +650,12 @@ pub fn add_sheet(
                     .flex_col()
                     .items_center()
                     .gap(px(metrics::S4))
-                    .child(icon("plug", 28.0, theme.color(&color::TEXT3)))
+                    // The empty Machines page's mark (`MachinesView.swift:151`: `server.rack`, system 28 regular).
+                    .child(
+                        icon("plug:server.rack", 28.0, theme.color(&color::TEXT3))
+                            .point(28.0)
+                            .weight(Weight::Regular),
+                    )
                     .child(
                         text_style(div(), TextStyle::BodyMedium)
                             .text_color(theme.color(&color::TEXT))

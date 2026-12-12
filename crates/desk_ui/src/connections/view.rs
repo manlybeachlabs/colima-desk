@@ -8,6 +8,7 @@ use super::sheet;
 use crate::runtime::EffectRunner;
 use crate::PageEnv;
 use castle_kit::gpui_base::input::InputEvent;
+use castle_kit::symbols::Weight;
 use castle_kit::table::{
     Column, GroupHead, Sort, SortDir, Table, TableEvent, TableRow, TableState,
 };
@@ -467,7 +468,8 @@ fn status_text(row: &ConnectionStatus) -> String {
 
 fn kind_icon(row: &ConnectionStatus) -> &'static str {
     match row.connection.kind {
-        TargetKind::Kube { .. } => "package",
+        // Kubernetes is `circle.hexagongrid` in the Swift sidebar (Pods); a Docker host is `server.rack` (Machines).
+        TargetKind::Kube { .. } => "package:circle.hexagongrid",
         TargetKind::Docker {
             endpoint: desk_model::DockerEndpoint::Tcp { .. },
         } => "lock",
@@ -508,7 +510,7 @@ impl Render for ConnectionsView {
                 let config = self.state.config_has_hosts;
                 let empty = EmptyState::new("connections-empty", "No connections yet")
                     .message("A connection is another machine Colima Desk can manage: a Docker host you reach over SSH or TLS, or a Kubernetes cluster from your kubeconfig.")
-                    .glyph("plug")
+                    .glyph("plug:server.rack")
                     .action("Add Connection", {
                         let me = me.downgrade();
                         move |_, window, cx| {
@@ -585,7 +587,7 @@ impl ConnectionsView {
                 sender(&me, A::Load),
             ))
             .list_item(
-                ToolbarItem::icon("select", "list-checks", "Select", {
+                ToolbarItem::icon("select", "list-checks:checklist", "Select", {
                     let me = me.downgrade();
                     move |_, _, cx| {
                         me.update(cx, |this, cx| {
@@ -1306,7 +1308,12 @@ impl ConnectionsView {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .child(icon(kind_icon(&row), 18.0, theme.color(&color::ACCENT)))
+                            // Swift `ListRow`'s symbol: callout (15) regular.
+                            .child(
+                                icon(kind_icon(&row), 18.0, theme.color(&color::ACCENT))
+                                    .point(15.0)
+                                    .weight(Weight::Regular),
+                            )
                             .child(
                                 div()
                                     .absolute()

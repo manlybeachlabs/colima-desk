@@ -4,6 +4,7 @@
 use super::parts::send;
 use crate::connections::view::ConnectionsView;
 use castle_kit::forms::stepper::StepperRow;
+use castle_kit::symbols::Weight;
 use castle_kit::validation::{field_label, hint, problem};
 use castle_kit::{
     badge::text_badge, checkbox, icon, status_dot, status_shape, test_id::TestIdExt as _,
@@ -119,7 +120,12 @@ fn choose_sheet(
                         ),
                 )
                 .when(on, |d| {
-                    d.child(icon("check", 14.0, theme.color(&color::ACCENT)))
+                    // The chosen row's check, as the target switcher's (`ShellView.swift:494`: caption 11 semibold, accent).
+                    d.child(
+                        icon("check", 14.0, theme.color(&color::ACCENT))
+                            .point(11.0)
+                            .weight(Weight::Semibold),
+                    )
                 })
                 .test_id(id)
                 .text(kind.title()),
@@ -372,22 +378,37 @@ fn progress_row(row: &ProgressRow, last: bool, cx: &mut Context<ConnectionsView>
             &color::TEXT2,
         ),
         TargetState::Done(text) => (
-            icon("circle-check-fill", 16.0, theme.color(&color::GREEN)).into_any_element(),
+            // The marks of Swift's `StepMark` (`StepProgressView.swift:102-104`): system 15 regular, green or red.
+            icon("circle-check-fill", 16.0, theme.color(&color::GREEN))
+                .point(15.0)
+                .weight(Weight::Regular)
+                .into_any_element(),
             text.clone(),
             &color::TEXT2,
         ),
         TargetState::Failed(e) => (
-            icon("circle-x", 16.0, theme.color(&color::RED)).into_any_element(),
+            icon("circle-x", 16.0, theme.color(&color::RED))
+                .point(15.0)
+                .weight(Weight::Regular)
+                .into_any_element(),
             e.message.clone(),
             &color::RED_INK,
         ),
         TargetState::Skipped(text) => (
-            icon("minus", 16.0, theme.color(&color::TEXT3)).into_any_element(),
+            // No Swift step is "skipped": the circle family of the marks, `minus.circle` (`MachineSheetView.swift:194`).
+            icon("minus:minus.circle", 16.0, theme.color(&color::TEXT3))
+                .point(15.0)
+                .weight(Weight::Regular)
+                .into_any_element(),
             text.clone(),
             &color::TEXT3,
         ),
         TargetState::Cancelled => (
-            icon("circle-stop", 16.0, theme.color(&color::TEXT3)).into_any_element(),
+            // No Swift step is "cancelled": the same circle family.
+            icon("circle-stop", 16.0, theme.color(&color::TEXT3))
+                .point(15.0)
+                .weight(Weight::Regular)
+                .into_any_element(),
             "Cancelled".to_string(),
             &color::TEXT3,
         ),
