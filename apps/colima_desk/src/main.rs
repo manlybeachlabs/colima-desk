@@ -27,6 +27,7 @@ fn main() {
 
 #[cfg(feature = "pictures")]
 fn shoot(args: &args::Args, file: &std::path::Path) {
+    colima_desk::symbols::install();
     let spec = castle_render::Spec {
         page: args.page,
         world: args.world.clone(),
@@ -35,6 +36,7 @@ fn shoot(args: &args::Args, file: &std::path::Path) {
         scale: args.scale,
         state: args.state.clone(),
         target: args.target.clone(),
+        panel: false,
     };
     match castle_render::picture(&spec).and_then(|img| castle_render::save(&img, file).map(|_| img))
     {

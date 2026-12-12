@@ -5,3 +5,4 @@
 pub mod dock;
 pub mod glass;
 pub mod tray;
+pub mod symbols;

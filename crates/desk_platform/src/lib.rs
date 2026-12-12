@@ -11,4 +11,5 @@ pub mod linux;
 #[cfg(target_os = "macos")]
 pub mod mac;
 pub mod secrets;
+pub mod symbols;
 pub mod tray;

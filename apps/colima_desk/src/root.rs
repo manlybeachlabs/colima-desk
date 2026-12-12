@@ -86,6 +86,8 @@ pub fn run(args: Args) -> Result<(), String> {
             }
             // The Mac's Liquid Glass under the round buttons (nothing elsewhere).
             crate::glass::install(cx);
+            // The Mac's own symbols for the icons (nothing elsewhere: Linux keeps Lucide).
+            crate::symbols::install();
             // The text follows the desktop's UI font and its size (Ubuntu Sans 11 pt on Ubuntu, SF Pro on the Mac); Inter at the
             // design's size when the desktop names none. `COLIMA_DESK_FONT=<family>` asks for a family by name and
             // `COLIMA_DESK_TEXT_SCALE=<n>` for a scale (a picture of another font, a desktop that names none).
