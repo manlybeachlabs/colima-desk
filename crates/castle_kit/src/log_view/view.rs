@@ -871,11 +871,7 @@ pub fn error_screen(
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(icon(
-                    "triangle-alert",
-                    28.0,
-                    theme.color(&color::ORANGE_INK),
-                )),
+                .child(icon("triangle-alert", 28.0, theme.color(&color::ORANGE_INK)).point(28.0)),
         )
         .child(
             text_style(div(), TextStyle::Title)

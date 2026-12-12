@@ -180,7 +180,13 @@ pub fn toolbar_icon_button_over(
         theme,
         window,
         cx,
-        |ink| icon(name, GLYPH, ink).into_any_element(),
+        |ink| {
+            // `ToolbarIconButtonStyle`: the label is 15 pt regular (`PageToolbar.swift:370`).
+            icon(name, GLYPH, ink)
+                .point(15.0)
+                .weight(crate::symbols::Weight::Regular)
+                .into_any_element()
+        },
         div().size(px(size::TOOLBAR_ROUND)),
         backdrop,
     )
@@ -214,7 +220,11 @@ pub fn toolbar_label_button(
                 .gap(px(4.0))
                 .text_color(ink)
                 .whitespace_nowrap()
-                .child(icon(icon_name, castle_tokens::icon::SMALL, ink))
+                .child(
+                    icon(icon_name, castle_tokens::icon::SMALL, ink)
+                        .point(13.0)
+                        .weight(crate::symbols::Weight::Medium),
+                )
                 .child(label)
                 .into_any_element()
         },

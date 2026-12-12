@@ -59,15 +59,20 @@ fn draw_in_pool(d: &Draw, side: isize) -> Option<Bitmap> {
                 let colored: Retained<AnyObject> = msg_send![
                     class!(NSImageSymbolConfiguration), configurationWithHierarchicalColor: &*color(c)
                 ];
-                (msg_send![&*config, configurationByApplyingConfiguration: &*colored], None)
+                (
+                    msg_send![&*config, configurationByApplyingConfiguration: &*colored],
+                    None,
+                )
             }
             Paint::Palette(a, b) => {
-                let colors: Retained<AnyObject> =
-                    msg_send![class!(NSArray), arrayWithObjects: [&*color(a), &*color(b)].as_ptr(), count: 2usize];
+                let colors: Retained<AnyObject> = msg_send![class!(NSArray), arrayWithObjects: [&*color(a), &*color(b)].as_ptr(), count: 2usize];
                 let colored: Retained<AnyObject> = msg_send![
                     class!(NSImageSymbolConfiguration), configurationWithPaletteColors: &*colors
                 ];
-                (msg_send![&*config, configurationByApplyingConfiguration: &*colored], None)
+                (
+                    msg_send![&*config, configurationByApplyingConfiguration: &*colored],
+                    None,
+                )
             }
         };
         let image: Option<Retained<AnyObject>> =
@@ -104,6 +109,15 @@ fn draw_in_pool(d: &Draw, side: isize) -> Option<Bitmap> {
 
         // The symbol's alignment rectangle sits at the box's centre: a symbol is laid out on the text line (baseline and cap height),
         // and that is the part to centre, not the glyph's ink.
+        if d.rotation != 0.0 {
+            let _: () = msg_send![class!(NSGraphicsContext), saveGraphicsState];
+            // About the box's centre; AppKit's y axis points up, so clockwise is negative.
+            let turn: Retained<AnyObject> = msg_send![class!(NSAffineTransform), transform];
+            let _: () = msg_send![&*turn, translateXBy: box_size / 2.0, yBy: box_size / 2.0];
+            let _: () = msg_send![&*turn, rotateByDegrees: -f64::from(d.rotation)];
+            let _: () = msg_send![&*turn, translateXBy: -box_size / 2.0, yBy: -box_size / 2.0];
+            let _: () = msg_send![&*turn, concat];
+        }
         let dest = NSRect::new(
             NSPoint::new(
                 box_size / 2.0 - (align.origin.x + align.size.width / 2.0),
@@ -114,6 +128,9 @@ fn draw_in_pool(d: &Draw, side: isize) -> Option<Bitmap> {
         let _: () = msg_send![
             &*image, drawInRect: dest, fromRect: NSRect::ZERO, operation: SOURCE_OVER, fraction: 1.0f64
         ];
+        if d.rotation != 0.0 {
+            let _: () = msg_send![class!(NSGraphicsContext), restoreGraphicsState];
+        }
         if let Some(c) = template_color {
             let fill = color(c);
             let _: () = msg_send![&*fill, set];

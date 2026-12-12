@@ -80,6 +80,8 @@ pub struct SymbolRequest {
     pub box_size: f32,
     /// Device pixels per point of the window.
     pub pixel_scale: f32,
+    /// Degrees clockwise about the box's centre (a disclosure chevron that turns); 0 for every other icon.
+    pub rotation: f32,
 }
 
 /// A drawn symbol: premultiplied BGRA, `width` by `height` device pixels, rows from the top.
@@ -137,6 +139,7 @@ struct Key {
     colors: [[u8; 4]; 2],
     box_size: u32,
     pixel_scale: u32,
+    rotation: i32,
 }
 
 impl Key {
@@ -155,6 +158,7 @@ impl Key {
             colors: [a, b],
             box_size: (r.box_size * 100.0).round() as u32,
             pixel_scale: (r.pixel_scale * 100.0).round() as u32,
+            rotation: (r.rotation * 10.0).round() as i32,
         }
     }
 }

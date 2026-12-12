@@ -256,12 +256,8 @@ impl RenderOnce for NoticeBanner {
             .rounded(crate::surface::radius_px(Radius::Card))
             .bg(theme.color(&color::HOVER));
         let mark = (!quiet).then(|| {
-            div()
-                .w(px(16.0))
-                .flex_none()
-                .flex()
-                .justify_center()
-                .child(icon(
+            div().w(px(16.0)).flex_none().flex().justify_center().child(
+                icon(
                     if self.notice {
                         self.variant.filled_glyph()
                     } else {
@@ -269,7 +265,9 @@ impl RenderOnce for NoticeBanner {
                     },
                     14.0,
                     theme.color(self.variant.ink()),
-                ))
+                )
+                .point(13.0),
+            )
         });
         let last = self.actions.len().saturating_sub(1);
         let mut buttons = div()
@@ -372,7 +370,7 @@ pub fn notice_row(kind: NoticeKind, text: impl Into<SharedString>, cx: &App) -> 
             } else {
                 ("octagon-x-fill", &color::RED)
             };
-            base.child(icon(mark, 14.0, theme.color(tone)))
+            base.child(icon(mark, 14.0, theme.color(tone)).point(13.0))
                 .child(
                     text_style(div(), TextStyle::Body)
                         .flex_1()
@@ -399,7 +397,7 @@ pub fn inline_notice_row(kind: NoticeKind, text: impl Into<SharedString>, cx: &A
         .flex_row()
         .items_start()
         .gap(px(4.0))
-        .child(div().pt(px(1.0)).child(icon(mark, 12.0, ink)))
+        .child(div().pt(px(1.0)).child(icon(mark, 12.0, ink).point(11.0)))
         .child(
             text_style(div(), TextStyle::Caption)
                 .min_w(px(0.0))

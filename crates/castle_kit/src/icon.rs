@@ -13,7 +13,7 @@
 use crate::symbol_map::symbol_of;
 use crate::symbols::{self, Mode, Scale, SymbolRequest, Weight};
 use gpui::{
-    img, px, svg, App, Hsla, IntoElement, ObjectFit, Pixels, RenderOnce, StyledImage, Window,
+    div, img, px, svg, App, Hsla, IntoElement, ObjectFit, Pixels, RenderOnce, StyledImage, Window,
 };
 use gpui::{prelude::*, AnyElement};
 
@@ -42,6 +42,7 @@ pub fn icon(name: Icon, size: f32, color: Hsla) -> IconEl {
         scale: Scale::Medium,
         mode: None,
         lucide: false,
+        rotation: 0.0,
     }
 }
 
@@ -62,6 +63,7 @@ pub struct IconEl {
     scale: Scale,
     mode: Option<IconMode>,
     lucide: bool,
+    rotation: f32,
 }
 
 /// `symbolRenderingMode`, with the colours the call site gives (the first colour is the icon's own).
@@ -108,10 +110,26 @@ impl IconEl {
         self
     }
 
+    /// Turns the symbol clockwise by `degrees` about its centre (`.rotationEffect`); drawn in steps of 3 degrees. The Lucide drawing
+    /// is not turned: a call site that turns its own SVG does so itself.
+    pub fn rotate(mut self, degrees: f32) -> Self {
+        self.rotation = (degrees / 3.0).round() * 3.0;
+        self
+    }
+
     /// Draws the Lucide icon even where a symbol is available (a place the Swift app draws with its own picture, not a symbol).
     pub fn lucide(mut self) -> Self {
         self.lucide = true;
         self
+    }
+
+    /// The side of the bitmap in points. The layout box is `size`, but a symbol of the Swift view's point size can be bigger than the
+    /// Lucide box the Rust layout reserved (a 13 pt magnifier in an 11 pt box): the bitmap is as large as the symbol needs, drawn
+    /// centred on the layout box, over its edges (nothing clips it), and the layout does not change.
+    fn bitmap_side(&self, point: f32) -> f32 {
+        let needed = (point * 1.6).max(self.size);
+        let extra = ((needed - self.size) / 2.0).ceil().max(0.0);
+        self.size + 2.0 * extra
     }
 
     /// The request for the provider, or `None` when this icon is Lucide's here.
@@ -136,8 +154,9 @@ impl IconEl {
             weight: self.weight.unwrap_or(default_weight),
             scale: self.scale,
             mode,
-            box_size: self.size,
+            box_size: self.bitmap_side(point),
             pixel_scale,
+            rotation: self.rotation,
         })
     }
 
@@ -158,11 +177,23 @@ impl RenderOnce for IconEl {
             .request(pixel_scale)
             .and_then(|request| symbols::image(&request))
         {
-            Some(image) => img(image)
-                .object_fit(ObjectFit::Fill)
-                .size(px(self.size))
-                .flex_none()
-                .into_any_element(),
+            Some(image) => {
+                let side = self.bitmap_side(self.point.unwrap_or(self.size * DEFAULT_POINT_RATIO));
+                let inset = (self.size - side) / 2.0;
+                div()
+                    .size(px(self.size))
+                    .flex_none()
+                    .relative()
+                    .child(
+                        img(image)
+                            .object_fit(ObjectFit::Fill)
+                            .absolute()
+                            .left(px(inset))
+                            .top(px(inset))
+                            .size(px(side)),
+                    )
+                    .into_any_element()
+            }
             None => self.lucide_element(),
         }
     }

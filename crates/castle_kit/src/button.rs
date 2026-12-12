@@ -599,7 +599,14 @@ impl Button {
             .text_color(text_ink)
             .opacity(if state.loading { 0.0 } else { 1.0 });
         if let Some(name) = glyph {
-            content = content.child(icon(name, m.glyph, text_ink));
+            // `CastleButtonStyle`: the label font is body (13 pt) medium, semibold on the prominent sizes (`Components.swift:96,126-135`).
+            content = content.child(icon(name, m.glyph, text_ink).point(13.0).weight(
+                if size == ButtonSize::Large {
+                    crate::symbols::Weight::Semibold
+                } else {
+                    crate::symbols::Weight::Medium
+                },
+            ));
         }
         if let Some(label) = label.filter(|_| !role.is_icon_only()) {
             let style = if matches!(role, ButtonRole::Primary | ButtonRole::DestructiveSolid)
@@ -612,7 +619,11 @@ impl Button {
             content = content.child(text_style(div(), style).whitespace_nowrap().child(label));
         }
         if let Some(name) = trailing {
-            content = content.child(icon(name, m.glyph, text_ink));
+            content = content.child(
+                icon(name, m.glyph, text_ink)
+                    .point(13.0)
+                    .weight(crate::symbols::Weight::Medium),
+            );
         }
         let mut root = root.child(content);
         if state.loading {

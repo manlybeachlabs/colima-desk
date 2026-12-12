@@ -29,6 +29,7 @@ impl SymbolProvider for Macos {
             paint,
             box_size: r.box_size,
             pixel_scale: r.pixel_scale,
+            rotation: r.rotation,
         })?;
         Some(SymbolBitmap {
             width: bitmap.width,

@@ -29,6 +29,8 @@ pub struct Draw<'a> {
     pub box_size: f32,
     /// Device pixels per point.
     pub pixel_scale: f32,
+    /// Degrees clockwise about the box's centre.
+    pub rotation: f32,
 }
 
 /// A drawn symbol: premultiplied BGRA, rows from the top.

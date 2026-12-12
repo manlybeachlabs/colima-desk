@@ -312,7 +312,7 @@ pub fn menu_row(
     };
     el = el.active(|s| s.bg(theme.color(&color::FILL2)));
     if let Some(name) = row.icon {
-        el = el.child(icon(name, castle_tokens::icon::SMALL, quiet));
+        el = el.child(icon(name, castle_tokens::icon::SMALL, quiet).point(13.0));
     }
     el = el.child(div().min_w(px(0.0)).truncate().child(row.title.clone()));
     el = el.child(div().flex_1().min_w(px(4.0)));
@@ -378,11 +378,15 @@ fn choice_row(
         .gap(px(12.0))
         .flex_none();
     if row.checked {
-        trailing = trailing.child(icon(
-            "check",
-            castle_tokens::icon::REGULAR,
-            theme.color(&color::ACCENT),
-        ));
+        trailing = trailing.child(
+            icon(
+                "check",
+                castle_tokens::icon::REGULAR,
+                theme.color(&color::ACCENT),
+            )
+            .point(11.0)
+            .weight(crate::symbols::Weight::Semibold),
+        );
     }
     if let Some(key) = &row.key {
         if !row.checked || numbers_chosen {

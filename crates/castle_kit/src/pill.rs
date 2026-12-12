@@ -28,7 +28,11 @@ pub fn pill(text: &str, tone: Tone, glyph: Option<&'static str>, theme: &Theme) 
         .bg(theme.color(tone.soft()))
         .flex_none();
     if let Some(name) = glyph {
-        row = row.child(icon(name, 10.0, ink));
+        row = row.child(
+            icon(name, 10.0, ink)
+                .point(10.0)
+                .weight(crate::symbols::Weight::Semibold),
+        );
     }
     row.child(
         text_style(div(), TextStyle::Caption)

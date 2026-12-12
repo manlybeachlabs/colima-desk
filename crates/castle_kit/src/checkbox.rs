@@ -63,7 +63,7 @@ pub fn checkbox(
             .flex()
             .items_center()
             .justify_center()
-            .child(crate::icon("check-bold", icon_size::SMALL, gpui::white()))
+            .child(crate::icon("check-bold", icon_size::SMALL, gpui::white()).point(9.0))
     } else {
         div()
             .size(px(BOX))

@@ -221,11 +221,20 @@ mod tests {
             .collect();
         // Spinners and drawings with no SF counterpart keep Lucide on the Mac.
         for n in &none {
-            assert!(NO_SYMBOL.contains(n), "{n} has neither a symbol nor a reason");
+            assert!(
+                NO_SYMBOL.contains(n),
+                "{n} has neither a symbol nor a reason"
+            );
         }
     }
 
     const NO_SYMBOL: &[&str] = &[
-        "bot", "loader", "rocket", "slash", "split", "text-wrap", "webhook",
+        "bot",
+        "loader",
+        "rocket",
+        "slash",
+        "split",
+        "text-wrap",
+        "webhook",
     ];
 }

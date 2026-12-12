@@ -306,10 +306,16 @@ pub fn compact_menu_with(
                 .flex_none()
                 .flex()
                 .justify_center()
-                .when(item.checked, |d| d.child(icon("check", 12.0, ink))),
+                .when(item.checked, |d| {
+                    d.child(
+                        icon("check", 12.0, ink)
+                            .point(11.0)
+                            .weight(crate::symbols::Weight::Semibold),
+                    )
+                }),
         );
         if let Some(name) = item.icon {
-            row = row.child(icon(name, metrics::ICON, ink));
+            row = row.child(icon(name, metrics::ICON, ink).point(13.0));
         }
         row = row
             .child(div().min_w(px(0.0)).truncate().child(item.title.clone()))

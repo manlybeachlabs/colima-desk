@@ -43,35 +43,27 @@ pub fn sentence_banner(
         SentenceTone::Warning => (&color::ORANGE, &color::ORANGE_BG),
         SentenceTone::Error => (&color::RED, &color::RED_BG),
     };
-    let mut row = div()
-        .id(id.clone())
-        .w_full()
-        .flex()
-        .flex_row()
-        .items_start()
-        .gap(px(8.0))
-        .p(px(12.0))
-        .rounded(px(RADIUS_CARD))
-        .bg(theme.color(fill))
-        .child(
-            div()
-                .h(px(18.0))
-                .flex_none()
-                .flex()
-                .items_center()
-                .child(icon(
-                    tone.glyph(),
-                    castle_tokens::icon::SMALL,
-                    theme.color(ink),
-                )),
-        )
-        .child(
-            text_style(div(), TextStyle::Body)
-                .flex_1()
-                .min_w(px(0.0))
-                .text_color(theme.color(&color::TEXT))
-                .child(sentence.into()),
-        );
+    let mut row =
+        div()
+            .id(id.clone())
+            .w_full()
+            .flex()
+            .flex_row()
+            .items_start()
+            .gap(px(8.0))
+            .p(px(12.0))
+            .rounded(px(RADIUS_CARD))
+            .bg(theme.color(fill))
+            .child(div().h(px(18.0)).flex_none().flex().items_center().child(
+                icon(tone.glyph(), castle_tokens::icon::SMALL, theme.color(ink)).point(11.0),
+            ))
+            .child(
+                text_style(div(), TextStyle::Body)
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .text_color(theme.color(&color::TEXT))
+                    .child(sentence.into()),
+            );
     if let Some((label, on_click)) = action {
         let button = Button::new(
             ElementId::NamedInteger(format!("{id:?}-action").into(), 0),

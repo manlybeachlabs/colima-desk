@@ -23,6 +23,27 @@ fn placed(
     let scale = pixel::current_scale();
     let side = pixel::dp(icon_size::CHEVRON, scale) / scale.max(0.1);
     let at = pixel::snap((slot - side) / 2.0, scale);
+    if hover.is_none() && crate::symbols::installed() {
+        // The Mac draws the system's chevron (`.font(.system(size: 9, weight: .semibold))`, turned by the same amount).
+        let name = if path.contains("down") {
+            "chevron.down"
+        } else {
+            "chevron.right"
+        };
+        let glyph = crate::icon("chevron-right", icon_size::CHEVRON, tint)
+            .symbol(name)
+            .point(9.0)
+            .weight(crate::symbols::Weight::Semibold)
+            .rotate(turn * 90.0);
+        return div()
+            .absolute()
+            .inset_0()
+            .opacity(opacity)
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(glyph);
+    }
     let mut glyph = svg()
         .path(path)
         .absolute()

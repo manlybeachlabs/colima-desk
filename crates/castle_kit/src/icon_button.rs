@@ -199,7 +199,10 @@ fn icon_button_glyph(
     let base = match fill {
         Some(layer) => base.child(div().absolute().inset_0().child(
             crate::round_action::centred_in(side, glyph, scale, |g| {
-                icon(layer, g, theme.color(&color::TEXT2)).into_any_element()
+                icon(layer, g, theme.color(&color::TEXT2))
+                    .point(12.0)
+                    .weight(crate::symbols::Weight::Medium)
+                    .into_any_element()
             }),
         )),
         None => base,
@@ -210,7 +213,11 @@ fn icon_button_glyph(
             .absolute()
             .inset_0()
             .child(crate::round_action::centred_in(side, glyph, scale, |g| {
-                icon(name, g, theme.color(&ink)).into_any_element()
+                // A row action: 12 pt medium (`OutlineRow.swift:310`).
+                icon(name, g, theme.color(&ink))
+                    .point(12.0)
+                    .weight(crate::symbols::Weight::Medium)
+                    .into_any_element()
             })),
     )
     .child(crate::tooltip::anchor())
