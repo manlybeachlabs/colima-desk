@@ -340,6 +340,7 @@ pub(in crate::connections) fn job_rows(
         suffix: "details",
         label: "Details",
         act: act(FleetAction::DetailsTapped),
+        while_running: false,
     }];
     let rows = job_rows_with("connections", &rows, &actions, &extra, window, cx)?;
     // The page's margin is 24; the rows bring 8 of their own.

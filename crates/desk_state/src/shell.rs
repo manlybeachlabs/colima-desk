@@ -815,6 +815,9 @@ pub struct ShellState {
     pub badges: Badges,
     /// The line of the toast on show; the clock takes it away after [`TOAST_SECONDS`].
     pub toast: Option<String>,
+    /// The app's version and the computer's system line ("macos aarch64"), for Help > Copy Diagnostics (the window sets them).
+    pub app_version: String,
+    pub system_version: String,
     /// When the list of targets came back empty: what asking Colima for its machines said (`ShellAction::ExplainNoTarget`);
     /// `Some(None)` it answered (no machine), `Some(Some(error))` it did not (not installed, failed); `None` not asked yet.
     pub colima_check: Option<Option<DeskError>>,
@@ -858,6 +861,8 @@ impl ShellState {
             creating: None,
             badges: Badges::default(),
             toast: None,
+            app_version: String::new(),
+            system_version: String::new(),
             colima_check: None,
             open_add: None,
             add_asks: 0,
@@ -1480,6 +1485,10 @@ pub enum ShellAction {
     NoTargetExplained(Option<DeskError>),
     /// The toast has been on show long enough ([`TOAST_SECONDS`]).
     DismissToast,
+    /// An item of the Help menu: a link opens in the browser, Show Logs shows the log folder, Copy Diagnostics reads the versions.
+    HelpTapped(crate::help::HelpItem),
+    /// Copy Diagnostics read the versions: the text to copy.
+    DiagnosticsReady(String),
 }
 
 /// How long a toast stays, in seconds (shell-S19).
@@ -1512,6 +1521,58 @@ pub fn reducer() -> impl Reducer<State = ShellState, Action = ShellAction> {
             case_path!(ShellAction::Switcher),
             switcher_reducer(),
         )
+}
+
+/// The Help menu: links open in the browser, Show Logs reveals the app's log folder, Copy Diagnostics reads the versions of Colima and
+/// of each running machine's Docker, then copies them with the app's and the system's.
+fn help(state: &ShellState, item: crate::help::HelpItem) -> Effect<ShellAction> {
+    use crate::help::{diagnostics_text, HelpItem, MachineFacts};
+    if let Some(url) = item.url() {
+        return Effect::open_url(url);
+    }
+    match item {
+        HelpItem::ShowLogs => {
+            Effect::run_with(
+                "show logs",
+                |deps, _send| async move { deps.host.show_logs() },
+            )
+        }
+        HelpItem::CopyDiagnostics => {
+            let (app, system) = (state.app_version.clone(), state.system_version.clone());
+            Effect::run_with("read the versions", move |deps, send| async move {
+                let c = &deps.clients;
+                let colima = c.machines.version().await.ok().filter(|v| !v.is_empty());
+                let machines = c.machines.list().await.unwrap_or_default();
+                let target = c
+                    .system
+                    .docker_contexts()
+                    .await
+                    .map(|list| DockerTarget::of_contexts(&list).words())
+                    .unwrap_or_default();
+                let mut facts = vec![];
+                for machine in machines {
+                    let docker = if machine.status == desk_model::MachineStatus::Running {
+                        c.system
+                            .engine_info(&TargetId::colima(&machine.name))
+                            .await
+                            .ok()
+                            .map(|i| i.version)
+                    } else {
+                        None
+                    };
+                    facts.push(MachineFacts { machine, docker });
+                }
+                send.send(ShellAction::DiagnosticsReady(diagnostics_text(
+                    &app,
+                    &system,
+                    colima.as_deref(),
+                    Some(&target),
+                    &facts,
+                )));
+            })
+        }
+        _ => Effect::none(),
+    }
 }
 
 fn toast(state: &mut ShellState, line: String) -> Effect<ShellAction> {
@@ -1742,6 +1803,10 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
         ShellAction::DockerSwitched(Err(e)) => toast(state, e.plain_text()),
         ShellAction::DockerMachineStarted(Ok(())) => Effect::send(ShellAction::Load),
         ShellAction::DockerMachineStarted(Err(e)) => toast(state, e.plain_text()),
+        ShellAction::HelpTapped(item) => help(state, item),
+        ShellAction::DiagnosticsReady(text) => {
+            Effect::merge([Effect::copy(text), toast(state, crate::help::COPIED.into())])
+        }
         ShellAction::OpenInNewWindowTapped => {
             Effect::send(ShellAction::Delegate(ShellDelegate::OpenInNewWindow {
                 page: state.page,

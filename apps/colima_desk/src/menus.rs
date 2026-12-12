@@ -13,6 +13,7 @@
 use crate::app::Ctl;
 use castle_kit::gpui_base::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
 use castle_kit::key_chord::{KeyChord, Platform};
+use desk_state::help::HelpItem;
 use desk_state::shell::ShellPage;
 use desk_ui::shell::page_menu::{self, PageCommand};
 use desk_ui::shell::{page_chord, settings_chord, sidebar_chord, switcher_chord, Command, Shell};
@@ -53,6 +54,8 @@ actions!(
         HelpColimaDocs,
         HelpReportBug,
         HelpRequestFeature,
+        HelpShowLogs,
+        HelpCopyDiagnostics,
     ]
 );
 
@@ -113,6 +116,8 @@ fn chords() -> Vec<(Box<dyn gpui::Action>, KeyChord)> {
         (Box::new(MinimizeWindow), KeyChord::cmd("m")),
         (Box::new(ToggleSidebar), sidebar_chord(Platform::current())),
         (Box::new(OpenSwitcher), switcher_chord()),
+        // Colima Desk Help is ⌘? (the Swift app's key).
+        (Box::new(HelpColimaDesk), KeyChord::cmd("?")),
     ];
     for (page, _, action) in pages() {
         if let Some(chord) = page_chord(page) {
@@ -154,7 +159,7 @@ fn menus() -> Vec<Menu> {
             page_item(PageCommand::PruneNetworks),
             MenuItem::action("Open in New Window", OpenInNewWindow),
             MenuItem::separator(),
-            // The Rust engine has no migration yet (MAC-004): the item has the Swift app's words and no handler, so the menu greys it.
+            // Opens the Migrate from Docker Desktop sheet over the window in front (`Shell::run_command`).
             MenuItem::action("Migrate from Docker Desktop…", MigrateFromDockerDesktop),
             MenuItem::separator(),
             MenuItem::action("Close Window", CloseWindow),
@@ -203,6 +208,9 @@ fn menus() -> Vec<Menu> {
                 PageCommand::LogsPrevious,
                 PageCommand::LogsSave,
                 PageCommand::LogsClear,
+                PageCommand::ShowPodLogs,
+                PageCommand::DeletePod,
+                PageCommand::OpenPodTerminal,
             ]
             .map(page_item),
         ),
@@ -210,13 +218,16 @@ fn menus() -> Vec<Menu> {
             MenuItem::action("Minimize", MinimizeWindow),
             MenuItem::action("Zoom", ZoomWindow),
         ]),
-        // The Help menu of the Swift app: the project's pages and Colima's, each in the browser (Show Logs and Copy Diagnostics are the
-        // Swift app's two other items; they come with the log folder of the Rust app).
+        // The Help menu of the Swift app: the project's pages and Colima's, each in the browser, then Show Logs (the app's log folder) and
+        // Copy Diagnostics (versions only).
         Menu::new("Help").items([
             MenuItem::action("Colima Desk Help", HelpColimaDesk),
             MenuItem::action("Colima Documentation", HelpColimaDocs),
             MenuItem::action("Report a Bug", HelpReportBug),
             MenuItem::action("Request a Feature", HelpRequestFeature),
+            MenuItem::separator(),
+            MenuItem::action("Show Logs", HelpShowLogs),
+            MenuItem::action("Copy Diagnostics", HelpCopyDiagnostics),
         ]),
     ]
 }
@@ -260,7 +271,7 @@ pub fn install(ctl: &Rc<Ctl>, cx: &mut App) {
                 None => None,
             };
             KeyBinding::load(
-                &command.chord().binding(Platform::current()),
+                &command.chord()?.binding(Platform::current()),
                 command.action(),
                 context,
                 false,
@@ -301,6 +312,7 @@ pub fn install(ctl: &Rc<Ctl>, cx: &mut App) {
     command!(ToggleSidebar, Command::ToggleSidebar);
     command!(OpenSwitcher, Command::OpenSwitcher);
     command!(OpenInNewWindow, Command::OpenInNewWindow);
+    command!(MigrateFromDockerDesktop, Command::MigrateFromDockerDesktop);
 
     // The pages that live in the app's own window rather than the shell's key table: About and Settings, with a window opened for them
     // when only the tray was left.
@@ -321,33 +333,20 @@ pub fn install(ctl: &Rc<Ctl>, cx: &mut App) {
         let ctl = ctl.clone();
         cx.on_action(move |_: &CheckForUpdates, cx: &mut App| ctl.check_for_updates(cx));
     }
-    // The Help menu's pages: the project's own carry the campaign tag "help" (the Swift app's `BrandLinks.help`).
-    let help = |path: &str, label: &str| {
-        let base = if path.is_empty() {
-            desk_state::about::REPO.to_string()
-        } else {
-            format!("{}/{path}?labels={label}", desk_state::about::REPO)
-        };
-        let sep = if base.contains('?') { '&' } else { '?' };
-        format!(
-            "{base}{sep}utm_source=colima-desk&utm_medium=app&utm_campaign=help&utm_content=github"
-        )
-    };
-    cx.on_action({
-        let url = help("", "");
-        move |_: &HelpColimaDesk, cx: &mut App| desk_ui::open_link(cx, &url)
-    });
-    cx.on_action(|_: &HelpColimaDocs, cx: &mut App| {
-        desk_ui::open_link(cx, desk_state::about::COLIMA_DOCS)
-    });
-    cx.on_action({
-        let url = help("issues/new", "bug");
-        move |_: &HelpReportBug, cx: &mut App| desk_ui::open_link(cx, &url)
-    });
-    cx.on_action({
-        let url = help("issues/new", "enhancement");
-        move |_: &HelpRequestFeature, cx: &mut App| desk_ui::open_link(cx, &url)
-    });
+    // The Help menu: the window in front does it (its toast says Copy Diagnostics copied); with no window the links and Show Logs
+    // still work, and Copy Diagnostics opens the main window first.
+    macro_rules! help {
+        ($action:ty, $item:expr) => {{
+            let ctl = ctl.clone();
+            cx.on_action(move |_: &$action, cx: &mut App| help(&ctl, cx, $item));
+        }};
+    }
+    help!(HelpColimaDesk, HelpItem::Help);
+    help!(HelpColimaDocs, HelpItem::ColimaDocs);
+    help!(HelpReportBug, HelpItem::ReportBug);
+    help!(HelpRequestFeature, HelpItem::RequestFeature);
+    help!(HelpShowLogs, HelpItem::ShowLogs);
+    help!(HelpCopyDiagnostics, HelpItem::CopyDiagnostics);
     cx.on_action(|_: &QuitColimaDesk, cx: &mut App| cx.quit());
     cx.on_action(|_: &HideColimaDesk, cx: &mut App| cx.hide());
     cx.on_action(|_: &HideOthers, cx: &mut App| cx.hide_other_apps());
@@ -360,6 +359,19 @@ pub fn install(ctl: &Rc<Ctl>, cx: &mut App) {
         on_front_window(cx, |window| window.minimize_window())
     });
     cx.on_action(|_: &ZoomWindow, cx: &mut App| on_front_window(cx, |window| window.zoom_window()));
+}
+
+/// A Help item: on the window in front; with none, a link opens at once, Show Logs shows the folder, and Copy Diagnostics brings the
+/// main window back to do it.
+fn help(ctl: &Rc<Ctl>, cx: &mut App, item: HelpItem) {
+    if front(ctl, cx).is_none() {
+        match (item, item.url()) {
+            (_, Some(url)) => return desk_ui::open_link(cx, &url),
+            (HelpItem::ShowLogs, _) => return desk_ui::applog::reveal(cx),
+            _ => ctl.open_main(None, cx),
+        }
+    }
+    run(ctl, cx, Command::Help(item));
 }
 
 /// Does `f` to the window in front (any of the app's windows), after the current update.
@@ -432,5 +444,45 @@ mod tests {
                 "Help"
             ]
         );
+    }
+
+    fn titles(menu: &str) -> Vec<String> {
+        menus()
+            .into_iter()
+            .find(|m| m.name.as_ref() == menu)
+            .unwrap()
+            .items
+            .into_iter()
+            .map(|i| match i {
+                MenuItem::Action { name, .. } => name.to_string(),
+                MenuItem::Separator => "-".into(),
+                _ => "?".into(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn case_mac_14_the_help_menu_has_every_item_of_the_swift_app_with_a_line_before_show_logs() {
+        let swift: Vec<&str> = HelpItem::ALL.iter().map(|i| i.title()).collect();
+        let mut want: Vec<&str> = swift[..4].to_vec();
+        want.push("-");
+        want.extend(&swift[4..]);
+        assert_eq!(titles("Help"), want);
+        // Colima Desk Help has the Swift app's key, ⌘?.
+        assert!(chords()
+            .iter()
+            .any(|(a, c)| a.partial_eq(&HelpColimaDesk) && c.binding(Platform::Mac) == "cmd-?"));
+    }
+
+    #[test]
+    fn case_mac_15_the_file_menu_keeps_migrate_between_its_lines() {
+        let file = titles("File");
+        let at = file
+            .iter()
+            .position(|t| t == "Migrate from Docker Desktop…")
+            .unwrap();
+        assert_eq!(file[at - 1], "-");
+        assert_eq!(file[at + 1], "-");
+        assert_eq!(file[at + 2], "Close Window");
     }
 }

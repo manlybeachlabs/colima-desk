@@ -209,7 +209,7 @@ pub fn reconcile() {
 
 // ---- Docker Desktop stand-in (Migrate from Docker Desktop) ----
 
-/// FAKE_DOCKER_DESKTOP=1: a second fake dockerd (scenario docker-desktop) stands for Docker Desktop, with its `desktop-linux` context in the
+/// FAKE_DOCKER_DESKTOP=1: a second fake dockerd (the `busy-20` world's `default` engine; start the app on a world whose machine has less, so there is something to copy) stands for Docker Desktop, with its `desktop-linux` context in the
 /// private DOCKER_CONFIG; =stopped: the context only. FAKE_DOCKER_DESKTOP_FAIL=<name>: that image, volume or container cannot be read from it.
 fn reconcile_docker_desktop() {
     let Some(mode) = env("FAKE_DOCKER_DESKTOP").filter(|m| m != "0") else {
@@ -245,9 +245,9 @@ fn reconcile_docker_desktop() {
         "--socket",
         &socket.to_string_lossy(),
         "--scenario",
-        "docker-desktop",
+        "busy-20",
         "--profile",
-        "docker-desktop",
+        "default",
     ]
     .iter()
     .map(|s| s.to_string())

@@ -136,6 +136,8 @@ impl<A: Send + 'static> EffectRunner<A> {
                                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(text))
                             }
                             HostRequest::OpenUrl(url) => crate::launch::open_link(cx, &url),
+                            // Help > Show Logs: the app's log folder in the file manager.
+                            HostRequest::ShowLogs => crate::applog::reveal(cx),
                             // What an install step asks of the desktop (a terminal for a password).
                             HostRequest::Install(request) => {
                                 crate::install::run_effect(request, cx);

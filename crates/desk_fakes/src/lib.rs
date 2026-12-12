@@ -21,6 +21,7 @@ mod docker;
 mod install;
 mod kube;
 mod machines;
+mod migration;
 mod state;
 mod streams;
 mod terminal;
@@ -31,7 +32,9 @@ mod world_file;
 pub mod tools;
 
 pub use state::fake_id;
-pub use world_file::{EngineContent, MachineEntry, RemoteEntry, WorldFile};
+pub use world_file::{
+    DesktopFile, DesktopStatus, EngineContent, MachineEntry, RemoteEntry, WorldFile,
+};
 
 use async_channel::{Receiver, Sender};
 use desk_model::*;
@@ -90,6 +93,10 @@ pub const INSTALL_WORLD_NAMES: [&str; 14] = [
 /// The worlds of the connections page that are not a Mac world's Linux twin (design O3, job J3): `busy-54-linux`, 54 connections with
 /// 3 unreachable and 9 tags.
 pub const CONNECTIONS_WORLD_NAMES: [&str; 1] = ["busy-54-linux"];
+
+/// The worlds of Migrate from Docker Desktop (job mac3): `busy-20` with a fake Docker Desktop that is running, installed but not running, or
+/// running with a volume it cannot give the first time. Mac worlds; they have no Linux variant. Made by `fixtures/worlds/gen_migrate_worlds.py`.
+pub const MIGRATE_WORLD_NAMES: [&str; 3] = ["migrate", "migrate-not-running", "migrate-fail-one"];
 
 /// The world an app starts with when none is asked for: `busy-20` on a Mac, `busy-20-linux` on Linux.
 pub fn default_world_name() -> &'static str {
@@ -163,6 +170,9 @@ fn embedded(name: &str) -> Option<&'static str> {
         "no-colima-brew" => include_str!("../../../fixtures/worlds/no-colima-brew.json"),
         "no-colima-nobrew" => include_str!("../../../fixtures/worlds/no-colima-nobrew.json"),
         "busy-54-linux" => include_str!("../../../fixtures/worlds/busy-54-linux.json"),
+        "migrate" => include_str!("../../../fixtures/worlds/migrate.json"),
+        "migrate-not-running" => include_str!("../../../fixtures/worlds/migrate-not-running.json"),
+        "migrate-fail-one" => include_str!("../../../fixtures/worlds/migrate-fail-one.json"),
         _ => return None,
     })
 }
@@ -194,11 +204,12 @@ impl World {
         match embedded(name_or_path) {
             Some(text) => Self::from_json(text),
             None => Err(format!(
-                "No world named {name_or_path}; the worlds are {}, and on a Linux host the same with -linux ({}); also {} and {}",
+                "No world named {name_or_path}; the worlds are {}, and on a Linux host the same with -linux ({}); also {}, {} and {}",
                 WORLD_NAMES.join(", "),
                 LINUX_WORLD_NAMES.join(", "),
                 INSTALL_WORLD_NAMES.join(", "),
-                CONNECTIONS_WORLD_NAMES.join(", ")
+                CONNECTIONS_WORLD_NAMES.join(", "),
+                MIGRATE_WORLD_NAMES.join(", ")
             )),
         }
     }
@@ -270,7 +281,8 @@ impl World {
             operations: w.clone(),
             settings: w.clone(),
             system: w.clone(),
-            install: w,
+            install: w.clone(),
+            migration: w,
         }
     }
 

@@ -66,6 +66,7 @@ pub fn live(env: BTreeMap<String, String>) -> DeskResult<DeskClients> {
         settings: system.clone(),
         system,
         install: Arc::new(desk_core::install::LiveInstall),
+        migration: Arc::new(NoMigration),
     };
     Ok(engine)
 }

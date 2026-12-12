@@ -95,6 +95,13 @@ pub fn build(
         )),
         system,
         install: Arc::new(desk_core::install::LiveInstall),
+        migration: Arc::new(desk_core::docker::migration::LiveMigration::new(
+            match env.var("DOCKER_CONFIG") {
+                Some(dir) if !dir.is_empty() => PathBuf::from(dir),
+                _ => env.home.join(".docker"),
+            },
+            desk_core::colima::state_folder(&env.vars),
+        )),
     };
     let backend = Backend::new(engine, spawner, BackendConfig::default());
     let clients = agents.wrap(DeskClients::live(&backend));

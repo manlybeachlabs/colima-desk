@@ -208,7 +208,7 @@ async fn helper_image(engine: &DockerEngine) -> DeskResult<String> {
 
 /// A helper container for a volume: created (never started) with the volume at `/volume`, so the archive API reaches the volume's
 /// files.
-async fn create_helper(engine: &DockerEngine, volume: &str) -> DeskResult<String> {
+pub(super) async fn create_helper(engine: &DockerEngine, volume: &str) -> DeskResult<String> {
     let image = helper_image(engine).await?;
     let body = serde_json::json!({
         "Image": image,
@@ -223,7 +223,7 @@ async fn create_helper(engine: &DockerEngine, volume: &str) -> DeskResult<String
     Ok(created.id)
 }
 
-async fn remove_helper(engine: &DockerEngine, id: &str) {
+pub(super) async fn remove_helper(engine: &DockerEngine, id: &str) {
     let _ = raw(
         engine,
         "DELETE",
@@ -234,7 +234,7 @@ async fn remove_helper(engine: &DockerEngine, id: &str) {
     .await;
 }
 
-async fn create_volume(engine: &DockerEngine, name: &str) -> DeskResult<Volume> {
+pub(super) async fn create_volume(engine: &DockerEngine, name: &str) -> DeskResult<Volume> {
     let response = engine
         .post_json(
             "/volumes/create",

@@ -52,6 +52,7 @@ impl DeskClientsLive for DeskClients {
             settings: e.settings,
             system: e.system,
             install: e.install,
+            migration: e.migration,
         }
     }
 }

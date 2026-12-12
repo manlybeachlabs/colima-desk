@@ -44,6 +44,9 @@ actions!(
         PruneVolumes,
         NewNetwork,
         PruneNetworks,
+        ShowPodLogs,
+        DeletePod,
+        OpenPodTerminal,
     ]
 );
 
@@ -79,10 +82,14 @@ pub enum PageCommand {
     PruneVolumes,
     NewNetwork,
     PruneNetworks,
+    /// Container menu, on Pods with a pod selected: the pod's Logs tab, its delete question, its Terminal tab.
+    ShowPodLogs,
+    DeletePod,
+    OpenPodTerminal,
 }
 
 impl PageCommand {
-    pub const ALL: [PageCommand; 29] = [
+    pub const ALL: [PageCommand; 32] = [
         PageCommand::NewMachine,
         PageCommand::StartMachine,
         PageCommand::StopMachine,
@@ -112,6 +119,9 @@ impl PageCommand {
         PageCommand::PruneVolumes,
         PageCommand::NewNetwork,
         PageCommand::PruneNetworks,
+        PageCommand::ShowPodLogs,
+        PageCommand::DeletePod,
+        PageCommand::OpenPodTerminal,
     ];
 
     /// The page the command belongs to; `None` for a command of every page (Copy Docker Context Command).
@@ -127,6 +137,7 @@ impl PageCommand {
             Self::PullImage | Self::ImportImage | Self::PruneImages => Some(ShellPage::Images),
             Self::NewVolume | Self::PruneVolumes => Some(ShellPage::Volumes),
             Self::NewNetwork | Self::PruneNetworks => Some(ShellPage::Networks),
+            Self::ShowPodLogs | Self::DeletePod | Self::OpenPodTerminal => Some(ShellPage::Pods),
             _ => Some(ShellPage::Containers),
         }
     }
@@ -179,12 +190,18 @@ impl PageCommand {
             Self::PruneVolumes => "Prune Unused Volumes…",
             Self::NewNetwork => "New Network",
             Self::PruneNetworks => "Prune Unused Networks…",
+            Self::ShowPodLogs => "Show Pod Logs",
+            Self::DeletePod => "Delete Pod",
+            Self::OpenPodTerminal => "Open Pod Terminal",
         }
     }
 
-    /// The Swift app's key of the item.
-    pub fn chord(self) -> KeyChord {
-        match self {
+    /// The Swift app's key of the item; `None` for the one that has none (Open Pod Terminal).
+    pub fn chord(self) -> Option<KeyChord> {
+        Some(match self {
+            Self::OpenPodTerminal => return None,
+            Self::ShowPodLogs => KeyChord::cmd("l"),
+            Self::DeletePod => KeyChord::cmd("backspace"),
             Self::NewMachine | Self::NewContainer => KeyChord::cmd("n"),
             Self::StartMachine => KeyChord::cmd("r").option(),
             Self::StopMachine => KeyChord::cmd(".").option(),
@@ -210,7 +227,7 @@ impl PageCommand {
             Self::PruneImages | Self::PruneVolumes | Self::PruneNetworks => {
                 KeyChord::cmd("k").shift()
             }
-        }
+        })
     }
 
     pub fn action(self) -> Box<dyn gpui::Action> {
@@ -244,6 +261,9 @@ impl PageCommand {
             Self::PruneVolumes => Box::new(PruneVolumes),
             Self::NewNetwork => Box::new(NewNetwork),
             Self::PruneNetworks => Box::new(PruneNetworks),
+            Self::ShowPodLogs => Box::new(ShowPodLogs),
+            Self::DeletePod => Box::new(DeletePod),
+            Self::OpenPodTerminal => Box::new(OpenPodTerminal),
         }
     }
 }
@@ -256,6 +276,7 @@ pub fn key_context(page: ShellPage) -> &'static str {
         ShellPage::Images => "ColimaImages",
         ShellPage::Volumes => "ColimaVolumes",
         ShellPage::Networks => "ColimaNetworks",
+        ShellPage::Pods => "ColimaPods",
         _ => "ColimaPage",
     }
 }
@@ -270,7 +291,8 @@ mod tests {
     fn case_mac_04_a_key_is_shared_only_by_commands_of_different_pages() {
         for a in PageCommand::ALL {
             for b in PageCommand::ALL {
-                if a != b && a.chord().binding(Platform::Mac) == b.chord().binding(Platform::Mac) {
+                let key = |c: PageCommand| c.chord().map(|k| k.binding(Platform::Mac));
+                if a != b && key(a).is_some() && key(a) == key(b) {
                     assert!(
                         a.page().is_some() && b.page().is_some() && a.page() != b.page(),
                         "{a:?} and {b:?} share a key on one page"
@@ -283,14 +305,41 @@ mod tests {
     #[test]
     fn case_mac_05_the_swift_apps_keys_and_words_are_kept() {
         assert_eq!(
-            PageCommand::StopMachine.chord().binding(Platform::Mac),
+            PageCommand::StopMachine
+                .chord()
+                .unwrap()
+                .binding(Platform::Mac),
             "alt-cmd-."
         );
         assert_eq!(PageCommand::PauseContainer.title(), "Pause Container");
         assert_eq!(PageCommand::DeleteMachine.title(), "Delete Machine…");
         assert_eq!(
-            PageCommand::ResumeContainer.chord().binding(Platform::Mac),
+            PageCommand::ResumeContainer
+                .chord()
+                .unwrap()
+                .binding(Platform::Mac),
             "shift-cmd-u"
         );
+    }
+
+    #[test]
+    fn case_mac_16_the_pod_items_have_the_swift_apps_words_and_keys() {
+        assert_eq!(PageCommand::ShowPodLogs.title(), "Show Pod Logs");
+        assert_eq!(PageCommand::DeletePod.title(), "Delete Pod");
+        assert_eq!(PageCommand::OpenPodTerminal.title(), "Open Pod Terminal");
+        let key = |c: PageCommand| c.chord().map(|k| k.binding(Platform::Mac));
+        assert_eq!(key(PageCommand::ShowPodLogs).as_deref(), Some("cmd-l"));
+        assert_eq!(
+            key(PageCommand::DeletePod).as_deref(),
+            Some("cmd-backspace")
+        );
+        assert_eq!(key(PageCommand::OpenPodTerminal), None);
+        for c in [
+            PageCommand::ShowPodLogs,
+            PageCommand::DeletePod,
+            PageCommand::OpenPodTerminal,
+        ] {
+            assert_eq!(c.page(), Some(ShellPage::Pods));
+        }
     }
 }

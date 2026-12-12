@@ -50,6 +50,8 @@ pub enum HostRequest {
         suggested_name: String,
         reply: Reply<Option<PathBuf>>,
     },
+    /// Show the app's log folder in the file manager (Help > Show Logs).
+    ShowLogs,
     /// What an install step asks of the desktop (a terminal for a password); carried out by `desk_ui::install::run_effect`.
     Install(crate::install::InstallHostRequest),
 }
@@ -71,6 +73,10 @@ pub trait HostClient: Send + Sync {
             reply: Reply(tx),
         });
         rx
+    }
+    /// Shows the app's log folder (Help > Show Logs).
+    fn show_logs(&self) {
+        self.send(HostRequest::ShowLogs);
     }
     fn send(&self, request: HostRequest);
 }
