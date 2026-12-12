@@ -71,7 +71,7 @@ pub use gpui_base;
 
 pub use assets::{register_fonts, use_text_family, Assets};
 pub use badge::{badge_text, toolbar_badge};
-pub use badge::{count_badge, text_badge};
+pub use badge::{count_badge, text_badge, text_badge_with_symbol};
 pub use button::{Button, ButtonRole, ButtonSize};
 pub use checkbox::{checkbox, CheckState};
 pub use choice_menu::{

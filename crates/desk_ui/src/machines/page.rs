@@ -830,7 +830,12 @@ fn row_cell(r: &RowData, cx: &App) -> AnyElement {
         .flex_none();
     for (text, docker) in &r.badges {
         let tone = if *docker { Tone::Green } else { Tone::Gray };
-        right = right.child(castle_kit::text_badge(text, tone, false, &theme));
+        right = right.child(if *docker {
+            // Swift: `Label("Docker", systemImage: "apple.terminal")`; Linux has no symbols and draws the word alone.
+            castle_kit::text_badge_with_symbol(text, "terminal:apple.terminal", tone, false, &theme)
+        } else {
+            castle_kit::text_badge(text, tone, false, &theme)
+        });
     }
     right = right.child(
         castle_kit::status_view(

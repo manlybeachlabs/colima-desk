@@ -2,7 +2,7 @@
 //! A count or a word in a small capsule. A change of a count rolls its digits. `prominent` fills it with the tone's ink. Mac twin:
 //! `SidebarBadge` (`Navigation.swift:6-17`).
 
-use crate::{count::rolling_number, pill::Tone, text_style, Theme};
+use crate::{count::rolling_number, icon, pill::Tone, symbols, text_style, Theme};
 use castle_tokens::{color, size, TextStyle};
 use gpui::{div, prelude::*, px, App, Div, ElementId, FontFeatures, FontWeight, Window};
 
@@ -76,6 +76,32 @@ pub fn text_badge(text: &str, tone: Tone, prominent: bool, theme: &Theme) -> Div
         .whitespace_nowrap()
         .child(text.to_string());
     shell(tone, prominent, theme).child(words)
+}
+
+/// A badge with a word and, in front of it, a system symbol (`Label(word, systemImage:)` with `.titleAndIcon`, caption semibold). The
+/// symbol exists only where a symbol provider is installed (the Mac); without one this is [`text_badge`], so Linux is unchanged.
+pub fn text_badge_with_symbol(
+    text: &str,
+    symbol: &'static str,
+    tone: Tone,
+    prominent: bool,
+    theme: &Theme,
+) -> Div {
+    if !symbols::installed() {
+        return text_badge(text, tone, prominent, theme);
+    }
+    let words = text_style(div(), TextStyle::Caption)
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(ink(tone, prominent, theme))
+        .whitespace_nowrap()
+        .child(text.to_string());
+    let mark = icon(symbol, 11.0, ink(tone, prominent, theme))
+        .point(11.0)
+        .weight(symbols::Weight::Semibold);
+    shell(tone, prominent, theme)
+        .gap(px(4.0))
+        .child(mark)
+        .child(words)
 }
 
 /// The words of a toolbar badge: the number, or "99+".
