@@ -723,3 +723,245 @@ fn case_set_65_every_engine_is_named_by_what_it_is_in_the_switcher() {
     s.target.set(Some(TargetId::colima("default")));
     assert_eq!(s.current_row().line, "Colima · default");
 }
+
+/// What the engine picker lists for a state: each engine of this computer as `name · state`.
+fn picker_rows(s: &ShellState) -> Vec<String> {
+    s.computer_engines()
+        .map(|t| {
+            format!(
+                "{} · {}",
+                shell::engine_name(t),
+                shell::engine_state_words(t)
+            )
+        })
+        .collect()
+}
+
+/// settings-S51 (owner round R05, the owner's Mac with beta.10): the picker names each engine by what it is and says its state in words:
+/// "Running", "Not running" (a socket that does not answer or is not there), a machine "Stopped"; never "Not Colima" as the state, never
+/// the Docker context's raw name for an engine that has a name of its own.
+#[test]
+fn case_set_51_the_picker_names_engines_and_says_running_or_not_running() {
+    for world in ["engines-picker", "engines-picker-linux"] {
+        let (s, _) = loaded_state(world);
+        assert_eq!(
+            picker_rows(&s),
+            [
+                "default · Stopped",
+                "arcbox · Not running",
+                "kiri · Running",
+                "OrbStack · Not running"
+            ],
+            "{world}"
+        );
+        assert!(picker_rows(&s).iter().all(|r| !r.contains("Not Colima")));
+    }
+    // The names of settings-S51 and the state words, engine by engine, by context and by socket.
+    let word = |name: &str, path: &str, runs: bool| {
+        let t = engine_at(name, path, runs);
+        format!(
+            "{} · {}",
+            shell::engine_name(&t),
+            shell::engine_state_words(&t)
+        )
+    };
+    assert_eq!(
+        word("orbstack", "/Users/me/.orbstack/run/docker.sock", false),
+        "OrbStack · Not running"
+    );
+    assert_eq!(
+        word("desktop-linux", "/Users/me/.docker/run/docker.sock", true),
+        "Docker Desktop · Running"
+    );
+    assert_eq!(
+        word("rancher-desktop", "/Users/me/.rd/docker.sock", false),
+        "Rancher Desktop · Not running"
+    );
+    assert_eq!(
+        word("podman", "/run/user/1000/podman/podman.sock", true),
+        "Podman · Running"
+    );
+    assert_eq!(
+        word("kiri", "/Users/me/.kiri/run/docker.sock", true),
+        "kiri · Running"
+    );
+    assert_eq!(
+        word("arcbox", "/Users/me/.arcbox/run/docker.sock", false),
+        "arcbox · Not running"
+    );
+    // An engine that is starting says so.
+    let mut starting = engine_at("kiri", "/Users/me/.kiri/run/docker.sock", false);
+    starting.reachability = Reachability::Connecting;
+    assert_eq!(shell::engine_state_words(&starting), "Starting");
+}
+
+/// The label of the picker in the toolbar follows: the engine on show by its name, with its state while it does not run.
+#[test]
+fn case_set_51_a_context_that_does_not_run_reads_not_running_and_a_missing_system_socket_is_left_out(
+) {
+    let (s, _) = loaded_state("engines-picker");
+    // The system socket is not there (nothing in the owner's list for it): the list has no "Docker" row to read "Not running".
+    assert!(picker_rows(&s).iter().all(|r| !r.starts_with("Docker")));
+    // An engine on a socket that does not answer is a row that reads "Not running" (the person can open it).
+    s.target.set(
+        s.computer_engines()
+            .find(|t| shell::engine_name(t) == "OrbStack")
+            .map(|t| t.connection.id()),
+    );
+    assert_eq!(
+        s.current_row().line,
+        "OrbStack · Not running",
+        "the engine on show keeps its state"
+    );
+}
+
+/// settings-S52: one row per engine. A Docker context whose endpoint is a Colima machine's socket, and the machine's own context
+/// (`colima`, `colima-<name>`), is that machine: one row, the machine's.
+#[test]
+fn case_set_52_one_row_per_engine_the_colima_context_is_merged_into_the_machine() {
+    for world in ["engines-picker", "engines-picker-linux"] {
+        let (s, _) = loaded_state(world);
+        // The world holds the colima context as an engine of its own (the owner's beta.10 list had five rows)...
+        let all = s
+            .targets
+            .iter()
+            .filter(|t| ConnKind::of(&t.connection.kind) == ConnKind::Computer)
+            .count();
+        assert_eq!(all, 5, "{world}");
+        // ...the picker lists four, each once, and `colima` is not one of them.
+        let names: Vec<String> = s.computer_engines().map(shell::engine_name).collect();
+        assert_eq!(names, ["default", "arcbox", "kiri", "OrbStack"], "{world}");
+        let mut unique = names.clone();
+        unique.sort();
+        unique.dedup();
+        assert_eq!(unique.len(), names.len(), "{world}");
+    }
+    // By the socket: a Colima home anywhere, and a machine other than default.
+    let (mut s, _) = loaded_state("busy-20");
+    s.targets.push(engine_at(
+        "work-sock",
+        "/Users/me/.colima/work/docker.sock",
+        false,
+    ));
+    s.targets.push(engine_at(
+        "ctx",
+        "/tmp/dk-x/colima/default/docker.sock",
+        true,
+    ));
+    assert!(
+        s.computer_engines()
+            .all(|t| !t.connection.id().as_str().contains("colima/") || {
+                matches!(t.connection.kind, TargetKind::Colima { .. })
+            }),
+        "no Docker row of a machine's socket"
+    );
+    let work_there = s
+        .targets
+        .iter()
+        .any(|t| matches!(&t.connection.kind, TargetKind::Colima { profile } if profile == "work"));
+    // `work` is a machine of busy-20 (stopped): its socket's row folds into it; without such a machine the engine stays a row.
+    let engine = engine_at("work-sock", "/Users/me/.colima/work/docker.sock", false);
+    assert_eq!(s.is_machine_alias(&engine), work_there);
+    let (mut lone, _) = loaded_state("empty");
+    lone.targets = vec![engine_at(
+        "colima",
+        "/Users/me/.colima/default/docker.sock",
+        false,
+    )];
+    assert_eq!(
+        picker_rows(&lone).len(),
+        1,
+        "no machine: the context is the row"
+    );
+    // By the machine's own context name, whatever socket it names.
+    let (mut s, _) = loaded_state("busy-20");
+    s.targets
+        .push(engine_at("colima-work", "/elsewhere/docker.sock", false));
+    assert_eq!(s.is_machine_alias(s.targets.last().unwrap()), work_there);
+    // An engine that merely has "colima" in a longer name is not a machine's context.
+    assert!(!s.is_machine_alias(&engine_at("colimax", "/a/b/docker.sock", false)));
+}
+
+/// The row ids are the engines' own: `toolbar.engine.<name>`, one per engine (settings-S52), so a press acts on that row.
+#[test]
+fn case_set_52_the_rows_of_the_picker_have_their_own_names() {
+    let (s, _) = loaded_state("engines-picker");
+    let mut slugs: Vec<String> = s
+        .computer_engines()
+        .map(|t| shell::engine_name(t).to_lowercase())
+        .collect();
+    slugs.sort();
+    assert_eq!(slugs, ["arcbox", "default", "kiri", "orbstack"]);
+}
+
+/// docker commands go to kiri: the chip keeps "not Colima" (the meaning is "docker goes elsewhere") and the sentences name the engine.
+#[test]
+fn case_set_51_not_colima_names_the_engine_docker_commands_go_to() {
+    assert_eq!(
+        shell::DockerTarget::from_context("kiri").engine(),
+        Some("kiri")
+    );
+    assert_eq!(
+        shell::DockerTarget::from_context("orbstack").engine(),
+        Some("OrbStack")
+    );
+    assert_eq!(
+        shell::DockerTarget::from_context("desktop-linux").engine(),
+        Some("Docker Desktop")
+    );
+    assert_eq!(
+        shell::DockerTarget::from_context("default").engine(),
+        Some("Docker")
+    );
+    assert_eq!(
+        shell::DockerTarget::from_context("colima-work").engine(),
+        None
+    );
+    assert_eq!(
+        shell::DockerTarget::from_context("kiri").words(),
+        "Not Colima"
+    );
+    let (mut s, _) = loaded_state("busy-20");
+    s.docker = shell::DockerTarget::from_context("kiri");
+    assert_eq!(
+        s.docker_sentence().as_deref(),
+        Some("docker commands in Terminal go to kiri, not Colima. This page shows what runs on default.")
+    );
+}
+
+/// settings-S65 (owner message of R05): the popover's row for this computer names the engine the window is on, as the switcher's line
+/// does: "This Mac · kiri" on kiri, "Colima" on a machine; never "Colima" while the window is on another engine.
+#[test]
+fn case_set_65_the_computer_row_names_the_current_engine() {
+    for world in ["engines-picker", "engines-kiri", "engines-kiri-linux"] {
+        let (s, _) = loaded_state(world);
+        assert_eq!(
+            s.selected().map(shell::engine_name).as_deref(),
+            Some("kiri")
+        );
+        let row = rows(&s, "")
+            .into_iter()
+            .find(|r| r.id == ConnId::Computer)
+            .unwrap();
+        assert_eq!(row.words, "kiri", "{world}");
+        assert_eq!(row.words, row.line, "{world}: the row and the line agree");
+    }
+    // On the machine the row says Colima, with a running one next to kiri.
+    let (mut s, _) = loaded_state("busy-20");
+    s.targets
+        .push(engine_at("kiri", "/Users/name/.kiri/run/docker.sock", true));
+    s.target.set(Some(TargetId::colima("default")));
+    let row = rows(&s, "")
+        .into_iter()
+        .find(|r| r.id == ConnId::Computer)
+        .unwrap();
+    assert_eq!(row.words, "Colima");
+    // Moved to kiri, the same row follows.
+    s.target
+        .set(Some(s.targets.last().unwrap().connection.id()));
+    let row = rows(&s, "")
+        .into_iter()
+        .find(|r| r.id == ConnId::Computer)
+        .unwrap();
+    assert_eq!(row.words, "kiri");
+}

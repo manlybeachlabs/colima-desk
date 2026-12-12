@@ -100,11 +100,13 @@ pub const MIGRATE_WORLD_NAMES: [&str; 3] = ["migrate", "migrate-not-running", "m
 
 /// The worlds of the first run with several Docker engines (job fr1, owner round 4): the owner's computer, kiri running or nothing running,
 /// on a Mac and on a Linux host. Made by `fixtures/worlds/gen_engine_worlds.py`.
-pub const ENGINE_WORLD_NAMES: [&str; 4] = [
+pub const ENGINE_WORLD_NAMES: [&str; 6] = [
     "engines-kiri",
     "engines-stopped",
+    "engines-picker",
     "engines-kiri-linux",
     "engines-stopped-linux",
+    "engines-picker-linux",
 ];
 
 /// The world an app starts with when none is asked for: `busy-20` on a Mac, `busy-20-linux` on Linux.
@@ -181,6 +183,10 @@ fn embedded(name: &str) -> Option<&'static str> {
         "busy-54-linux" => include_str!("../../../fixtures/worlds/busy-54-linux.json"),
         "engines-kiri" => include_str!("../../../fixtures/worlds/engines-kiri.json"),
         "engines-stopped" => include_str!("../../../fixtures/worlds/engines-stopped.json"),
+        "engines-picker" => include_str!("../../../fixtures/worlds/engines-picker.json"),
+        "engines-picker-linux" => {
+            include_str!("../../../fixtures/worlds/engines-picker-linux.json")
+        }
         "engines-kiri-linux" => include_str!("../../../fixtures/worlds/engines-kiri-linux.json"),
         "engines-stopped-linux" => {
             include_str!("../../../fixtures/worlds/engines-stopped-linux.json")

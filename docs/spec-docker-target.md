@@ -42,8 +42,9 @@ Folders: `Sources/DeskKit/Support/DockerTarget.swift`, `Sources/DeskBackend/Core
 
 ## Words
 
-- `colima` → "default", `colima-work` → "work", anything else → "not Colima". Popover for a context that is not Colima's: "docker
-  commands in Terminal don't use Colima." [Use default]. Settings > Docker lists Colima machines only; a current context that is not
+- `colima` → "default", `colima-work` → "work", anything else → "not Colima" (the chip). Popover for a context that is not Colima's:
+  "docker commands in Terminal go to kiri, not Colima." [Use default] (the engine by its settings-S51 name: kiri, OrbStack, Docker
+  Desktop, Docker; "don't use Colima" when the engine is not known by name). Settings > Docker lists Colima machines only; a current context that is not
   Colima's is one read-only row "Not Colima".
 - Commands' Get started has one line for apps that skip contexts: "Apps that read /var/run/docker.sock directly (some IDEs,
   Testcontainers) don't use Colima. To send them to default, set:" with the machine's `DOCKER_HOST=unix://…` and Copy.

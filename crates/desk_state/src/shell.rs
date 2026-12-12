@@ -350,8 +350,11 @@ pub enum DockerTarget {
     Unknown,
     /// A Colima machine's context (`colima` is `default`, `colima-work` is `work`).
     Colima(String),
-    /// Any other context: "Not Colima", never another app's name.
+    /// Any other context, not read by name: "Not Colima".
     Other,
+    /// Any other context, with the engine's name (settings-S51: "kiri", "OrbStack", "Docker"): the chip says "not Colima" and the
+    /// popover and the pages say where docker commands go.
+    Engine(String),
 }
 
 impl DockerTarget {
@@ -360,7 +363,7 @@ impl DockerTarget {
             "colima" => DockerTarget::Colima("default".into()),
             n => match n.strip_prefix("colima-") {
                 Some(profile) if !profile.is_empty() => DockerTarget::Colima(profile.into()),
-                _ => DockerTarget::Other,
+                _ => DockerTarget::Engine(desk_model::engine_names::engine_of_context(n)),
             },
         }
     }
@@ -381,11 +384,19 @@ impl DockerTarget {
             .map_or(DockerTarget::Unknown, |c| Self::from_context(&c.name))
     }
 
+    /// The engine docker commands go to when it is not a Colima machine ("kiri"), when it is known by name.
+    pub fn engine(&self) -> Option<&str> {
+        match self {
+            DockerTarget::Engine(n) => Some(n),
+            _ => None,
+        }
+    }
+
     /// The words of the chip and the popover: the machine's name or "Not Colima".
     pub fn words(&self) -> String {
         match self {
             DockerTarget::Colima(n) => n.clone(),
-            DockerTarget::Other => "Not Colima".into(),
+            DockerTarget::Other | DockerTarget::Engine(_) => "Not Colima".into(),
             DockerTarget::Unknown => String::new(),
         }
     }
@@ -882,10 +893,30 @@ impl ShellState {
     // --- the connection switcher -------------------------------------------------------------------------------------------
 
     /// The engines of this computer: the Colima machines and the local Docker sockets.
+    /// A Docker context that is a Colima machine (its endpoint is the machine's socket, or it is the machine's own context `colima` /
+    /// `colima-<name>`) is that machine, listed once as the machine (settings-S51, S52).
+    pub fn is_machine_alias(&self, t: &ConnectionStatus) -> bool {
+        let TargetKind::Docker {
+            endpoint: desk_model::DockerEndpoint::Unix { path },
+        } = &t.connection.kind
+        else {
+            return false;
+        };
+        use desk_model::engine_names::{colima_machine_of_context, colima_machine_of_socket};
+        let Some(machine) = colima_machine_of_socket(path)
+            .or_else(|| colima_machine_of_context(&t.connection.name))
+        else {
+            return false;
+        };
+        self.targets.iter().any(
+            |m| matches!(&m.connection.kind, TargetKind::Colima { profile } if *profile == machine),
+        )
+    }
+
     pub fn computer_engines(&self) -> impl Iterator<Item = &ConnectionStatus> {
-        self.targets
-            .iter()
-            .filter(|t| ConnKind::of(&t.connection.kind) == ConnKind::Computer)
+        self.targets.iter().filter(|t| {
+            ConnKind::of(&t.connection.kind) == ConnKind::Computer && !self.is_machine_alias(t)
+        })
     }
 
     pub fn conn_of(&self, id: &TargetId) -> ConnId {
@@ -927,15 +958,6 @@ impl ShellState {
 
     fn computer_row(&self) -> SwitcherRow {
         let shown = self.computer_shown();
-        let has_colima = self
-            .computer_engines()
-            .any(|t| matches!(t.connection.kind, TargetKind::Colima { .. }));
-        let docker_version = |t: &ConnectionStatus| {
-            t.engine_version
-                .as_deref()
-                .map(|v| format!("Docker {}", short_version(v)))
-                .unwrap_or_else(|| "Docker".to_string())
-        };
         let (dot, words, line, warn) = match shown {
             None => match &self.load {
                 TargetsLoad::Loading => (
@@ -952,12 +974,12 @@ impl ShellState {
                 ),
             },
             Some(t) => {
-                let words = if has_colima {
+                // The engine the window is on, named as the switcher's line names it: "Colima" for a machine, else "kiri", "OrbStack"
+                // (settings-S65); never "Colima" while the window is on another engine.
+                let words = if matches!(t.connection.kind, TargetKind::Colima { .. }) {
                     "Colima".to_string()
-                } else if !t.reachability.is_reachable() {
-                    String::new()
                 } else {
-                    docker_version(t)
+                    engine_name(t)
                 };
                 let down = !t.reachability.is_reachable()
                     && !matches!(t.reachability, desk_model::Reachability::Connecting);
@@ -1400,7 +1422,7 @@ impl ShellState {
                 words: n.clone(),
                 other_app: false,
             },
-            DockerTarget::Other => DockerChip::Differs {
+            DockerTarget::Other | DockerTarget::Engine(_) => DockerChip::Differs {
                 words: "Not Colima".into(),
                 other_app: true,
             },
@@ -1420,9 +1442,14 @@ impl ShellState {
         let picked = self.picked_machine()?;
         match self.docker_chip() {
             DockerChip::Waiting(n) => Some(format!("{n} is stopped. docker commands wait for it.")),
-            DockerChip::Differs { other_app: true, .. } => Some(format!(
-                "docker commands in Terminal don't use Colima. This page shows what runs on {picked}."
-            )),
+            DockerChip::Differs { other_app: true, .. } => Some(match self.docker.engine() {
+                Some(engine) => format!(
+                    "docker commands in Terminal go to {engine}, not Colima. This page shows what runs on {picked}."
+                ),
+                None => format!(
+                    "docker commands in Terminal don't use Colima. This page shows what runs on {picked}."
+                ),
+            }),
             DockerChip::Differs { words, .. } => Some(format!(
                 "docker commands in Terminal use the machine {words}, not {picked}. This page shows what runs on {picked}."
             )),
@@ -2207,6 +2234,34 @@ pub fn first_choice(targets: &[ConnectionStatus]) -> Option<TargetId> {
 }
 
 /// The words under a target's name in the chip's menu and the sidebar: "Running", "Connecting…", or why it is unreachable.
+/// What an engine of this computer is called in the picker and the switcher (settings-S51): a Colima machine by its profile, any
+/// other engine by what it is (OrbStack, Docker Desktop, Rancher Desktop, Podman) or else its Docker context's name ("kiri", "arcbox").
+pub fn engine_name(t: &ConnectionStatus) -> String {
+    match &t.connection.kind {
+        TargetKind::Colima { profile } => profile.clone(),
+        TargetKind::Docker {
+            endpoint: desk_model::DockerEndpoint::Unix { path },
+        } if t.connection.name != "DOCKER_HOST" => {
+            desk_model::engine_names::name_engine(&t.connection.name, path, None).name
+        }
+        _ => t.connection.name.clone(),
+    }
+}
+
+/// The state of an engine of this computer in words: a machine's own words ("Running", "Stopped", "Starting"), any other engine
+/// "Running", "Starting" or "Not running", never "Not Colima" (settings-S51).
+pub fn engine_state_words(t: &ConnectionStatus) -> String {
+    use desk_model::Reachability;
+    if TargetGroup::of(&t.connection.kind) == TargetGroup::Machine {
+        return reachability_words(t);
+    }
+    match &t.reachability {
+        Reachability::Reachable { .. } => "Running".to_string(),
+        Reachability::Connecting => "Starting".to_string(),
+        Reachability::Unreachable { .. } => "Not running".to_string(),
+    }
+}
+
 pub fn reachability_words(t: &ConnectionStatus) -> String {
     use desk_model::Reachability;
     match &t.reachability {

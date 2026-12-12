@@ -208,6 +208,13 @@ Feature: First run opens on what runs
       Rancher Desktop (~/.rd), Podman (a podman socket), Colima · <machine>, or else the Docker context's own name ("kiri", "arcbox")
     And /var/run/docker.sock says where it points when it is a link ("System Docker socket · OrbStack") or "System Docker socket"
     And a row shows the name, the socket and the state in words: "Running · <version>", "Starting", "Not running"
+    And the toolbar's engine picker lists each engine once with the same names and a state word: a machine "Running" / "Stopped" /
+      "Starting", any other engine "Running" / "Starting" / "Not running" (the socket does not answer or is missing), never "Not Colima"
+    And a Docker context whose endpoint is a Colima machine's socket (<COLIMA_HOME>/<name>/docker.sock), or the machine's own context
+      (colima, colima-<name>), is that machine: one row, the machine's, while the machine is listed
+    And the system socket is listed only when it is there; a named context whose socket is missing reads "Not running"
+    And "Not Colima" stays only where it means docker commands go elsewhere (the chip, Settings > Docker, the popover) and those name the
+      engine ("docker commands in Terminal go to kiri, not Colima")
 
   Scenario: settings-S52 Every engine row is its own
     Given four Docker engines on one computer (the system socket, arcbox, kiri, orbstack)

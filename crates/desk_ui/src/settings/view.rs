@@ -865,13 +865,20 @@ impl SettingsView {
         } else {
             let mut list = vec![];
             if st.docker_not_colima() {
-                // A context that is not Colima's: one read-only row, never its name.
+                // A context that is not Colima's: one read-only row, "Not Colima", and the help names the engine.
+                let help = match st.docker_engine_name() {
+                    Some(engine) => format!(
+                        "docker commands in Terminal go to {engine}, not Colima. Use a machine below."
+                    ),
+                    None => "docker commands in Terminal don't use Colima. Use a machine below."
+                        .to_string(),
+                };
                 let badge = pill("In use", Tone::Gray, None, theme)
                     .test_id("settings.docker-current")
                     .text("In use");
                 list.push(
                     FormRow::new("settings.docker-row-not-colima", "Not Colima")
-                        .help("docker commands in Terminal don't use Colima. Use a machine below.")
+                        .help(help)
                         .divider(false)
                         .control(badge)
                         .build(cx),

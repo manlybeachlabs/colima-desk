@@ -352,9 +352,14 @@ pub enum Shown {
 #[derive(Clone, Debug, PartialEq)]
 pub enum GetStarted {
     InUse(String),
-    /// docker commands use `target`, not `machine` ("Not Colima" when the current context is another engine's).
+    /// docker commands use the machine `target`, not `machine`.
     Differs {
         target: String,
+        machine: String,
+    },
+    /// docker commands go to `engine`, an engine that is not a Colima machine ("kiri", "OrbStack"), not to `machine`.
+    Elsewhere {
+        engine: String,
         machine: String,
     },
     /// The machine on show is docker's target and is stopped.
@@ -365,8 +370,8 @@ impl GetStarted {
     pub fn sentence(&self) -> String {
         match self {
             GetStarted::InUse(m) => format!("docker and docker compose in Terminal use {m}."),
-            GetStarted::Differs { target, machine } if target == "Not Colima" => {
-                format!("docker commands in Terminal don't use Colima. Use {machine} for them:")
+            GetStarted::Elsewhere { engine, machine } => {
+                format!("docker commands in Terminal go to {engine}, not Colima. Use {machine} for them:")
             }
             GetStarted::Differs { target, machine } => {
                 format!("docker commands in Terminal use {target}, not {machine}.")
@@ -473,9 +478,15 @@ impl CommandsState {
                 GetStarted::Waiting(machine.name.clone())
             });
         }
-        Some(GetStarted::Differs {
-            target: machine_of_context(current).unwrap_or_else(|| "Not Colima".into()),
-            machine: machine.name.clone(),
+        Some(match machine_of_context(current) {
+            Some(target) => GetStarted::Differs {
+                target,
+                machine: machine.name.clone(),
+            },
+            None => GetStarted::Elsewhere {
+                engine: desk_model::engine_names::engine_of_context(current),
+                machine: machine.name.clone(),
+            },
         })
     }
 
@@ -672,7 +683,9 @@ pub fn reduce(state: &mut CommandsState, action: CommandsAction) -> Vec<Effect<C
             Effect::none()
         }
         A::UseForDockerTapped => {
-            let Some(GetStarted::Differs { machine, .. }) = state.get_started() else {
+            let Some(GetStarted::Differs { machine, .. } | GetStarted::Elsewhere { machine, .. }) =
+                state.get_started()
+            else {
                 return vec![];
             };
             if state.switching {
