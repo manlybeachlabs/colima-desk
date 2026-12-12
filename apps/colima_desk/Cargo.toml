@@ -43,3 +43,8 @@ futures-lite.workspace = true
 castle_xrun = { path = "../../crates/castle_xrun" }
 tempfile.workspace = true
 zbus.workspace = true
+
+[[example]]
+name = "symbol_pacing"
+path = "examples/symbol_pacing.rs"
+required-features = ["pictures"]
