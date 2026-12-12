@@ -208,6 +208,15 @@ fn live_ctl(
         let open = desktop.open.clone();
         cx.set_global(desk_ui::LinkOpener(Rc::new(move |url| open.open_url(url))));
     }
+    // The app's own log (Help > Show Logs): a folder in the config folder; the first line says what started.
+    {
+        let log = desk_ui::applog::AppLog::new(env.config_dir.join("logs"));
+        log.append(&format!(
+            "Colima Desk {} started",
+            desk_ui::about::app_version()
+        ));
+        desk_ui::applog::provide(log, cx);
+    }
     let updates = updates::real(&env);
     let live = live::build(&env, &desktop, Some(updates.clone()), spawner(cx));
     live.backend.start();

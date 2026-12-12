@@ -121,7 +121,8 @@ fn case_mig_05_cancel_stops_after_the_item_under_way_and_lists_what_was_not_copi
     );
     // Only the first item (the image) is on the machine.
     let target = TargetId::colima("default");
-    let containers = futures_lite::future::block_on(world.clients().containers.list(&target)).unwrap();
+    let containers =
+        futures_lite::future::block_on(world.clients().containers.list(&target)).unwrap();
     assert!(!containers.iter().any(|c| c.name == "scratchpad"));
 }
 
@@ -170,7 +171,10 @@ fn case_mig_10_retry_copies_only_the_failed_item_and_the_row_turns_green() {
     let job = the_job(&jobs);
     assert!(job.is_running());
     // Only the failed item is under way again.
-    assert_eq!(job.migration.as_ref().unwrap().current().unwrap().name(), "uploads");
+    assert_eq!(
+        job.migration.as_ref().unwrap().current().unwrap().name(),
+        "uploads"
+    );
     assert_eq!(job.migration.as_ref().unwrap().copied_count(), 5);
     settle(&jobs, &exec);
     let job = the_job(&jobs);
@@ -182,10 +186,12 @@ fn case_mig_10_retry_copies_only_the_failed_item_and_the_row_turns_green() {
         job.line(),
         "Copied to default. 6 items copied. They are on the Containers, Images and Volumes pages."
     );
-    assert!(futures_lite::future::block_on(clients.volumes.list(&TargetId::colima("default")))
-        .unwrap()
-        .iter()
-        .any(|v| v.name == "uploads"));
+    assert!(
+        futures_lite::future::block_on(clients.volumes.list(&TargetId::colima("default")))
+            .unwrap()
+            .iter()
+            .any(|v| v.name == "uploads")
+    );
     // The phase is plain data: Done, not a leftover failure.
     assert!(matches!(job.phase, JobPhase::Done(_)));
 }

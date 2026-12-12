@@ -70,6 +70,14 @@ pub const STATES: &[&str] = &[
     "targets-failed",
     // The keyboard is on the Images row of the sidebar after Tab: the focus ring (finding H7).
     "tab-focus",
+    // File > Migrate from Docker Desktop…: the sheet with the choices (`--world migrate`), Docker Desktop not running
+    // (`--world migrate-not-running`), a copy under way, ended well, and ended with one volume failed (`--world migrate`).
+    "migrate",
+    "migrate-not-running",
+    "migrate-progress",
+    "migrate-done",
+    "migrate-failed",
+    "migrate-failed-details",
 ];
 
 /// Every test id the shell puts on screen with the busy-20 world (the registry test checks each is drawn).
@@ -129,6 +137,10 @@ pub struct Shell {
     /// The window's background jobs (`desk_state::jobs`).
     pub(crate) jobs: desk_state::Jobs,
     _jobs_task: Option<gpui::Task<()>>,
+    /// File > Migrate from Docker Desktop…: the sheet, and the steps of a copy the row's Details opens.
+    migrate: gpui::Entity<crate::migrate::MigrateView>,
+    /// The jobs whose end is in the app's log (`applog`).
+    logged: std::collections::BTreeSet<desk_state::JobId>,
     page_view: AnyView,
     /// What the page view was built for: the page, the target (none for a page that follows the shared target, which is built once),
     /// and why there is no target.
@@ -229,24 +241,46 @@ impl Shell {
         let navigator = desk_state::Navigator::new();
         // The window's background jobs live as long as the window: a page that goes takes none of them with it. A picture's clock
         // stands still, so a finished row stays for the shot.
-        let jobs = desk_state::Jobs::new(
-            if env.state.is_some() {
-                Deps::live(env.clients.clone()).with_test_clock()
-            } else {
-                Deps::live(env.clients.clone())
-            },
-            std::sync::Arc::new(crate::runtime::GpuiSpawn::new(cx)),
-        );
+        let jobs = if env.state.as_deref().is_some_and(|s| {
+            matches!(
+                s,
+                "migrate-progress" | "migrate-done" | "migrate-failed" | "migrate-failed-details"
+            )
+        }) {
+            // The pictures of a copy are made from the steps the reducer was told of: nothing runs behind them.
+            desk_state::Jobs::manual(Deps::live(env.clients.clone()).with_test_clock()).0
+        } else {
+            desk_state::Jobs::new(
+                if env.state.is_some() {
+                    Deps::live(env.clients.clone()).with_test_clock()
+                } else {
+                    Deps::live(env.clients.clone())
+                },
+                std::sync::Arc::new(crate::runtime::GpuiSpawn::new(cx)),
+            )
+        };
+        let migrate = {
+            let (clients, jobs) = (env.clients.clone(), jobs.clone());
+            cx.new(|_| crate::migrate::MigrateView::new(clients, jobs))
+        };
         // The sidebar's running counts follow the jobs.
         let changes = jobs.changes();
         let jobs_task = cx.spawn(async move |this, cx| {
             while changes.recv().await.is_ok() {
-                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                if this
+                    .update(cx, |shell, cx| {
+                        shell.log_ended_jobs(cx);
+                        cx.notify()
+                    })
+                    .is_err()
+                {
                     break;
                 }
             }
         });
         let state = ShellState {
+            app_version: crate::about::app_version().to_string(),
+            system_version: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
             page: first,
             sidebar_open: shell_state.as_deref() != Some("sidebar-hidden"),
             computer_name: if castle_kit::key_chord::Platform::current().is_mac() {
@@ -316,6 +350,8 @@ impl Shell {
             ),
             jobs: jobs.clone(),
             _jobs_task: Some(jobs_task),
+            migrate,
+            logged: Default::default(),
             root,
             slots,
             built_for: (first, None, Some(NoTarget::Loading), None),
@@ -733,6 +769,10 @@ impl Shell {
                     self.seed(|s| s.toast = Some("Showing work".into()));
                 }
             }
+            "migrate" | "migrate-not-running" => self.open_migrate(cx),
+            "migrate-progress" | "migrate-done" | "migrate-failed" | "migrate-failed-details" => {
+                self.seed_copy(&name, cx)
+            }
             "host-unreachable" => {
                 let down = self
                     .root
@@ -754,6 +794,154 @@ impl Shell {
             }
             _ => {}
         }
+    }
+
+    /// One line in the app's log for each background job that ended (done or failed), once.
+    fn log_ended_jobs(&mut self, cx: &mut Context<Self>) {
+        use desk_state::JobPhase;
+        for job in self.jobs.state().jobs {
+            let line = match &job.phase {
+                JobPhase::Running => continue,
+                JobPhase::Done(text) => format!("{}: done. {text}", job.title()),
+                JobPhase::Failed(reason) => format!("{}: failed. {reason}", job.title()),
+            };
+            if self.logged.insert(job.id) {
+                crate::applog::log(cx, &line);
+            }
+        }
+    }
+
+    /// File > Migrate from Docker Desktop…: the sheet over the window (not on the first run or the pages that have no engine to copy to).
+    pub fn open_migrate(&mut self, cx: &mut Context<Self>) {
+        if self.bare_first_run() {
+            return;
+        }
+        let target = self.root.shell.target_id();
+        let host = self
+            .root
+            .shell
+            .selected()
+            .map(|t| t.connection.name.clone())
+            .unwrap_or_default();
+        self.migrate.update(cx, |m, cx| m.open(target, host, cx));
+    }
+
+    /// The row of a copy from Docker Desktop, under the toolbar: Cancel and Details while it runs, Try Again's Details and Dismiss after.
+    fn copy_rows(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+        use crate::job_row::{job_rows_with, ExtraButton, JobRowActions};
+        use desk_state::{JobPage, JobsAction};
+        use std::rc::Rc;
+        let rows = self.jobs.rows(JobPage::Migrate);
+        if rows.is_empty() {
+            return None;
+        }
+        let me = cx.entity();
+        let jobs = self.jobs.clone();
+        let send = |make: fn(desk_state::JobId) -> JobsAction| -> crate::job_row::JobRowAction {
+            let jobs = jobs.clone();
+            Rc::new(move |id, _, _| jobs.send(make(id)))
+        };
+        let actions = JobRowActions {
+            retry: send(JobsAction::Retry),
+            edit: Rc::new(|_, _, _| {}),
+            cancel: send(JobsAction::Cancel),
+            dismiss: send(JobsAction::Dismiss),
+        };
+        let extra = [ExtraButton {
+            suffix: "details",
+            label: desk_state::migrate::words::DETAILS,
+            act: Rc::new(move |id, _, app| {
+                me.update(app, |this, cx| {
+                    this.migrate
+                        .update(cx, |m, cx| m.open_details(id, false, cx))
+                })
+            }),
+            while_running: true,
+        }];
+        job_rows_with("migrate", &rows, &actions, &extra, window, cx)
+    }
+
+    /// A picture of a copy: the plan Docker Desktop's fake gives, started in the (idle) jobs and brought to the step the state names.
+    fn seed_copy(&mut self, state: &str, cx: &mut Context<Self>) {
+        use desk_model::{DockerDesktopStatus, MigrationKind, MigrationPlan};
+        use desk_state::{JobKind, JobsAction};
+        let (clients, jobs, state) = (
+            self.env.clients.clone(),
+            self.jobs.clone(),
+            state.to_string(),
+        );
+        let target = self.root.shell.target_id();
+        cx.spawn(async move |this, cx| {
+            let DockerDesktopStatus::Running { socket } = clients.migration.find().await else {
+                return;
+            };
+            let (Ok(inventory), Ok(names)) = (
+                clients.migration.inventory(&socket).await,
+                clients.migration.target_names("default").await,
+            ) else {
+                return;
+            };
+            let plan = MigrationPlan::make(
+                &inventory,
+                &names,
+                &MigrationKind::ALL.into_iter().collect(),
+            );
+            let request = desk_state::migrate::MigrationRequest {
+                socket,
+                machine: "default".into(),
+                items: plan.items,
+                skipped: plan.skipped,
+            };
+            let count = request.items.len();
+            let failing = request
+                .items
+                .iter()
+                .position(|i| i.kind() == MigrationKind::Volumes)
+                .unwrap_or(0);
+            jobs.send(JobsAction::Start {
+                kind: JobKind::Migrate {
+                    request: Box::new(request),
+                },
+                target: target.unwrap_or_else(|| TargetId::new("default")),
+                host_name: "default".into(),
+            });
+            let id = jobs.state().jobs[0].id;
+            // Under way: the images are over and a volume is half copied. Done: all of it. Failed: all of it, one volume refused.
+            let till = if state == "migrate-progress" {
+                failing + 1
+            } else {
+                count
+            };
+            for at in 0..till {
+                if state.starts_with("migrate-failed") && at == failing {
+                    jobs.send(JobsAction::MigrationItemDone(
+                        id,
+                        Err(DeskError::new(
+                            ErrorCode::CommandFailed,
+                            "archive/tar: write too long",
+                        )),
+                    ));
+                } else {
+                    jobs.send(JobsAction::MigrationItemDone(id, Ok(())));
+                }
+            }
+            if state == "migrate-progress" {
+                let half = jobs
+                    .state()
+                    .jobs
+                    .first()
+                    .and_then(|j| j.migration.as_ref())
+                    .and_then(|run| run.current().map(|i| i.size() / 2))
+                    .unwrap_or(0);
+                jobs.send(JobsAction::MigrationBytes(id, half));
+            }
+            let _ = this.update(cx, |this, cx| {
+                this.migrate.update(cx, |m, cx| {
+                    m.open_details(id, state == "migrate-failed-details", cx)
+                });
+            });
+        })
+        .detach();
     }
 
     fn pick_other_machine(&mut self, cx: &mut Context<Self>) {
@@ -834,6 +1022,9 @@ impl Shell {
             ShellPage::Networks => view
                 .downcast::<crate::networks::NetworksView>()
                 .is_ok_and(|v| v.read(cx).menu_enabled(command)),
+            ShellPage::Pods => view
+                .downcast::<crate::pods::page::KubePage>()
+                .is_ok_and(|v| v.read(cx).menu_enabled(command)),
             _ => view
                 .downcast::<crate::containers::ContainersView>()
                 .is_ok_and(|v| v.read(cx).menu_enabled(command)),
@@ -871,6 +1062,7 @@ impl Shell {
         watch!(crate::images::ImagesView);
         watch!(crate::volumes::VolumesView);
         watch!(crate::networks::NetworksView);
+        watch!(crate::pods::page::KubePage);
         watch!(crate::containers::ContainersView);
     }
 
@@ -906,6 +1098,7 @@ impl Shell {
             ShellPage::Images => run!(crate::images::ImagesView),
             ShellPage::Volumes => run!(crate::volumes::VolumesView),
             ShellPage::Networks => run!(crate::networks::NetworksView),
+            ShellPage::Pods => run!(crate::pods::page::KubePage),
             _ => run!(crate::containers::ContainersView),
         }
     }
@@ -931,6 +1124,8 @@ impl Shell {
                 self.dispatch(ShellAction::OpenInNewWindowTapped, cx)
             }
             Command::OpenInNewWindow => {}
+            Command::MigrateFromDockerDesktop => self.open_migrate(cx),
+            Command::Help(item) => self.dispatch(ShellAction::HelpTapped(item), cx),
             Command::OpenSwitcher => self.dispatch(ShellAction::SwitcherTapped, cx),
             Command::Host(n) => self.dispatch(ShellAction::ChooseNumber(n), cx),
         }
@@ -1126,6 +1321,8 @@ impl Render for Shell {
             toolbar::render(self, window, cx)
         };
         let menu = toolbar::menu(self, window, cx);
+        let copy_row = self.copy_rows(window, cx);
+        let migrate = self.migrate.clone();
         let toast_line = self.root.shell.toast.clone();
         // A page the chosen target cannot show: its notice in place of the page (the page behind it is still built, so the target may
         // change under it and the page is there when the person switches host).
@@ -1187,6 +1384,7 @@ impl Render for Shell {
                     .flex()
                     .flex_col()
                     .child(toolbar)
+                    .children(copy_row)
                     .child(div().flex_1().min_h_0().child(body))
                     .children(menu),
             )
@@ -1204,7 +1402,8 @@ impl Render for Shell {
                             .text(line),
                     )
             }))
-            .children(switcher_popover);
+            .children(switcher_popover)
+            .child(migrate);
         macro_rules! take {
             ($command:expr, $action:ty) => {
                 if on.contains(&$command) {
@@ -1245,6 +1444,9 @@ impl Render for Shell {
         take!(C::PruneVolumes, page_menu::PruneVolumes);
         take!(C::NewNetwork, page_menu::NewNetwork);
         take!(C::PruneNetworks, page_menu::PruneNetworks);
+        take!(C::ShowPodLogs, page_menu::ShowPodLogs);
+        take!(C::DeletePod, page_menu::DeletePod);
+        take!(C::OpenPodTerminal, page_menu::OpenPodTerminal);
         root.test_id("shell.root").focus(&self.focus)
     }
 }

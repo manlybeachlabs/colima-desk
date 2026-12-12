@@ -16,6 +16,10 @@ pub enum Command {
     ToggleSidebar,
     /// Open in New Window (⌘I in Swift).
     OpenInNewWindow,
+    /// An item of the Help menu (Colima Desk Help is ⌘?).
+    Help(desk_state::help::HelpItem),
+    /// File > Migrate from Docker Desktop… (the Mac's menu; no chord).
+    MigrateFromDockerDesktop,
     /// Open the connection switcher (⌘⇧O; Ctrl+Shift+O elsewhere), shell-S77.
     OpenSwitcher,
     /// Choose the n-th connection of the switcher's list, 1 to 9 (⌃⌘n; Ctrl+Shift+n elsewhere), shell-S78.

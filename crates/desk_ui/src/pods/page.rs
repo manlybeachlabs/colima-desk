@@ -67,6 +67,31 @@ pub fn view(section: Section, env: &PageEnv, _window: &mut Window, cx: &mut App)
 }
 
 impl KubePage {
+    /// Whether a command of the Container menu (Show Pod Logs, Delete Pod, Open Pod Terminal) can act: Pods is on show with a pod
+    /// selected (`kubernetes-*` of the Swift app: the same test as its reducer's).
+    pub(crate) fn menu_enabled(&self, command: crate::shell::page_menu::PageCommand) -> bool {
+        use crate::shell::page_menu::PageCommand as C;
+        matches!(command, C::ShowPodLogs | C::DeletePod | C::OpenPodTerminal)
+            && self.fixed.is_none()
+            && self.state.section == Section::Pods
+            && self.state.pod_detail().is_some()
+    }
+
+    pub(crate) fn menu_run(
+        &mut self,
+        command: crate::shell::page_menu::PageCommand,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::shell::page_menu::PageCommand as C;
+        let id = match command {
+            C::ShowPodLogs => "kubernetes-logs",
+            C::DeletePod => "kubernetes-delete",
+            C::OpenPodTerminal => "kubernetes-terminal",
+            _ => return,
+        };
+        self.dispatch(KubeAction::MenuCommand(id.into()), cx);
+    }
+
     fn new(section: Section, env: &PageEnv, cx: &mut Context<Self>) -> Self {
         let target = env.target_handle.clone();
         let table = cx.new(TableState::new);

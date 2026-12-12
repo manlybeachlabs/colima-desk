@@ -35,6 +35,8 @@ pub struct ExtraButton {
     pub suffix: &'static str,
     pub label: &'static str,
     pub act: JobRowAction,
+    /// Also on a row that is still running (a migration's Details, so the steps can be watched).
+    pub while_running: bool,
 }
 
 /// The rows of one page, stacked above its list; `None` when there are none.
@@ -152,6 +154,18 @@ pub fn job_row_with(
                 "Edit…",
                 ButtonRole::Plain,
                 &actions.edit,
+                window,
+                cx,
+            ));
+        }
+    }
+    if job.is_running() {
+        for e in extra.iter().filter(|e| e.while_running) {
+            buttons.push(button(
+                e.suffix,
+                e.label,
+                ButtonRole::Plain,
+                &e.act,
                 window,
                 cx,
             ));

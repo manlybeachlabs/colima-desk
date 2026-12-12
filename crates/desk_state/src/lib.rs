@@ -26,6 +26,7 @@ pub mod containers;
 pub mod containers_tabs;
 pub mod first_run;
 pub mod fleet;
+pub mod help;
 pub mod images;
 pub mod install;
 pub mod jobs;
