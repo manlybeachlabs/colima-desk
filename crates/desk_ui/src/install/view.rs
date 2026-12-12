@@ -3,6 +3,7 @@
 //! sends actions. Pictures: the design's `o2-install-*` mocks.
 
 use crate::runtime::EffectRunner;
+use castle_kit::symbols::Weight;
 use castle_kit::{
     icon, pill, test_id::TestIdExt as _, text_style, Button, ButtonRole, ButtonSize, Sheet,
     SheetButton, SheetRole, SheetWidth, ThemeExt as _, Tone,
@@ -230,7 +231,8 @@ fn tile(theme: &castle_kit::Theme, glyph: &'static str, warn: bool, ok: bool) ->
         .flex()
         .items_center()
         .justify_center()
-        .child(icon(glyph, 28.0, ink))
+        // ErrorScreen and NotInstalledScreen: the symbol at 28, regular.
+        .child(icon(glyph, 28.0, ink).point(28.0).weight(Weight::Regular))
         .into_any_element()
 }
 

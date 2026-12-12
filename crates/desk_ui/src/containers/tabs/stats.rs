@@ -430,7 +430,7 @@ impl Render for StatsTab {
                 .justify_center()
                 .child(
                     EmptyState::new("containers-stats-not-running", words::NOT_RUNNING_TITLE)
-                        .glyph("chart-line")
+                        .glyph("chart-line:tray")
                         .message(if state.target.is_group() {
                             words::GROUP_NOT_RUNNING
                         } else {
