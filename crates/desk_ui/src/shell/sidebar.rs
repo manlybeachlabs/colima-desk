@@ -6,7 +6,8 @@
 
 use super::{act_on_enter, Shell};
 use castle_kit::{
-    icon, test_id::TestIdExt as _, text_style, toolbar_icon_button_over, with_focus_ring, ThemeExt as _,
+    icon, test_id::TestIdExt as _, text_style, toolbar_icon_button_over, with_focus_ring,
+    ThemeExt as _,
 };
 use castle_tokens::{color, metrics, TextStyle};
 use desk_state::shell::{ShellAction, ShellPage, ShellState};
@@ -74,7 +75,8 @@ pub fn toggle_button(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>
         toolbar_icon_button_over(
             "shell-toggle",
             "panel-left",
-            !shell.root.shell.sidebar_open,
+            // Folded, the toggle reads as "on" with a grey fill; the Mac's (like the Swift app's) stays plain glass.
+            !shell.root.shell.sidebar_open && !castle_kit::key_chord::Platform::current().is_mac(),
             1.0,
             // Open, the toggle sits on the sidebar's fill; folded, on the page's.
             if shell.root.shell.sidebar_open {

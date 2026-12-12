@@ -15,8 +15,6 @@ pub struct GlassSpec {
     pub margin: f32,
     /// The corner radius in points (half the height for a circle or a capsule).
     pub radius: f32,
-    /// The colour behind the pane (sRGB with alpha): what the glass blurs and tints itself with. The page's or the sidebar's flat fill.
-    pub backdrop: [f32; 4],
     /// The window is dark: the glass is drawn in the dark appearance whatever the system's.
     pub dark: bool,
     /// A colour the glass takes (sRGB, with alpha), for a selected or prominent button.

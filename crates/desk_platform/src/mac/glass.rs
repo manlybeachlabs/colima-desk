@@ -5,8 +5,8 @@ use crate::glass::GlassSpec;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool};
 use objc2::{class, msg_send, Encode, Encoding};
-use objc2_foundation::MainThreadMarker;
 use objc2_app_kit::{NSAppearance, NSColor, NSView};
+use objc2_foundation::MainThreadMarker;
 use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
 use std::ffi::c_void;
 use std::ptr::NonNull;
@@ -84,25 +84,22 @@ impl Pane {
             let appearance = NSAppearance::appearanceNamed(&appearance_name);
             let _: () = msg_send![view, setAppearance: appearance.as_deref()];
             // `.interactive()` brightens the glass while it is pressed (visible in the dark; light glass is white already).
-            let tint = spec.tint.or(spec.pressed.then_some(if spec.dark {
-                [1.0, 1.0, 1.0, 0.16]
-            } else {
-                [1.0, 1.0, 1.0, 0.0]
-            })).map(|[r, g, b, a]| {
-                NSColor::colorWithSRGBRed_green_blue_alpha(r as f64, g as f64, b as f64, a as f64)
-            });
+            let tint = spec
+                .tint
+                .or(spec.pressed.then_some(if spec.dark {
+                    [1.0, 1.0, 1.0, 0.16]
+                } else {
+                    [1.0, 1.0, 1.0, 0.0]
+                }))
+                .map(|[r, g, b, a]| {
+                    NSColor::colorWithSRGBRed_green_blue_alpha(
+                        r as f64, g as f64, b as f64, a as f64,
+                    )
+                });
             let _: () = msg_send![view, setTintColor: tint.as_deref()];
-            let _: Bool = msg_send![view, setWantsLayer: Bool::YES];
-            // The holder: layer-backed, painted with the backdrop and in the same appearance.
+            let _: () = msg_send![view, setWantsLayer: Bool::YES];
+            // The holder only carries the glass; the window shows the backdrop colour behind it (GPUI's `NativeView::set_background`).
             let _: () = msg_send![holder, setAppearance: appearance.as_deref()];
-            let _: Bool = msg_send![holder, setWantsLayer: Bool::YES];
-            let layer: *mut AnyObject = msg_send![holder, layer];
-            if !layer.is_null() {
-                let [r, g, b, a] = spec.backdrop.map(f64::from);
-                let color = NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, a);
-                let cg: *mut c_void = msg_send![&*color, CGColor];
-                let _: () = msg_send![layer, setBackgroundColor: cg];
-            }
         }
         self.press(spec);
     }

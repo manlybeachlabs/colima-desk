@@ -137,7 +137,13 @@ fn body(
         // The quiet layer goes under the label, so hover and press tint the capsule and never the words. Glass takes no such layer:
         // the Swift glass shows hover and press by itself (it swells), and the label dims to 60 % while pressed.
         .when(!glass_on || on, |d| d.child(overlay))
-        .child(div().flex().items_center().opacity(if label_pressed { 0.6 } else { 1.0 }).child(content(ink)))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .opacity(if label_pressed { 0.6 } else { 1.0 })
+                .child(content(ink)),
+        )
         .child(crate::tooltip::anchor())
         .child(ring)
 }

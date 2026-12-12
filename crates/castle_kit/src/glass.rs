@@ -10,7 +10,8 @@
 //! view is patched to be passive (`NativeView::set_passive`): it never takes the mouse, so the button above keeps hover, press and click.
 
 use gpui::{
-    div, prelude::*, px, AnyElement, App, Context, ElementId, Entity, MouseButton, NativeView, Stateful, Window,
+    div, prelude::*, px, AnyElement, App, Context, ElementId, Entity, MouseButton, NativeView,
+    Stateful, Window,
 };
 use std::ffi::c_void;
 use std::ptr::NonNull;
@@ -86,9 +87,16 @@ fn state_key(id: &ElementId) -> ElementId {
 }
 
 /// The pane of `id` (made on first use), or `None` where there is no glass.
-fn state(id: &ElementId, look: &GlassLook, window: &mut Window, cx: &mut App) -> Option<Entity<PaneState>> {
+fn state(
+    id: &ElementId,
+    look: &GlassLook,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Entity<PaneState>> {
     let factory = cx.try_global::<Installed>()?.0.clone();
-    let state = window.use_keyed_state(state_key(id), cx, |_, _: &mut Context<PaneState>| PaneState::default());
+    let state = window.use_keyed_state(state_key(id), cx, |_, _: &mut Context<PaneState>| {
+        PaneState::default()
+    });
     if !state.read(cx).tried {
         let mut made = None;
         if let Some(pane) = factory.make(look) {
@@ -110,7 +118,12 @@ fn state(id: &ElementId, look: &GlassLook, window: &mut Window, cx: &mut App) ->
 }
 
 /// The glass to put under the button `id`, absolutely filling it, or `None` where the button keeps its flat disc.
-pub fn pane(id: &ElementId, mut look: GlassLook, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+pub fn pane(
+    id: &ElementId,
+    mut look: GlassLook,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<AnyElement> {
     if cx.try_global::<DrawnGlass>().is_some() {
         return Some(drawn(look));
     }
@@ -147,9 +160,19 @@ pub fn pane(id: &ElementId, mut look: GlassLook, window: &mut Window, cx: &mut A
 fn drawn(look: GlassLook) -> AnyElement {
     use gpui::{hsla, linear_color_stop, linear_gradient, point, BoxShadow};
     let (body, top, rim, shadow) = if look.dark {
-        (hsla(0.0, 0.0, 1.0, 0.13), hsla(0.0, 0.0, 1.0, 0.20), hsla(0.0, 0.0, 1.0, 0.28), 0.40)
+        (
+            hsla(0.0, 0.0, 1.0, 0.13),
+            hsla(0.0, 0.0, 1.0, 0.20),
+            hsla(0.0, 0.0, 1.0, 0.28),
+            0.40,
+        )
     } else {
-        (hsla(0.0, 0.0, 1.0, 0.82), hsla(0.0, 0.0, 1.0, 0.95), hsla(0.0, 0.0, 0.0, 0.16), 0.10)
+        (
+            hsla(0.0, 0.0, 1.0, 0.82),
+            hsla(0.0, 0.0, 1.0, 0.95),
+            hsla(0.0, 0.0, 0.0, 0.16),
+            0.10,
+        )
     };
     let shadows = vec![
         BoxShadow {
@@ -184,14 +207,25 @@ fn drawn(look: GlassLook) -> AnyElement {
                 .right(px(3.0))
                 .h(px(look.radius * 0.9))
                 .rounded_t_full()
-                .bg(linear_gradient(180.0, linear_color_stop(top, 0.0), linear_color_stop(hsla(0.0, 0.0, 1.0, 0.0), 1.0))),
+                .bg(linear_gradient(
+                    180.0,
+                    linear_color_stop(top, 0.0),
+                    linear_color_stop(hsla(0.0, 0.0, 1.0, 0.0), 1.0),
+                )),
         )
         .into_any_element()
 }
 
 /// Follows the pointer's press on `button` so the pane can swell while it is down.
-pub fn track_press(button: Stateful<gpui::Div>, id: &ElementId, window: &mut Window, cx: &mut App) -> Stateful<gpui::Div> {
-    let entity = window.use_keyed_state(state_key(id), cx, |_, _: &mut Context<PaneState>| PaneState::default());
+pub fn track_press(
+    button: Stateful<gpui::Div>,
+    id: &ElementId,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<gpui::Div> {
+    let entity = window.use_keyed_state(state_key(id), cx, |_, _: &mut Context<PaneState>| {
+        PaneState::default()
+    });
     let set = move |entity: &Entity<PaneState>, pressed: bool, cx: &mut App| {
         entity.update(cx, |s, cx| {
             if s.pressed != pressed {
@@ -215,6 +249,8 @@ pub fn rgba_of(color: gpui::Hsla) -> [f32; 4] {
 
 /// Whether the pointer is down on the button `id` (its glass is swelling): the label dims then, as the Swift toolbar's does.
 pub fn pressed(id: &ElementId, window: &mut Window, cx: &mut App) -> bool {
-    let entity = window.use_keyed_state(state_key(id), cx, |_, _: &mut Context<PaneState>| PaneState::default());
+    let entity = window.use_keyed_state(state_key(id), cx, |_, _: &mut Context<PaneState>| {
+        PaneState::default()
+    });
     entity.read(cx).pressed
 }
