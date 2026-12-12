@@ -127,7 +127,6 @@ pub fn symbol_of(id: &str) -> Option<(&'static str, Weight)> {
         "message-square" => ("message", r),
         "messages-square" => ("bubble.left.and.bubble.right", r),
         "mic" => ("mic", r),
-        "microscope" => ("microscope", r),
         "minus-bold" => ("minus", b),
         "minus" => ("minus", r),
         "monitor" => ("desktopcomputer", r),
