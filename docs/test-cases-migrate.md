@@ -20,3 +20,15 @@ the look in the `migrate.*` surfaces (light and dark); the live flows over the f
 | CASE-MIG-08 | migrate-S08 | The surfaces, light and dark | P2 | `CASE_MIG_08_surfaces` |
 | CASE-MIG-09 | migrate-S06 | A failed item says the cause in plain words and what to do (disk full, file too large, Docker Desktop stopped, name taken; else Docker's message), Docker's message under Details (EV3-05) | P1 | `CASE_MIG_09_failureInPlainWords`, surfaces `migrate.failed-one`, `migrate.failed-one-details`, flow `migrate-fail-one` |
 | CASE-MIG-10 | migrate-S09 | Try Again copies the failed items only; the copied ones are not copied twice (EV3-05) | P1 | `CASE_MIG_10_tryAgainCopiesOnlyTheFailed`, flow `migrate-fail-one` |
+
+## The Rust app (job mac3-migrate-help)
+
+The same cases, in Rust (`case_mig_<nn>_`): the plan and words (`desk_model/src/migration.rs`, `desk_state/src/migrate.rs`), the sheet and the
+job over the fake world (`desk_state/tests/migrate.rs`), the fake Docker Desktop (`desk_fakes/tests/migration.rs`), the live client over real
+HTTP between two in-process fake engines (`desk_core/tests/migration_live.rs`: 01 the context, 03 the inventory, 04 image, volume and container
+copied and Docker Desktop untouched, 05 a machine that is not there) and the window by clicks (`desk_ui/tests/migrate.rs`: 01 not running, 03
+the sheet, 04 Copy then the row then Details and Done, 10 a failed item in plain words, Details, Try Again). Pictures: states `migrate`,
+`migrate-not-running`, `migrate-progress`, `migrate-done`, `migrate-failed`, `migrate-failed-details` of the shell (`castle_render --world migrate`).
+The copy is a background job of the window (`JobKind::Migrate`): Copy closes the sheet and a row under the toolbar has Cancel (stops after the
+item under way) and Details; Details reopens the sheet on the steps and the result. Where Swift keeps the sheet open for the whole copy, Rust
+lets the person work while it runs (`docs/rust-page-contract.md`, "Work that takes time").

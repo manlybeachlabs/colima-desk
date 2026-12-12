@@ -22,3 +22,5 @@ going and coming back) were proven with real key presses, menu clicks and mouse 
 | CASE-MAC-13 | A log over 1 MB is moved aside and a new one starts; Show Logs on an empty log shows an empty folder | P2 | `desk_ui applog.rs::case_mac_13_a_log_over_the_limit_is_moved_aside_and_a_new_one_starts` |
 | CASE-MAC-14 | The Help menu has every item of the Swift app (a line before Show Logs) and ⌘? on Colima Desk Help | P0 | `colima_desk menus.rs::case_mac_14_the_help_menu_has_every_item_of_the_swift_app_with_a_line_before_show_logs` |
 | CASE-MAC-15 | The File menu keeps Migrate from Docker Desktop… between its two lines | P1 | `colima_desk menus.rs::case_mac_15_the_file_menu_keeps_migrate_between_its_lines` |
+| CASE-MAC-16 | The Pod items of the Container menu (Show Pod Logs ⌘L, Delete Pod ⌘⌫, Open Pod Terminal, no key) have the Swift app's words and keys | P1 | `desk_ui shell/page_menu.rs::case_mac_16_the_pod_items_have_the_swift_apps_words_and_keys` |
+| CASE-MAC-17 | The Pod items are on only while Pods shows a selected pod; Show Pod Logs and Open Pod Terminal open the pod's tabs | P1 | `desk_ui tests/pod_menu.rs::case_mac_17_*` |

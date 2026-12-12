@@ -993,11 +993,7 @@ impl Shell {
 
     /// Whether the page on show can take a command of the Machine or Container menu now (the right page, not behind a notice, a row
     /// selected that the command fits).
-    pub(crate) fn page_command_enabled(
-        &self,
-        command: page_menu::PageCommand,
-        cx: &gpui::App,
-    ) -> bool {
+    pub fn page_command_enabled(&self, command: page_menu::PageCommand, cx: &gpui::App) -> bool {
         if self.covered() {
             return false;
         }
@@ -1067,11 +1063,7 @@ impl Shell {
     }
 
     /// Does a command of the Machine or Container menu on the page's selected row.
-    pub(crate) fn run_page_command(
-        &mut self,
-        command: page_menu::PageCommand,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn run_page_command(&mut self, command: page_menu::PageCommand, cx: &mut Context<Self>) {
         if !self.page_command_enabled(command, cx) {
             return;
         }
