@@ -76,7 +76,7 @@ fn case_transport_02_missing_socket_is_docker_unreachable() {
 }
 
 #[test]
-fn case_fr2_02_a_missing_socket_names_the_engine_not_the_machine() {
+fn case_set_57_a_missing_socket_names_the_engine_not_the_machine() {
     let error = run(UnixTransport::new("/tmp/dkrs-none/.colima/default/docker.sock").connect())
         .err()
         .unwrap();

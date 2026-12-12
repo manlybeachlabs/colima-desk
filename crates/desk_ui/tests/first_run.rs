@@ -301,7 +301,7 @@ fn duplicate_ids() -> Vec<String> {
 /// is the page's one main action and starts `default`, not the other machine (F2: both rows were `first-run.start` and a press
 /// started `work`).
 #[gpui::test]
-fn case_fr2_04_every_row_start_has_its_own_id_and_the_main_one_starts_default(
+fn case_set_62_every_row_start_has_its_own_id_and_the_main_one_starts_default(
     app: &mut TestAppContext,
 ) {
     let mut o = open(app, "all-stopped-linux", None);
@@ -325,7 +325,7 @@ fn case_fr2_04_every_row_start_has_its_own_id_and_the_main_one_starts_default(
 }
 
 #[gpui::test]
-fn case_fr2_04_the_start_of_another_row_starts_that_machine(app: &mut TestAppContext) {
+fn case_set_62_the_start_of_another_row_starts_that_machine(app: &mut TestAppContext) {
     let mut o = open(app, "all-stopped-linux", None);
     click(o.cx, "first-run.start-work");
     assert_eq!(target(&mut o).as_deref(), Some("colima/work"));
@@ -333,7 +333,7 @@ fn case_fr2_04_the_start_of_another_row_starts_that_machine(app: &mut TestAppCon
 
 /// Every page of the first run, in every state it has, draws no id twice.
 #[gpui::test]
-fn case_fr2_05_no_screen_has_two_elements_with_one_id(app: &mut TestAppContext) {
+fn case_set_62_no_screen_has_two_elements_with_one_id(app: &mut TestAppContext) {
     for world in [
         "all-stopped-linux",
         "engines-stopped",
@@ -360,19 +360,19 @@ fn case_fr2_05_no_screen_has_two_elements_with_one_id(app: &mut TestAppContext) 
 /// Nothing runs and Skip for Now: the window opens on Colima's `default` (stopped, with its own Start), not on a Docker engine nobody
 /// chose (F1).
 #[gpui::test]
-fn case_fr2_06_skip_with_nothing_running_lands_on_the_stopped_machine(app: &mut TestAppContext) {
+fn case_set_57_skip_with_nothing_running_lands_on_the_stopped_machine(app: &mut TestAppContext) {
     let mut o = open(app, "engines-stopped", None);
     click(o.cx, "first-run.skip");
     assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
     assert_eq!(target(&mut o).as_deref(), Some("colima/default"));
     // (The fake world answers for a stopped machine, so the stopped screen itself is checked on the live backend, in the flow
-    // `first-run-skip` over the fake tools, and by `case_fr2_06_the_stopped_machine_page_starts_the_machine` in desk_state.)
+    // `first-run-skip` over the fake tools, and by `case_set_57_the_stopped_machine_page_starts_the_machine` in desk_state.)
     assert!(duplicate_ids().is_empty(), "{:?}", duplicate_ids());
 }
 
 /// A stopped engine that is not a Colima machine is named and told what to do; no word "machine" for it, and no Start of ours.
 #[test]
-fn case_fr2_07_a_stopped_docker_engine_names_itself_on_the_containers_page() {
+fn case_set_57_a_stopped_docker_engine_names_itself_on_the_containers_page() {
     use desk_ui::screens::{is_colima_machine, not_running, Go};
     let arcbox = "docker/unix:///Users/me/.arcbox/run/docker.sock";
     let sc = not_running("containers.engine-off", arcbox);
@@ -396,4 +396,37 @@ fn case_fr2_07_a_stopped_docker_engine_names_itself_on_the_containers_page() {
         assert!(!is_colima_machine(target));
     }
     assert!(is_colima_machine("colima/work"));
+}
+
+/// Start default on the first run: the window opens on the machine and its toolbar says it runs. The shell had read its targets
+/// while the machine was stopped, so the engine label kept "default · Stopped" (a note that also took the room of "This Mac ·" in the
+/// subtitle of Containers, fr2 F4).
+#[gpui::test]
+fn case_fr2_08_after_start_default_the_toolbar_says_the_machine_runs(app: &mut TestAppContext) {
+    let mut o = open(app, "engines-stopped", None);
+    click(o.cx, "first-run.start");
+    assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
+    let engine = find("toolbar.engine").unwrap_or_else(|| panic!("{:?}", ids()));
+    assert_eq!(engine.text, "default", "{engine:?}");
+    assert_eq!(find("toolbar.connection").unwrap().text, "This Mac");
+    assert!(find("shell.switcher-line")
+        .unwrap()
+        .text
+        .starts_with("Colima · default"));
+}
+
+/// The owner's q14m computer rebuilt (system socket, arcbox, kiri running, orbstack, Colima's default stopped): the app opens on kiri's
+/// Containers with no question, no picker and no Start to press.
+#[gpui::test]
+fn case_set_65_the_owners_four_sockets_open_on_the_running_kiri(app: &mut TestAppContext) {
+    let mut o = open(app, "engines-kiri", None);
+    assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
+    assert_eq!(
+        target(&mut o).as_deref(),
+        Some("docker/unix:///Users/name/.kiri/run/docker.sock")
+    );
+    for gone in ["first-run.engines", "first-run.steps", "first-run.start"] {
+        assert!(find(gone).is_none(), "{gone} in {:?}", ids());
+    }
+    assert!(duplicate_ids().is_empty(), "{:?}", duplicate_ids());
 }

@@ -1743,6 +1743,11 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
         // The connections changed: read the list again, keeping what is on show (shell-S70).
         ShellAction::Navigate(request) if request.refresh_targets => load_targets(),
         ShellAction::Navigate(request) => {
+            // Leaving the first run, the machine it just started or created is a state the targets have not read yet: the list is read
+            // again, so the switcher and the engine label say "Running", not the "Stopped" they read before (fr2 F4: the stale note
+            // also took the room of "This Mac ·" in the subtitle of Containers).
+            let leaving_first_run = state.page == ShellPage::FirstRun
+                && page_of_request(&request).is_some_and(|p| p != ShellPage::FirstRun);
             let effect = match request.target.clone() {
                 Some(id) if matches!(state.load, TargetsLoad::Loading) => {
                     state.pending_target = Some(id);
@@ -1763,6 +1768,9 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
                     state.add_asks += 1;
                     state.open_add = Some(state.add_asks);
                 }
+            }
+            if leaving_first_run && !matches!(state.load, TargetsLoad::Loading) {
+                return Effect::merge([effect, load_targets()]);
             }
             effect
         }

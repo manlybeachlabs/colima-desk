@@ -577,49 +577,81 @@ fn machine_ids(list: &[ConnectionStatus]) -> Vec<String> {
         .collect()
 }
 
+/// A Docker engine of this computer that does not answer (arcbox), first in the list as the connections list has it.
+fn arcbox_down() -> ConnectionStatus {
+    ConnectionStatus {
+        connection: Connection::new(
+            "arcbox",
+            TargetKind::Docker {
+                endpoint: DockerEndpoint::Unix {
+                    path: "/Users/name/.arcbox/run/docker.sock".into(),
+                },
+            },
+        ),
+        reachability: Reachability::Unreachable {
+            error: DeskError::new(ErrorCode::DockerUnreachable, "Cannot reach Docker"),
+            since: Default::default(),
+        },
+        engine_version: None,
+        kube_version: None,
+        containers: None,
+        pods: None,
+        last_seen: None,
+    }
+}
+
+fn stopped(mut list: Vec<ConnectionStatus>) -> Vec<ConnectionStatus> {
+    for t in &mut list {
+        t.reachability = Reachability::Unreachable {
+            error: DeskError::machine_not_running("x"),
+            since: Default::default(),
+        };
+    }
+    list
+}
+
 /// Nothing answers and Colima has machines: the window opens on Colima's `default` (its page says it is stopped and has its own
-/// Start), never on a Docker engine nobody chose (arcbox); with no `default`, the first machine; with no machine, the first engine.
+/// Start), never on a Docker engine nobody chose (arcbox, first in the list); with no `default`, the first machine; with no
+/// machine, the first engine.
 #[test]
-fn case_fr2_01_nothing_runs_the_window_opens_on_the_colima_default() {
-    let (s, _) = loaded_state("engines-stopped");
-    let ids = machine_ids(&s.targets);
+fn case_set_57_nothing_runs_the_window_opens_on_the_colima_default() {
+    let (s, _) = loaded_state("all-stopped");
+    let mut list = vec![arcbox_down()];
+    list.extend(stopped(s.targets));
+    let ids = machine_ids(&list);
     assert!(
-        ids.iter().any(|i| i.starts_with("docker/")) && ids.contains(&"colima/default".to_string()),
+        ids[0].starts_with("docker/") && ids.contains(&"colima/default".to_string()),
         "{ids:?}"
     );
-    assert!(s.targets.iter().all(|t| !t.reachability.is_reachable()));
-    assert_eq!(s.target.get(), Some(TargetId::colima("default")), "{ids:?}");
+    assert_eq!(
+        shell::first_choice(&list),
+        Some(TargetId::colima("default")),
+        "{ids:?}"
+    );
 
-    let (mut s, _) = loaded_state("all-stopped");
-    let mut list: Vec<_> = s.targets.drain(..).collect();
     list.retain(|t| t.connection.id() != TargetId::colima("default"));
     let first_machine = list
         .iter()
         .find(|t| t.connection.id().as_str().starts_with("colima/"))
         .map(|t| t.connection.id());
     assert!(first_machine.is_some(), "{:?}", machine_ids(&list));
-    list.iter_mut().for_each(|t| {
-        t.reachability = Reachability::Unreachable {
-            error: DeskError::machine_not_running("x"),
-            since: Default::default(),
-        }
-    });
     assert_eq!(shell::first_choice(&list), first_machine);
 
     list.retain(|t| !t.connection.id().as_str().starts_with("colima/"));
     assert_eq!(
         shell::first_choice(&list),
-        list.first().map(|t| t.connection.id())
+        Some(arcbox_down().connection.id())
     );
 }
 
 /// The switcher's row never claims Docker runs while nothing does: Colima's machine by its name, or "Nothing running".
 #[test]
-fn case_fr2_03_the_switcher_does_not_claim_docker_while_nothing_runs() {
-    let (mut s, _) = loaded_state("engines-stopped");
+fn case_set_63_the_switcher_does_not_claim_docker_while_nothing_runs() {
+    let (mut s, _) = loaded_state("all-stopped");
+    s.targets = stopped(s.targets);
+    s.target.set(shell::first_choice(&s.targets));
     assert_eq!(s.current_row().line, "Colima · default");
-    s.targets
-        .retain(|t| !t.connection.id().as_str().starts_with("colima/"));
+    s.targets = vec![arcbox_down()];
     s.target.set(shell::first_choice(&s.targets));
     let line = s.current_row().line;
     assert_eq!(line, "Nothing running");

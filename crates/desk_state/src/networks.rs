@@ -584,7 +584,13 @@ fn logic(state: &mut NetworksState, action: Action) -> Effect<Action> {
         Action::EngineStartFinished(Ok(())) => {
             state.engine_starting = false;
             state.phase = Phase::Idle;
-            load(state)
+            // The shell's list of targets still says "Stopped": read it again.
+            Effect::merge([
+                load(state),
+                Effect::fire_and_forget("read the targets again", |deps| async move {
+                    deps.navigator.open(NavigationRequest::refresh_targets());
+                }),
+            ])
         }
         Action::EngineStartFinished(Err(error)) => {
             state.engine_starting = false;

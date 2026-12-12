@@ -1145,9 +1145,14 @@ fn page_logic(state: &mut ContainersState, action: ContainersAction) -> Fx {
         A::EngineStartFinished(Ok(())) => {
             state.engine_starting = false;
             state.phase = Phase::Loading;
+            // The shell's list of targets still says "Stopped": read it again.
+            let refresh = Effect::fire_and_forget("read the targets again", |deps| async move {
+                deps.navigator
+                    .open(crate::NavigationRequest::refresh_targets());
+            });
             match state.target() {
-                Some(t) => vec![load_effect(t)],
-                None => vec![],
+                Some(t) => vec![load_effect(t), refresh],
+                None => vec![refresh],
             }
         }
         A::EngineStartFinished(Err(e)) => {
@@ -1947,6 +1952,7 @@ mod tests {
             let deps = Deps::test()
                 .with_clients(clients)
                 .with_test_clock()
+                .with_navigator(Default::default())
                 .with_host(Arc::new(host.clone()));
             let (jobs, exec) = Jobs::manual(deps.clone());
             let state = ContainersState::new(Shared::new(target)).with_jobs(jobs.clone());
@@ -2284,7 +2290,7 @@ mod tests {
     /// A stopped Colima machine has its own Start on the page (fr2: the page offered only Try Again): Start works the machine and the
     /// list loads when it runs. A target that is not a Colima machine has no Start of ours.
     #[test]
-    fn case_fr2_06_the_stopped_machine_page_starts_the_machine() {
+    fn case_set_57_the_stopped_machine_page_starts_the_machine() {
         let mut s = store("all-stopped", "colima/default");
         assert!(
             matches!(&s.state.phase, Phase::Failed(e) if e.code == desk_model::ErrorCode::MachineNotRunning),

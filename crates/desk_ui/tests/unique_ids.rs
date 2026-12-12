@@ -46,9 +46,9 @@ fn duplicates_of(
 }
 
 /// Every page, in its first state, over the busy fake world (the lists have rows). The named states need worlds of their own and have
-/// their own cases (first run: `case_fr2_05_no_screen_has_two_elements_with_one_id`).
+/// their own cases (first run: `case_set_62_no_screen_has_two_elements_with_one_id`).
 #[gpui::test]
-fn case_fr2_05_every_page_draws_each_id_once(app: &mut TestAppContext) {
+fn case_set_62_every_page_draws_each_id_once(app: &mut TestAppContext) {
     let mut found: Vec<String> = vec![];
     for page in PageId::ALL {
         let dup = duplicates_of(app, "busy-20", page, None);
