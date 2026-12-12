@@ -1,5 +1,5 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
-//! The app's own log (Help > Show Logs): `colima-desk.log` in a folder of the app's config folder. One line per thing that ended: the app
+//! The app's own log (Help > Show Logs): `colima-desk.log` in a folder the app picks (the Mac: `~/Library/Logs/Colima Desk` as the Swift app; elsewhere `<config>/logs`). One line per thing that ended: the app
 //! starting, a background job done or failed. Lines hold the app's words (a job's title and reason), never a secret. The file is cut to a
 //! fresh one when it passes [`LIMIT`] (the old one is kept as `colima-desk.log.1`), so it never grows without end.
 
