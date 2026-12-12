@@ -48,7 +48,7 @@ impl BannerVariant {
         match self {
             BannerVariant::Info => "info",
             BannerVariant::Warning => "triangle-alert-fill",
-            BannerVariant::Error => "octagon-x-fill",
+            BannerVariant::Error => "octagon-x-fill:xmark.circle.fill",
             // `person.crop.circle.badge.exclamationmark` (KIT-M5).
             BannerVariant::NeedsYou => "user-circle-badge-alert",
         }
@@ -368,7 +368,7 @@ pub fn notice_row(kind: NoticeKind, text: impl Into<SharedString>, cx: &App) -> 
             let (mark, tone) = if kind == NoticeKind::Warning {
                 ("triangle-alert-fill", &color::ORANGE)
             } else {
-                ("octagon-x-fill", &color::RED)
+                ("octagon-x-fill:xmark.circle.fill", &color::RED)
             };
             base.child(icon(mark, 14.0, theme.color(tone)).point(13.0))
                 .child(
@@ -387,7 +387,7 @@ pub fn notice_row(kind: NoticeKind, text: impl Into<SharedString>, cx: &App) -> 
 pub fn inline_notice_row(kind: NoticeKind, text: impl Into<SharedString>, cx: &App) -> AnyElement {
     let theme = cx.theme();
     let (mark, tone) = match kind {
-        NoticeKind::Error => ("octagon-x-fill", &color::RED),
+        NoticeKind::Error => ("octagon-x-fill:xmark.circle.fill", &color::RED),
         NoticeKind::Warning => ("triangle-alert-fill", &color::ORANGE),
         NoticeKind::Info => ("info", &color::TEXT3),
     };
@@ -531,7 +531,7 @@ mod tests {
             marks,
             [
                 "triangle-alert-fill",
-                "octagon-x-fill",
+                "octagon-x-fill:xmark.circle.fill",
                 "user-circle-badge-alert"
             ]
         );
