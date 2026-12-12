@@ -208,9 +208,15 @@ fn live_ctl(
         let open = desktop.open.clone();
         cx.set_global(desk_ui::LinkOpener(Rc::new(move |url| open.open_url(url))));
     }
-    // The app's own log (Help > Show Logs): a folder in the config folder; the first line says what started.
+    // The app's own log (Help > Show Logs): the Mac keeps it where the Swift app does (`~/Library/Logs/Colima Desk`, of the run's HOME),
+    // other systems in the config folder; the first line says what started.
     {
-        let log = desk_ui::applog::AppLog::new(env.config_dir.join("logs"));
+        let folder = if cfg!(target_os = "macos") {
+            env.home.join("Library/Logs/Colima Desk")
+        } else {
+            env.config_dir.join("logs")
+        };
+        let log = desk_ui::applog::AppLog::new(folder);
         log.append(&format!(
             "Colima Desk {} started",
             desk_ui::about::app_version()
