@@ -435,3 +435,93 @@ fn case_set_65_the_owners_four_sockets_open_on_the_running_kiri(app: &mut TestAp
     }
     assert!(duplicate_ids().is_empty(), "{:?}", duplicate_ids());
 }
+
+/// The Mac's no-colima world with one more engine on the computer, the arcbox Docker context, which does not answer.
+fn no_colima_with_arcbox_down() -> World {
+    let text = include_str!("../../../fixtures/worlds/no-colima.json").replace(
+        "\"remote\": []",
+        r#""remote": [{"connection": {"name": "arcbox", "kind": {"kind": "docker", "endpoint": {"transport": "unix", "path": "/Users/name/.arcbox/run/docker.sock"}}, "group": null, "tags": [], "favourite": false}, "reachability": {"state": "unreachable", "error": {"code": "docker-unreachable", "message": "Cannot reach Docker", "recovery": null}, "since": "2026-12-01T09:00:00Z"}, "last_seen": null, "engine_info": null, "kube_version": null, "namespaces": []}]"#,
+    );
+    World::from_json(&text).expect("the world reads")
+}
+
+fn open_world<'a>(cx: &'a mut TestAppContext, world: World) -> Opened<'a> {
+    test_id::enable();
+    cx.executor().allow_parking();
+    cx.update(|cx| {
+        cx.set_global(Theme::new(Appearance::Light));
+        desk_ui::init(cx, Appearance::Light).expect("the kit starts");
+    });
+    let world = world.with_delay(Duration::ZERO);
+    let env = ShellEnv {
+        clients: world.clients(),
+        world: WorldInfo {
+            name: world.name().to_string(),
+            summary: world.summary(),
+        },
+        target: None,
+        state: None,
+    };
+    let (shell, cx) =
+        cx.add_window_view(move |window, cx| Shell::new(env, PageId::FirstRun, window, cx));
+    cx.simulate_resize(size(px(1280.0), px(800.0)));
+    settle(cx);
+    Opened { shell, cx }
+}
+
+/// settings-S57: no Colima and one engine that does not run (arcbox). Skip for Now lands on that engine, whose page says
+/// "arcbox is not running. Open arcbox, then Try Again.", never on "Colima is not installed"; the switcher names no Docker.
+#[gpui::test]
+fn case_set_57_skip_with_no_colima_lands_on_the_engine_that_does_not_run(app: &mut TestAppContext) {
+    let mut o = open_world(app, no_colima_with_arcbox_down());
+    click(o.cx, "first-run.skip");
+    assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
+    assert_eq!(
+        target(&mut o).as_deref(),
+        Some("docker/unix:///Users/name/.arcbox/run/docker.sock")
+    );
+    let off = find("containers.engine-off").unwrap_or_else(|| panic!("{:?}", ids()));
+    assert_eq!(off.text, "arcbox is not running");
+    assert!(
+        find("containers.screen.primary").is_some(),
+        "Try Again: {:?}",
+        ids()
+    );
+    let line = find("shell.switcher-line").unwrap().text;
+    assert!(
+        !line.contains("Docker") && !line.contains("Colima"),
+        "{line}"
+    );
+    assert!(duplicate_ids().is_empty(), "{:?}", duplicate_ids());
+}
+
+/// settings-S57, the other half: no Colima and no engine at all; Skip for Now keeps Colima's "Colima is not installed" page.
+#[gpui::test]
+fn case_set_57_skip_with_no_colima_and_no_engine_keeps_the_not_installed_page(
+    app: &mut TestAppContext,
+) {
+    let mut o = open(app, "no-colima", None);
+    click(o.cx, "first-run.skip");
+    assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
+    assert_eq!(target(&mut o), None);
+    assert!(find("containers.engine-off").is_none(), "{:?}", ids());
+    let missing = find("containers.no-colima").unwrap_or_else(|| panic!("{:?}", ids()));
+    assert_eq!(missing.text, "Colima is not installed");
+    assert_eq!(
+        find("containers.screen.primary").unwrap().text,
+        "Install Colima"
+    );
+    assert!(duplicate_ids().is_empty(), "{:?}", duplicate_ids());
+}
+
+/// settings-S65: with kiri running the sidebar switcher reads "This Mac" (or "This computer") and, under it, "kiri": the engine by its
+/// own name, not "Docker · not Colima".
+#[gpui::test]
+fn case_set_65_the_switcher_button_names_kiri(app: &mut TestAppContext) {
+    for world in ["engines-kiri", "engines-kiri-linux"] {
+        let o = open(app, world, None);
+        let _ = &o.shell;
+        let line = find("shell.switcher-line").unwrap_or_else(|| panic!("{world}: {:?}", ids()));
+        assert_eq!(line.text, "kiri", "{world}");
+    }
+}
