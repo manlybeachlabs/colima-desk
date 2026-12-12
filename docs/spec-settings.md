@@ -181,53 +181,98 @@ Feature: First run
     Then the context is switched, and Get Started finishes first run and remembers it
 ```
 
-## First run on Linux (the Rust app, D-040 for the Mac stays as above)
+## First run in the Rust app (Mac and Linux, owner round R05, decision D-057)
 
-The Rust app on Linux never starts an engine. It installs Colima only through the Install Colima page (`spec-install-colima.md`), when the person presses that page's own button (owner decision 6, which reverses the old "never installs" rule); the Colima row of this page says "Not installed" and has Install… (install-S12). Its first run (page id `first_run`, root
-`page.first_run`, controls `first-run.<control>`, ids `settings-S50` to `settings-S58`) finds the engines this computer already has and
-asks which to use, or to add a remote host. The Mac's tools steps (settings-S17, S40 to S46) stay Mac-only: *Platform note: on Linux
-the tools list is replaced by the engines list below.*
+First run never asks which engine to use: it opens on the engine that runs, and the person switches later with the connection switcher.
+Only when nothing runs does it show a page, whose one green action does the useful thing. On the Mac the page is the Swift app's three steps
+(settings-S17, S18, S19 words); on Linux it is the engines list. The Rust app never starts or installs an engine without a press; it installs
+Colima only through the Install Colima page (`spec-install-colima.md`, owner decision 6). Page id `first_run`, root `page.first_run`,
+controls `first-run.<control>`; a control on a row is `first-run.<control>-<row key>`. Ids `settings-S50` to `settings-S58` were the
+picker of the first Linux build; they are rewritten here, and `settings-S60` to `settings-S65` are new. Cases: `docs/test-cases-settings.md`
+(the S rows) and `docs/test-cases-first-run-fr1.md` (CASE-FR1).
 
 ```gherkin
-Feature: First run on Linux
+Feature: First run opens on what runs
 
-  Scenario: settings-S50 First run finds the engines of this computer
+  Scenario: settings-S50 An engine that runs opens the app at once
     Given a user who has not finished first run (the saved setting first_run_done is off)
+    And at least one engine on this computer runs
     When the app opens
-    Then the page says "Looking at this computer…", then lists every local engine it found: Docker, rootless Docker, Podman and each Colima machine
-    And each row shows the engine's name, its socket and its state
+    Then the Containers page opens on that engine with no question, and first run is saved as done
+    And when several run, the order is: a running Colima machine (default before the others), then the engine of the current Docker
+      context, then the first running engine in the list
+    And the connection switcher names the engine ("This Mac · kiri", "This computer · Colima · default")
 
-  Scenario: settings-S51 Each engine shows its state in words
-    Then a running engine reads "Running" with its Docker version, a machine that is starting reads "Starting", and any other reads "Not running"
-    And Docker, rootless Docker and Podman are told apart by their socket (/var/run/docker.sock, /run/user/<uid>/docker.sock, a podman socket)
+  Scenario: settings-S51 Engines are named by what they are
+    Then an engine is named from its Docker context and socket: OrbStack (~/.orbstack), Docker Desktop (desktop-linux, ~/.docker/run),
+      Rancher Desktop (~/.rd), Podman (a podman socket), Colima · <machine>, or else the Docker context's own name ("kiri", "arcbox")
+    And /var/run/docker.sock says where it points when it is a link ("System Docker socket · OrbStack") or "System Docker socket"
+    And a row shows the name, the socket and the state in words: "Running · <version>", "Starting", "Not running"
 
-  Scenario: settings-S52 A running engine is chosen
-    When the person presses Use on a running engine
-    Then first run is saved as done, the Containers page opens on that engine, and the shell shows the app
+  Scenario: settings-S52 Every engine row is its own
+    Given four Docker engines on one computer (the system socket, arcbox, kiri, orbstack)
+    Then they are four rows, each keyed by its own target, each control with its own element id
+    And a press on a row acts on that row's engine, never on another of the same kind
 
   Scenario: settings-S53 An engine that is not running is never started
-    When the person presses Use on an engine that is not running
-    Then nothing is installed or started, and a toast says "<name> is not running. Start it yourself, then press Check Again."
+    Given an engine that is not Colima and does not run
+    Then its row has no green button: "Not running" and the hint "Open <name>, then Check Again"
+    And nothing is started or installed unless the person presses Start, Create or Install
 
   Scenario: settings-S54 A remote host is one press away
     When the person presses Add a Remote Host…
     Then the Connections page opens on its Add connection sheet
 
-  Scenario: settings-S55 No engine found
-    Given no local engine is found
-    Then the page says "No engine found" and still offers Add a Remote Host… and Check Again
+  Scenario: settings-S55 No engine and no Colima
+    Given no engine is found and Colima is not installed
+    Then the main action is Install with Homebrew on the Mac (settings-S40) or Install… on Linux (the Install Colima page)
+    And Add a Remote Host…, Check Again and Skip for Now still show
 
   Scenario: settings-S56 Check Again reads again
     When the person presses Check Again
-    Then the page reads the engines again and the list shows what changed
+    Then the page reads the engines again; when one now runs, S50 applies and the app opens on it
 
-  Scenario: settings-S57 Skip for Now
+  Scenario: settings-S57 Skip for Now lands on a sensible target
     When the person presses Skip for Now
-    Then first run is saved as done and the app shows with no engine chosen
+    Then first run is saved as done and the app shows its pages
+    And it opens on the Colima default machine when Colima has machines (its page shows the machine's stopped notice with Start),
+      else on the first engine in the S50 order
+    And a target that does not run and is not a Colima machine says "<name> is not running. Open <name>, then Try Again.";
+      the words "Start the machine" are only for Colima machines
 
   Scenario: settings-S58 The engines cannot be read
     Given the engines cannot be read
     Then an error screen says so in plain words with Try Again, and Try Again reads them again
+
+  Scenario: settings-S60 Nothing runs: one main action
+    Given no engine runs
+    Then the page shows one green action, by state: Start default (Colima installed, default stopped), Create Default Machine (Colima,
+      no machine), Install with Homebrew / Install… (no Colima), or Check Again (only other engines are installed)
+    And on the Mac the page is the three steps "Colima is installed", "A machine for Docker" (with Customize…), "docker commands in Terminal"
+      with the Swift app's words, and "Other engines on this Mac" below with the S51 names and S53 hints
+    And Start default and Create Default Machine open the app on the machine when it runs
+
+  Scenario: settings-S61 Every button changes the page or shows a message
+    Then each control of the first-run page (Start, Create, Customize…, Install, Use Colima, Check Again, Add a Remote Host…, Skip for Now)
+      either changes the page or shows a message the person can read; a failure says why and the button comes back
+
+  Scenario: settings-S62 No two elements on one screen share an element id
+    Then on every screen of the app each element id is unique (rows add their key), and a check over the drawn screen fails on a repeat
+
+  Scenario: settings-S63 The switcher while nothing runs
+    Given nothing runs and the person skipped first run
+    Then the connection switcher names the chosen target and its state ("Colima · default · Stopped"), or "Nothing running"; never "Docker"
+      when no Docker answers
+
+  Scenario: settings-S64 Past first run
+    Given first run is done
+    Then the app opens on the saved target, and first run never shows again on its own
+
+  Scenario: settings-S65 The owner's computer (R05)
+    Given a Mac with /var/run/docker.sock (not running), arcbox (not running), kiri (running, Docker 27.5.1), orbstack (not running) and
+      Colima with a stopped default
+    When the app opens for the first time
+    Then it opens on kiri's Containers with no question, and the switcher reads "This Mac · kiri"
 
   Scenario: settings-S59 The Updates row says the app version (E6)
     Then the row reads "Colima Desk <version>" with the version the app was built as (see about-S13) and no build number
