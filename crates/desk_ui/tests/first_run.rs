@@ -408,7 +408,11 @@ fn case_fr2_08_after_start_default_the_toolbar_says_the_machine_runs(app: &mut T
     assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
     let engine = find("toolbar.engine").unwrap_or_else(|| panic!("{:?}", ids()));
     assert_eq!(engine.text, "default", "{engine:?}");
-    let here = if std::env::consts::OS == "macos" { "This Mac" } else { "This computer" };
+    let here = if std::env::consts::OS == "macos" {
+        "This Mac"
+    } else {
+        "This computer"
+    };
     assert_eq!(find("toolbar.connection").unwrap().text, here);
     assert!(find("shell.switcher-line")
         .unwrap()
