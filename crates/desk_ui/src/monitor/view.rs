@@ -253,7 +253,8 @@ impl MonitorView {
             let t = this.clone();
             ToolbarItem::icon(
                 "monitor.frequency",
-                "clock",
+                // Swift: `ToolbarMenuLabel("clock.arrow.circlepath")`.
+                "clock:clock.arrow.circlepath",
                 st.frequency.title().to_string(),
                 move |_, _, cx| {
                     // A press on the button closed the open menu already; the click that follows must not open it again.
@@ -279,7 +280,12 @@ impl MonitorView {
             ))
             .lead_item(item(
                 "monitor.pause",
-                if st.paused { "play" } else { "pause" },
+                // Swift `MonitorView.controls`: `play.fill` / `pause.fill`.
+                if st.paused {
+                    "play:play.fill"
+                } else {
+                    "pause:pause.fill"
+                },
                 if st.paused { "Resume" } else { "Pause" }.into(),
                 st.paused,
                 true,
@@ -288,7 +294,8 @@ impl MonitorView {
             .lead_item(freq)
             .lead_item(item(
                 "monitor.stop",
-                "circle-x",
+                // Swift: `xmark.circle` (the id's own is the filled one).
+                "circle-x:xmark.circle",
                 "Stop".into(),
                 false,
                 st.stop_target().is_some() && st.stopping.is_none(),
@@ -296,7 +303,8 @@ impl MonitorView {
             ))
             .lead_item(item(
                 "monitor.open",
-                "square-arrow-out-up-right",
+                // Swift: `arrow.up.forward.app`.
+                "square-arrow-out-up-right:arrow.up.forward.app",
                 "Open".into(),
                 false,
                 st.open_request().is_some(),
@@ -587,15 +595,20 @@ impl MonitorView {
                 cell = cell.w(px(w));
             }
             if let Some(s) = sorted {
-                cell = cell.child(icon(
-                    if s.ascending {
-                        "chevron-up"
-                    } else {
-                        "chevron-down"
-                    },
-                    9.0,
-                    theme.color(&color::TEXT2),
-                ));
+                // Swift: `.font(.system(size: CastleScale.caption - 2, weight: .bold))`.
+                cell = cell.child(
+                    icon(
+                        if s.ascending {
+                            "chevron-up"
+                        } else {
+                            "chevron-down"
+                        },
+                        9.0,
+                        theme.color(&color::TEXT2),
+                    )
+                    .point(9.0)
+                    .weight(castle_kit::symbols::Weight::Bold),
+                );
             }
             row = row.child(
                 cell.on_click(move |_, _, cx| {
@@ -618,7 +631,12 @@ impl MonitorView {
             format!("machine-{}", row.name),
             &row.name,
             0,
-            if row.is_colima { "server" } else { "plug" },
+            // Swift draws `server.rack` for every machine row.
+            if row.is_colima {
+                "server"
+            } else {
+                "plug:server.rack"
+            },
             row.figures,
             !row.running(),
             (!row.containers.is_empty()).then_some(folded),
@@ -709,15 +727,20 @@ impl MonitorView {
                         cx.stop_propagation();
                         t.update(cx, |s, cx| s.dispatch(A::FoldToggled(target.clone()), cx))
                     })
-                    .child(icon(
-                        if folded {
-                            "chevron-right"
-                        } else {
-                            "chevron-down"
-                        },
-                        11.0,
-                        theme.color(&color::TEXT2),
-                    ))
+                    // Swift `FigureRow`: chevron.right / chevron.down at caption 11 semibold.
+                    .child(
+                        icon(
+                            if folded {
+                                "chevron-right"
+                            } else {
+                                "chevron-down"
+                            },
+                            11.0,
+                            theme.color(&color::TEXT2),
+                        )
+                        .point(11.0)
+                        .weight(castle_kit::symbols::Weight::Semibold),
+                    )
                     .test_id(format!(
                         "monitor.fold-{}",
                         suffix.trim_start_matches("machine-")
@@ -756,7 +779,12 @@ impl MonitorView {
                     .flex()
                     .items_center()
                     .gap(px(metrics::S8))
-                    .child(icon(glyph, 14.0, theme.color(&color::TEXT2)))
+                    // Swift `FigureRow`: `.font(.system(size: CastleScale.body))` in an 18 pt frame.
+                    .child(
+                        icon(glyph, 14.0, theme.color(&color::TEXT2))
+                            .point(13.0)
+                            .weight(castle_kit::symbols::Weight::Regular),
+                    )
                     .child(
                         div().min_w_0().overflow_hidden().child(
                             text_style(

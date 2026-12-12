@@ -269,7 +269,7 @@ impl Render for VolumesView {
                     .enabled(loaded || matches!(self.state.status, Status::Failed(_))),
                 )
                 .list_item(
-                    ToolbarItem::icon("prune", "trash", "Prune Unused Volumes", {
+                    ToolbarItem::icon("prune", "trash:trash.slash", "Prune Unused Volumes", {
                         let c = shared::send(&me, Action::PruneTapped, d);
                         move |e, w, a| c(e, w, a)
                     })
@@ -321,7 +321,7 @@ impl Render for VolumesView {
             }
             Status::Loaded if self.state.volumes.is_empty() => shared::empty_screen(
                 "volumes-empty",
-                "hard-drive",
+                "hard-drive:externaldrive",
                 "No volumes",
                 "A volume keeps a container's data after the container is gone.",
                 "New Volume",
@@ -435,7 +435,7 @@ impl VolumesView {
                     return div().into_any_element();
                 };
                 shared::name_cell(
-                    "hard-drive",
+                    "hard-drive:externaldrive",
                     &v.name,
                     &v.size_bytes
                         .map(fmt::disk)

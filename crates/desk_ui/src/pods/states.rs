@@ -236,7 +236,7 @@ pub fn off(page: &KubePage, window: &mut Window, cx: &mut Context<KubePage>) -> 
         Some(TurnOn::Failed(message)) => Some(message.clone()),
         _ => None,
     };
-    let mut s = CentredState::new("pods.off", "compass", words::off_title(&name))
+    let mut s = CentredState::new("pods.off", "compass:helm", words::off_title(&name))
         .line(words::off_line(&name))
         .row(true);
     if let Some(message) = &failed {
@@ -343,7 +343,7 @@ pub fn turn_progress(
             )
             .into_any_element()
     };
-    CentredState::new("pods.turn-on-progress", "compass", title)
+    CentredState::new("pods.turn-on-progress", "compass:helm", title)
         .body(body)
         .caption(note)
         .build(window, cx)
