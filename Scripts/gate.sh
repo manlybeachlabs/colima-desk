@@ -2,9 +2,9 @@
 # The shared gate (copied from Castle's gate.sh, cut down to this repo). Every branch passes it before it is merged:
 #   checks (layering, TCA targets, case ids in test names, doc links, brand and privacy, only Colima named, notices), build, every test. Ends with GATE OK.
 #   Scripts/gate.sh            # everything
-#   Scripts/gate.sh --checks   # the Python checks only (seconds); includes the two Rust ones (crate layering, case ids of Rust tests)
+#   Scripts/gate.sh --checks   # the Python checks only (seconds); includes the three Rust ones (crate layering, case ids of Rust tests, case tables name real tests)
 #   Scripts/gate.sh --rust     # the Rust gate only (the default on Linux): cargo fmt --check, clippy -D warnings, cargo test, cargo deny check licenses bans,
-#                              # crate layering, case ids of Rust tests, doc links, brand. On macOS the default run does the Swift gate and then this Rust part too.
+#                              # crate layering, case ids of Rust tests, the case tables name real Rust tests, doc links, brand. On macOS the default run does the Swift gate and then this Rust part too.
 #   Scripts/gate.sh --ui       # also: the runner proofs, the accessibility smoke on the debug app (skeleton flow) and the cdesk flows (Scripts/ui, Scripts/e2e)
 #   Scripts/gate.sh --cli      # also: every cdesk flow on the fakes (Scripts/e2e/flows, no window needed); fails when a fake daemon of a flow is left
 #   Scripts/gate.sh --live    # also: every UI flow on the live backend over the fake binaries, each over its scenario (Scripts/ui/live-all.sh)
@@ -46,6 +46,7 @@ rust_step() {   # rust_step <label> <command...>: run it, stop at the first red
 rust_checks() {   # the Python checks of the Rust workspace
   rust_step "crate layering (Scripts/check-crate-layers.py)" python3 Scripts/check-crate-layers.py
   rust_step "case ids in Rust test names (Scripts/check-case-test-names-rs.py)" python3 Scripts/check-case-test-names-rs.py
+  rust_step "case tables name real Rust tests (Scripts/check-case-tables-rs.py)" python3 Scripts/check-case-tables-rs.py
 }
 rust_cargo() {   # fmt, clippy, tests, deny; an empty workspace (no crate yet) passes
   if [[ "$(rust_crate_count)" == "0" ]]; then echo "[${SECONDS}s] == cargo: no crate in crates/ or apps/ yet, nothing to build (passes)"; return 0; fi

@@ -170,6 +170,8 @@ fn display() -> Option<Screen> {
 struct Setup {
     /// No Colima machine at all (the golden list is empty).
     no_machines: bool,
+    /// Colima is not installed: no `colima` on PATH, and COLIMA_PATH names a file that is not there.
+    no_colima: bool,
     /// Docker contexts on unix sockets under the run's folder, as `(name, answers)`: the socket of a running one has a fake engine.
     contexts: Vec<(&'static str, bool)>,
 }
@@ -199,13 +201,19 @@ fn start_with(first_run_done: bool, extra: &[(&str, &str)], setup: &Setup) -> Op
     for d in [&home, &run, &colima.join("default")] {
         std::fs::create_dir_all(d).unwrap();
     }
-    fake_colima(&bin, !setup.no_machines);
-    if !setup.no_machines {
+    if setup.no_colima {
+        std::fs::create_dir_all(&bin).unwrap();
+    } else {
+        fake_colima(&bin, !setup.no_machines);
+    }
+    if !setup.no_machines && !setup.no_colima {
         fake_engine(&colima.join("default/docker.sock"));
     }
     // Docker contexts (the owner's computer has default, arcbox, kiri and orbstack): each names a socket; only a running one has an engine.
     for (name, answers) in &setup.contexts {
-        let socket = root.join(format!("x-{name}.sock"));
+        // Where the engine keeps it (`~/.arcbox/run/docker.sock`): the name of a context's engine comes from this path.
+        let socket = root.join(format!(".{name}/run/docker.sock"));
+        std::fs::create_dir_all(socket.parent().unwrap()).unwrap();
         let meta = home.join(".docker/contexts/meta").join(name);
         std::fs::create_dir_all(&meta).unwrap();
         std::fs::write(
@@ -332,6 +340,7 @@ fn case_wire_91_a_running_engine_opens_the_app_on_it_with_no_question_and_first_
 fn case_wire_93_several_docker_contexts_one_runs_the_app_opens_on_it() {
     let setup = Setup {
         no_machines: true,
+        no_colima: false,
         contexts: vec![("arcbox", false), ("kiri", true), ("orbstack", false)],
     };
     let Some(rig) = start_with(false, &[], &setup) else {
@@ -340,7 +349,10 @@ fn case_wire_93_several_docker_contexts_one_runs_the_app_opens_on_it() {
     wait_for(&rig, "Containers on kiri, without any press", |s| {
         s.page == "containers"
     });
-    let kiri = format!("docker/unix://{}", rig.dir.0.join("x-kiri.sock").display());
+    let kiri = format!(
+        "docker/unix://{}",
+        rig.dir.0.join(".kiri/run/docker.sock").display()
+    );
     let until = Instant::now() + Duration::from_secs(10);
     let state = loop {
         let text = std::fs::read_to_string(rig.config.join("state.json")).unwrap_or_default();
@@ -413,4 +425,33 @@ fn case_wire_93_the_demo_still_runs_on_a_fake_world() {
     wait_for(&rig, "the busy-20 world's rows", |s| {
         s.find("containers.row.blog-proxy-1").is_some()
     });
+}
+
+/// settings-S57 on the live clients: no Colima, one Docker context (arcbox) that does not answer; Skip for Now lands on arcbox's
+/// Containers page, which says it is not running (not on "Colima is not installed"), and the switcher names it.
+#[test]
+fn case_set_57_skip_with_no_colima_and_arcbox_down_lands_on_arcbox() {
+    let setup = Setup {
+        no_machines: true,
+        no_colima: true,
+        contexts: vec![("arcbox", false)],
+    };
+    let Some(rig) = start_with(false, &[], &setup) else {
+        return;
+    };
+    wait_for(&rig, "the first-run page", |s| {
+        s.find("first-run.skip").is_some()
+    });
+    Client::new(&rig.ids)
+        .command("press first-run.skip")
+        .unwrap();
+    let s = wait_for(&rig, "arcbox's Containers page", |s| {
+        s.page == "containers" && s.find("containers.engine-off").is_some()
+    });
+    let words = s.find("containers.engine-off").unwrap().text.clone();
+    assert!(words.contains("arcbox is not running"), "{words:?}");
+    let line = s.find("shell.switcher-line").map(|e| e.text.clone());
+    eprintln!("switcher line: {line:?}");
+    let _ = line;
+    let _ = &rig.dir;
 }

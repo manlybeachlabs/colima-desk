@@ -971,9 +971,13 @@ impl ShellState {
                     {
                         "Nothing running".to_string()
                     }
-                    _ if down => format!("{} · not running", t.connection.name),
-                    _ if has_colima => format!("{} · not Colima", docker_version(t)),
-                    _ => format!("{} · no Colima", docker_version(t)),
+                    // The engine by its name (settings-S51: "kiri", "OrbStack"), with its state word; never the word "Docker" for
+                    // an engine that has a name of its own (settings-S50, S65).
+                    _ if down => format!(
+                        "{} · Not running",
+                        crate::containers::target_name_of(&t.connection.id())
+                    ),
+                    _ => crate::containers::target_name_of(&t.connection.id()),
                 };
                 (dot_of(t), words, line, false)
             }

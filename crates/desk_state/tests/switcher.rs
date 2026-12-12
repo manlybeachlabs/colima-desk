@@ -657,3 +657,69 @@ fn case_set_63_the_switcher_does_not_claim_docker_while_nothing_runs() {
     assert_eq!(line, "Nothing running");
     assert!(!line.contains("Docker") && !line.contains("Colima"));
 }
+
+/// A Docker engine of this computer by the socket it keeps, running or not.
+fn engine_at(name: &str, path: &str, runs: bool) -> ConnectionStatus {
+    let mut t = arcbox_down();
+    t.connection = Connection::new(
+        name,
+        TargetKind::Docker {
+            endpoint: DockerEndpoint::Unix { path: path.into() },
+        },
+    );
+    if runs {
+        t.reachability = Reachability::Reachable { latency_ms: 2 };
+        t.engine_version = Some("27.5.1".into());
+    }
+    t
+}
+
+/// settings-S65 (and S50, S51): the switcher's second line names the engine that runs by its own name, never "Docker · not Colima".
+/// The owner's computer, kiri running, on a Mac and on a Linux host.
+#[test]
+fn case_set_65_the_switcher_names_kiri_when_it_runs() {
+    for world in ["engines-kiri", "engines-kiri-linux"] {
+        let (s, _) = loaded_state(world);
+        let kiri = s.selected().unwrap().connection.name.clone();
+        assert_eq!(kiri, "kiri", "{world}");
+        let row = s.current_row();
+        assert_eq!(row.name, s.computer_name.to_string(), "{world}");
+        assert_eq!(row.line, "kiri", "{world}");
+        assert!(!row.line.contains("Docker"), "{world}: {}", row.line);
+        assert!(!row.line.contains("Colima"), "{world}: {}", row.line);
+    }
+}
+
+/// The other engines the same way (S51 names), the state word kept for one that does not run, and Colima's machine by its name.
+#[test]
+fn case_set_65_every_engine_is_named_by_what_it_is_in_the_switcher() {
+    let line_of = |engine: ConnectionStatus| {
+        let (mut s, _) = loaded_state("all-stopped");
+        s.targets = vec![engine];
+        s.target.set(shell::first_choice(&s.targets));
+        s.current_row().line
+    };
+    for (path, words) in [
+        ("/Users/name/.orbstack/run/docker.sock", "OrbStack"),
+        ("/Users/name/.arcbox/run/docker.sock", "arcbox"),
+        ("/Users/name/.kiri/run/docker.sock", "kiri"),
+        ("/home/quin/.rd/docker.sock", "Rancher Desktop"),
+        ("/var/run/docker.sock", "Docker"),
+    ] {
+        assert_eq!(line_of(engine_at("ctx", path, true)), words, "{path} runs");
+    }
+    // One that does not run says so while another one does (kiri), keeping the name; alone, nothing runs.
+    let (mut s, _) = loaded_state("all-stopped");
+    s.targets = vec![
+        engine_at("orbstack", "/Users/name/.orbstack/run/docker.sock", false),
+        engine_at("kiri", "/Users/name/.kiri/run/docker.sock", true),
+    ];
+    s.target.set(Some(s.targets[0].connection.id()));
+    assert_eq!(s.current_row().line, "OrbStack · Not running");
+    // Colima's machine keeps "Colima · <machine>", with or without another engine next to it.
+    let (mut s, _) = loaded_state("busy-20");
+    s.targets
+        .push(engine_at("kiri", "/Users/name/.kiri/run/docker.sock", true));
+    s.target.set(Some(TargetId::colima("default")));
+    assert_eq!(s.current_row().line, "Colima · default");
+}

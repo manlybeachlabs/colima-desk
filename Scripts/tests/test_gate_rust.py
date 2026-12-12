@@ -43,6 +43,8 @@ class GateRustTests(unittest.TestCase):
         ignore = shutil.ignore_patterns("__pycache__", ".build", "tmp")
         shutil.copytree(REPO / "Scripts", root / "Scripts", ignore=ignore)
         shutil.copytree(REPO / "docs", root / "docs")
+        for table in (root / "docs").glob("test-cases-*.md"):   # the real tables name the real repo's tests; this throwaway repo has four
+            table.write_text(re.sub(r"\bcase_[a-z0-9]+_\d+\w*", "gap_no_test", table.read_text()))
         for name in ("deny.toml", "rust-toolchain.toml", "README.md", "SECURITY.md", "CONTRIBUTING.md", "LICENSE", "THIRD-PARTY-NOTICES.md", "Package.swift"):   # the last five are only link targets of the docs
             shutil.copy(REPO / name, root / name)
         root_toml = (REPO / "Cargo.toml").read_text()
@@ -100,6 +102,12 @@ class GateRustTests(unittest.TestCase):
         root = self.workspace()
         self.write(root, "crates/desk_state/src/lib.rs", "#[cfg(test)]\nmod tests {\n    #[test]\n    fn adds_two() {\n        assert_eq!(1 + 1, 2);\n    }\n}\n")
         self.assert_fails(root, "GATE FAILED: case ids in Rust test names", "adds_two: test has no case id")
+
+    def test_planted_case_table_row_naming_a_missing_test(self):
+        root = self.workspace()
+        table = root / "docs" / "test-cases-about.md"
+        table.write_text(table.read_text() + "\n| CASE-ABOUT-99 | a row | P2 | `case_about_99_no_such_test` |\n")
+        self.assert_fails(root, "GATE FAILED: case tables name real Rust tests", "case_about_99_no_such_test` is no test fn")
 
 
 if __name__ == "__main__":
