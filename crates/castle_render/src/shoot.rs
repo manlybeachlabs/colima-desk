@@ -125,6 +125,46 @@ pub fn picture(spec: &Spec) -> Result<RgbaImage> {
             }
         }
     }
+    // `COLIMA_DESK_SHOOT_PRESS=x,y` (points) holds the mouse down at that place: the picture of a pressed button.
+    if let Some((x, y)) = std::env::var("COLIMA_DESK_SHOOT_PRESS")
+        .ok()
+        .and_then(|v| {
+            v.split_once(',')
+                .map(|(a, b)| (a.trim().parse::<f32>(), b.trim().parse::<f32>()))
+        })
+        .and_then(|(a, b)| Some((a.ok()?, b.ok()?)))
+    {
+        let at = gpui::point(px(x), px(y));
+        cx.update_window(any, |_, window, app| {
+            window.dispatch_event(
+                gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent {
+                    position: at,
+                    pressed_button: None,
+                    modifiers: gpui::Modifiers::default(),
+                }),
+                app,
+            );
+            window.dispatch_event(
+                gpui::PlatformInput::MouseDown(gpui::MouseDownEvent {
+                    button: gpui::MouseButton::Left,
+                    position: at,
+                    modifiers: gpui::Modifiers::default(),
+                    click_count: 1,
+                    first_mouse: false,
+                }),
+                app,
+            );
+        })?;
+        for _ in 0..12 {
+            cx.advance_clock(frame);
+            cx.update_window(any, |_, window, app| {
+                window.refresh();
+                window.draw(app).clear(app);
+                window.simulate_next_frame(app)
+            })?;
+            cx.run_until_parked();
+        }
+    }
     let img = cx
         .capture_screenshot(any)
         .context("render_to_image failed")?;

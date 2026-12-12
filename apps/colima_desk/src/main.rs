@@ -28,15 +28,21 @@ fn main() {
 #[cfg(feature = "pictures")]
 fn shoot(args: &args::Args, file: &std::path::Path) {
     colima_desk::symbols::install();
+    let panel = std::env::var_os("COLIMA_DESK_SHOOT_PANEL").is_some();
     let spec = castle_render::Spec {
         page: args.page,
         world: args.world.clone(),
         appearance: args.appearance,
-        size: args.size,
+        // `COLIMA_DESK_SHOOT_PANEL=1` draws the tray's launcher panel (a window of its own size) instead of a page.
+        size: if panel {
+            castle_render::panel_size()
+        } else {
+            args.size
+        },
         scale: args.scale,
         state: args.state.clone(),
         target: args.target.clone(),
-        panel: false,
+        panel,
     };
     match castle_render::picture(&spec).and_then(|img| castle_render::save(&img, file).map(|_| img))
     {

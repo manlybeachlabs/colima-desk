@@ -181,9 +181,10 @@ pub fn toolbar_icon_button_over(
         window,
         cx,
         |ink| {
-            // `ToolbarIconButtonStyle`: the label is 15 pt regular (`PageToolbar.swift:370`).
+            // `ToolbarIconButtonStyle`: the label is 15 pt regular (`PageToolbar.swift:370`); the sidebar's own toggle 13 pt
+            // (`HideSidebarButton`, `Navigation.swift:66`).
             icon(name, GLYPH, ink)
-                .point(15.0)
+                .point(if name == "panel-left" { 13.0 } else { 15.0 })
                 .weight(crate::symbols::Weight::Regular)
                 .into_any_element()
         },
