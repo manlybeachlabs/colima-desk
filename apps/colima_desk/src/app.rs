@@ -160,6 +160,7 @@ impl Ctl {
         let bounds = Bounds::centered(None, size(px(w as f32), px(h as f32)), cx);
         let options = desk_ui::main_window_options(bounds, &first_title(first));
         match cx.open_window(options, move |window, cx| {
+            crate::frame_log::start_from_env(window);
             cx.new(|cx| Shell::new(env, first, window, cx))
         }) {
             Ok(handle) => {

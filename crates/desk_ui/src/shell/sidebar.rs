@@ -6,7 +6,8 @@
 
 use super::{act_on_enter, Shell};
 use castle_kit::{
-    icon, test_id::TestIdExt as _, text_style, toolbar_icon_button, with_focus_ring, ThemeExt as _,
+    icon, test_id::TestIdExt as _, text_style, toolbar_icon_button_over, with_focus_ring,
+    ThemeExt as _,
 };
 use castle_tokens::{color, metrics, TextStyle};
 use desk_state::shell::{ShellAction, ShellPage, ShellState};
@@ -17,14 +18,18 @@ use gpui::{div, prelude::*, px, AnyElement, Context, ElementId, Window};
 pub const WIDTH: f32 = 268.0;
 /// The height of the top band, shared with the toolbar so the hairlines meet (the Swift toolbar's 52).
 pub const BAND: f32 = 52.0;
-/// Where the round toggle starts: after the window's traffic lights on the Mac (as the Swift picture, x 97), 16 elsewhere.
+/// Where the round toggle starts: after the window's traffic lights on the Mac (measured on the Swift window at 1280 x 800: the toggle starts at x 100, 38 wide, centred on the traffic lights), 16 elsewhere.
 pub fn toggle_left() -> f32 {
     if castle_kit::key_chord::Platform::current().is_mac() {
-        97.0
+        101.0
     } else {
         16.0
     }
 }
+
+/// The gap between the open sidebar's right edge and the round toggle on the Mac (the Swift window's, measured: the toggle ends this far
+/// from the separator, so it moves with the sidebar's width).
+pub const TOGGLE_RIGHT_GAP: f32 = 30.0;
 
 /// The pages of each group, in the order the sidebar draws them (the Swift app's order: Volumes before Images).
 pub fn groups() -> [(&'static str, Vec<ShellPage>); 4] {
@@ -67,11 +72,18 @@ pub fn toggle_button(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>
     let theme = cx.theme();
     // Enter and Space press it, as a click does (a focused toggle that did nothing was a dead stop).
     act_on_enter(
-        toolbar_icon_button(
+        toolbar_icon_button_over(
             "shell-toggle",
             "panel-left",
-            !shell.root.shell.sidebar_open,
+            // Folded, the toggle reads as "on" with a grey fill; the Mac's (like the Swift app's) stays plain glass.
+            !shell.root.shell.sidebar_open && !castle_kit::key_chord::Platform::current().is_mac(),
             1.0,
+            // Open, the toggle sits on the sidebar's fill; folded, on the page's.
+            if shell.root.shell.sidebar_open {
+                &color::SIDEBAR
+            } else {
+                &color::PAGE
+            },
             &theme,
             window,
             cx,
@@ -232,11 +244,13 @@ fn top(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElemen
             .flex()
             .flex_col()
             .child(
+                // The Swift sidebar's title band: the toggle at its right end, against the content column, on the traffic lights' line.
                 div()
                     .h(px(BAND))
-                    .pl(px(toggle_left()))
+                    .pr(px(TOGGLE_RIGHT_GAP))
                     .flex()
                     .items_center()
+                    .justify_end()
                     .child(toggle_button(shell, window, cx)),
             )
             .child(

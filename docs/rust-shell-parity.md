@@ -52,14 +52,20 @@ picker, chips, badges, toast.
 | `shell.picker-other-app`, `chip-other-app` | fixed: `>_ not Colima` chip, Not Colima row with [Use]. |
 | `shell.picker-creating`, `chip-same` | fixed: `>_ docker` tag. Stays: the Rust fake has no machine being created, so `picker-creating` draws the same-machine chip, which is what the Swift picture shows too. |
 | `shell.many-machines`, `long-name` | fixed: eleven machines in every state, row words, the long name cut with the page's count never cut, Machines badge from the machine in error. Stays: "Stopping" shows as "Starting" (a target has no stopping state). The Rust rows also offer "Use for docker" because the Rust fake knows docker's target. |
-| `shell.sidebar-hidden` | fixed: toggle in the toolbar, title 15 after it, buttons at the same place. Stays: the toggle starts at x 97 on the Mac (room for the traffic lights, as Swift) and 16 on Linux. |
+| `shell.sidebar-hidden` | fixed: toggle in the toolbar, title 15 after it, buttons at the same place. Mac: the toggle starts at x 101 when folded (after the traffic lights, the Swift window's 100). Linux: 16. |
 | `shell.stopped-machine` | fixed: state `chip-waiting` (Volumes, stopped machine, `>_ waiting`). Stays: the all-stopped fake world's current context is not Colima's, so the plain page picture says "not Colima"; Swift's fake keeps the machine's context. |
 | `shell.toast` | fixed. |
 
 ## Differences that apply everywhere
 
-- **Round buttons**: the kit draws them in opaque glass (#E4E4EA light, #303034 dark); the Swift pictures are white and #222225 because the
-  offscreen render has no blur material. A kit matter (`castle_kit::toolbar_icon_button`), not the shell's. Size: kit 40, Swift 36.
+- **The sidebar toggle on the Mac**: with the sidebar open it sits at the right end of the sidebar's title band, 30 pt before the separator (the Swift
+  window's gap: toggle at 100 to 138 of a 168 sidebar), on the traffic lights' line, and moves with the sidebar's width; folded it is after the
+  traffic lights as in Swift. Linux keeps it beside the connection switcher.
+
+- **Round buttons**: on the Mac 26 or later the kit puts the system's Liquid Glass under every toolbar round button, the toggle and the toolbar's
+  tab capsule (`castle_kit::glass`, a native `NSGlassEffectView` that GPUI shows beneath its own content; `desk_platform::glass`), so the live Mac
+  window matches the Swift one. The headless pictures, Linux and a Mac under Reduce Transparency or Increase Contrast keep the opaque disc
+  (#E4E4EA light, #303034 dark; the Swift static render has no blur material either). Size: kit 36, Swift 38.
 - **Icons**: the kit has Lucide glyphs, Swift uses SF Symbols. Networks (globe) and Services (nodes) are swapped to the closest; Pods
   (hexagon grid), Activity Monitor (gauge), Commands (boxed terminal) and Open in New Window (window with a plus: an arrow here) have no kit twin.
   New glyphs belong to the kit.

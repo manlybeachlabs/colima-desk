@@ -202,6 +202,24 @@ fn segmented(
         Look::Compact => size::CONTROL_SMALL - 4.0,
     };
     let total: f32 = weights.map(|w| w.iter().sum()).unwrap_or(1.0);
+    let glass = regular
+        .then(|| {
+            crate::glass::pane(
+                &id,
+                crate::glass::GlassLook {
+                    margin: crate::glass::MARGIN,
+                    radius: (REGULAR_SEGMENT + 2.0 * S4) / 2.0,
+                    backdrop: crate::glass::rgba_of(theme.color(&color::PAGE)),
+                    dark: theme.is_dark(),
+                    tint: None,
+                    pressed: false,
+                },
+                window,
+                cx,
+            )
+        })
+        .flatten();
+    let glassy = glass.is_some();
     // The thumb glides to the chosen segment on `smooth` (`motion.perform(.smooth)` and a matched thumb).
     let at = animate_to(
         ElementId::from((id.clone(), "thumb")),
@@ -220,7 +238,10 @@ fn segmented(
         .left(gpui::relative(left))
         .w(gpui::relative(width))
         .rounded_full();
-    let thumb = if theme.is_dark() {
+    let thumb = if glassy {
+        // On glass the chosen segment is the quiet grey fill of a selected row, as the Swift capsule's.
+        thumb.bg(theme.color(&color::LIST_SELECTED))
+    } else if theme.is_dark() {
         thumb.bg(theme.color(&color::FILL2))
     } else {
         thumb.surface(SurfaceLevel::Card, theme).rounded_full()
@@ -240,7 +261,10 @@ fn segmented(
         .flex()
         .flex_row()
         .rounded_full()
-        .bg(theme.color(&color::LIST_SELECTED))
+        // The toolbar's tabs are a glass capsule on the Mac (`row.glassEffect(.regular, in: Capsule())`); elsewhere, and in the
+        // other sizes, the quiet track.
+        .when_some(glass, |d, glass| d.child(glass))
+        .when(!glassy, |d| d.bg(theme.color(&color::LIST_SELECTED)))
         .child(lane);
     if disabled {
         track = track.opacity(DISABLED_OPACITY);

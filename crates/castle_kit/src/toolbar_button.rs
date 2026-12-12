@@ -41,6 +41,7 @@ fn body(
     cx: &mut App,
     content: impl FnOnce(Hsla) -> gpui::AnyElement,
     shape: gpui::Div,
+    backdrop: &castle_tokens::ColorToken,
 ) -> Stateful<gpui::Div> {
     let top = theme.color(&color::GLASS_OPAQUE);
     let bottom = theme.color(&color::GLASS_OPAQUE);
@@ -74,7 +75,9 @@ fn body(
     };
     // Pressed lies over the raised gradient like hover does, and never replaces it (`Buttons.swift:147-160`).
     let overlay = overlay.active(|s| s.bg(theme.color(&color::FILL2)));
-    let ink = if hover.hovered || on {
+    let glassy = crate::glass::installed(cx);
+    // Over glass the label is always full ink, as the Swift toolbar's (`foregroundStyle(p.text)`).
+    let ink = if hover.hovered || on || glassy {
         theme.color(&color::TEXT)
     } else {
         theme.color(&color::TEXT2)
@@ -90,7 +93,38 @@ fn body(
         window,
         cx,
     );
-    crate::focus_ring::focus_stop(shape.id(id), &handle)
+    // On the Mac the system's glass sits under the button (a native view GPUI shows beneath its own content): the disc, its ring and
+    // its shadow are left out, and the hover and press fills below lie over the glass.
+    let glass = crate::glass::pane(
+        &id,
+        crate::glass::GlassLook {
+            margin: crate::glass::MARGIN,
+            radius: size::TOOLBAR_ROUND / 2.0,
+            backdrop: crate::glass::rgba_of(theme.color(backdrop)),
+            dark: theme.is_dark(),
+            tint: None,
+            pressed: false,
+        },
+        window,
+        cx,
+    );
+    let glass_on = glass.is_some();
+    let label_pressed = glass_on && crate::glass::pressed(&id, window, cx);
+    let shape = crate::focus_ring::focus_stop(shape.id(id.clone()), &handle);
+    let shape = if glass.is_some() {
+        crate::glass::track_press(shape, &id, window, cx)
+    } else {
+        shape
+            .bg(linear_gradient(
+                180.0,
+                linear_color_stop(top, 0.0),
+                linear_color_stop(bottom, 1.0),
+            ))
+            .border(px(size::HAIRLINE))
+            .border_color(theme.color(&color::GLASS_RIM))
+            .shadow(raised_shadow(theme.is_dark()))
+    };
+    shape
         .relative()
         .flex_none()
         .flex()
@@ -99,17 +133,17 @@ fn body(
         .justify_center()
         .rounded_full()
         .cursor_pointer()
-        .bg(linear_gradient(
-            180.0,
-            linear_color_stop(top, 0.0),
-            linear_color_stop(bottom, 1.0),
-        ))
-        .border(px(size::HAIRLINE))
-        .border_color(theme.color(&color::GLASS_RIM))
-        .shadow(raised_shadow(theme.is_dark()))
-        // The quiet layer goes under the label, so hover and press tint the capsule and never the words.
-        .child(overlay)
-        .child(content(ink))
+        .children(glass)
+        // The quiet layer goes under the label, so hover and press tint the capsule and never the words. Glass takes no such layer:
+        // the Swift glass shows hover and press by itself (it swells), and the label dims to 60 % while pressed.
+        .when(!glass_on || on, |d| d.child(overlay))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .opacity(if label_pressed { 0.6 } else { 1.0 })
+                .child(content(ink)),
+        )
         .child(crate::tooltip::anchor())
         .child(ring)
 }
@@ -124,6 +158,21 @@ pub fn toolbar_icon_button(
     window: &mut Window,
     cx: &mut App,
 ) -> Stateful<gpui::Div> {
+    toolbar_icon_button_over(id, name, on, speed, &color::PAGE, theme, window, cx)
+}
+
+/// [`toolbar_icon_button`] over another flat fill than the page's (the sidebar's), which the Mac's glass takes as its backdrop.
+#[allow(clippy::too_many_arguments)] // the look, the fill behind it, the window and app a keyed hover state needs
+pub fn toolbar_icon_button_over(
+    id: impl Into<ElementId>,
+    name: &'static str,
+    on: bool,
+    speed: f32,
+    backdrop: &castle_tokens::ColorToken,
+    theme: &Theme,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<gpui::Div> {
     body(
         id.into(),
         on,
@@ -133,6 +182,7 @@ pub fn toolbar_icon_button(
         cx,
         |ink| icon(name, GLYPH, ink).into_any_element(),
         div().size(px(size::TOOLBAR_ROUND)),
+        backdrop,
     )
 }
 
@@ -169,6 +219,7 @@ pub fn toolbar_label_button(
                 .into_any_element()
         },
         div().h(px(size::TOOLBAR_ROUND)).px(px(LABEL_PADDING)),
+        &color::PAGE,
     )
 }
 
@@ -233,7 +284,8 @@ pub fn bare_toolbar_button(
             cx,
         )
     };
-    let ink = if hover.hovered || on {
+    // Over glass the label is always full ink, as the Swift toolbar's (`foregroundStyle(p.text)`).
+    let ink = if hover.hovered || on || crate::glass::installed(cx) {
         theme.color(&color::TEXT)
     } else {
         theme.color(&color::TEXT2)

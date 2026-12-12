@@ -73,6 +73,8 @@ pub(crate) struct NativeViewState {
     window: AnyWindowHandle,
     focus_handle: FocusHandle,
     background: Cell<Hsla>,
+    /// Whether the view only decorates: it takes no mouse input, so the elements around it keep theirs.
+    passive: Cell<bool>,
     /// The hitbox of the occurrence that shows the view, which is the one
     /// painted first in a frame that paints the view more than once.
     shown_hitbox: Cell<Option<HitboxId>>,
@@ -110,6 +112,7 @@ impl NativeView {
             window: window.handle,
             focus_handle: cx.focus_handle(),
             background: Cell::new(Hsla::transparent_black()),
+            passive: Cell::new(false),
             shown_hitbox: Cell::new(None),
             reserved_actions: RefCell::default(),
             _attachment: attachment,
@@ -137,6 +140,13 @@ impl NativeView {
         cx.defer(move |cx| {
             window.update(cx, |_, window, _| window.refresh()).ok();
         });
+    }
+
+    /// Makes the view decorative (a patch for Colima Desk's Liquid Glass): it shows where it is painted, but takes no mouse input and
+    /// keeps none from the elements behind or around it, so a button can sit over a pane of glass and still be clicked. Without this,
+    /// the view's hitbox blocks the elements painted before it, which includes the element that holds it.
+    pub fn set_passive(&self, passive: bool) {
+        self.0.passive.set(passive);
     }
 
     /// Makes key bindings for `A` apply before the view sees the key.
@@ -217,6 +227,15 @@ impl Element for NativeViewElement {
         // after the first one has gone. An occurrence that is clipped away
         // paints nothing, and doesn't count as the first.
         let is_visible = !bounds.intersect(&window.content_mask().bounds).is_empty();
+        if state.passive.get() {
+            // No hitbox is inserted: nothing hits the view, so the platform never routes the mouse to it.
+            return Some(Hitbox {
+                id: super::HitboxId(u64::MAX),
+                bounds,
+                content_mask: window.content_mask(),
+                behavior: HitboxBehavior::Normal,
+            });
+        }
         let is_shown_elsewhere = state.shown_hitbox.get().is_some_and(|shown| {
             window
                 .next_frame
