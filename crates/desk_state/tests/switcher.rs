@@ -568,3 +568,60 @@ fn case_shell_111_a_host_that_does_not_answer_gives_every_engine_page_the_unreac
         Reachability::Connecting
     ));
 }
+
+// ---- fr2: Skip for Now with nothing running (F1) and the switcher's words (F3) ----------------------------------------------------
+
+fn machine_ids(list: &[ConnectionStatus]) -> Vec<String> {
+    list.iter()
+        .map(|t| t.connection.id().as_str().to_string())
+        .collect()
+}
+
+/// Nothing answers and Colima has machines: the window opens on Colima's `default` (its page says it is stopped and has its own
+/// Start), never on a Docker engine nobody chose (arcbox); with no `default`, the first machine; with no machine, the first engine.
+#[test]
+fn case_fr2_01_nothing_runs_the_window_opens_on_the_colima_default() {
+    let (s, _) = loaded_state("engines-stopped");
+    let ids = machine_ids(&s.targets);
+    assert!(
+        ids.iter().any(|i| i.starts_with("docker/")) && ids.contains(&"colima/default".to_string()),
+        "{ids:?}"
+    );
+    assert!(s.targets.iter().all(|t| !t.reachability.is_reachable()));
+    assert_eq!(s.target.get(), Some(TargetId::colima("default")), "{ids:?}");
+
+    let (mut s, _) = loaded_state("all-stopped");
+    let mut list: Vec<_> = s.targets.drain(..).collect();
+    list.retain(|t| t.connection.id() != TargetId::colima("default"));
+    let first_machine = list
+        .iter()
+        .find(|t| t.connection.id().as_str().starts_with("colima/"))
+        .map(|t| t.connection.id());
+    assert!(first_machine.is_some(), "{:?}", machine_ids(&list));
+    list.iter_mut().for_each(|t| {
+        t.reachability = Reachability::Unreachable {
+            error: DeskError::machine_not_running("x"),
+            since: Default::default(),
+        }
+    });
+    assert_eq!(shell::first_choice(&list), first_machine);
+
+    list.retain(|t| !t.connection.id().as_str().starts_with("colima/"));
+    assert_eq!(
+        shell::first_choice(&list),
+        list.first().map(|t| t.connection.id())
+    );
+}
+
+/// The switcher's row never claims Docker runs while nothing does: Colima's machine by its name, or "Nothing running".
+#[test]
+fn case_fr2_03_the_switcher_does_not_claim_docker_while_nothing_runs() {
+    let (mut s, _) = loaded_state("engines-stopped");
+    assert_eq!(s.current_row().line, "Colima · default");
+    s.targets
+        .retain(|t| !t.connection.id().as_str().starts_with("colima/"));
+    s.target.set(shell::first_choice(&s.targets));
+    let line = s.current_row().line;
+    assert_eq!(line, "Nothing running");
+    assert!(!line.contains("Docker") && !line.contains("Colima"));
+}

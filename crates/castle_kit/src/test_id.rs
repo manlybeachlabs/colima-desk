@@ -48,6 +48,12 @@ pub(crate) fn registered_focus(id: &str) -> Option<FocusHandle> {
     FOCUS.with_borrow(|m| m.get(&format!("{}-focus", id.replace('.', "-"))).cloned())
 }
 
+thread_local! {
+    /// The ids drawn twice in one frame at different places, per window: two controls with one id (the driver would press the later one,
+    /// fr2 F2). Filled by [`record`], emptied with the window's table by [`clear_window`].
+    static DUPLICATES: RefCell<BTreeMap<u64, Vec<String>>> = const { RefCell::new(BTreeMap::new()) };
+}
+
 /// What the table knows of one element in the last frame, in window points (logical pixels, origin at the window's top left).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
@@ -88,6 +94,13 @@ pub fn is_enabled() -> bool {
 /// Forgets what one window's last frame recorded (the next frame fills it again).
 pub fn clear_window(window: u64) {
     TABLE.with_borrow_mut(|t| t.remove(&window));
+    DUPLICATES.with_borrow_mut(|d| d.remove(&window));
+}
+
+/// The ids two elements of one window drew in the same frame, at different places (empty when every id is unique). Call it after
+/// [`clear_window`] and one frame: an element drawn again in the same place by a second frame is not a duplicate.
+pub fn duplicate_ids(window: u64) -> Vec<String> {
+    DUPLICATES.with_borrow(|d| d.get(&window).cloned().unwrap_or_default())
 }
 
 /// Every entry of every window, in the order the elements were drawn (window by window).
@@ -105,7 +118,17 @@ fn record(window: u64, entry: Entry) {
         let list = t.entry(window).or_default();
         // The same id drawn twice in a frame (a row in two lists): the later one wins, like a second element of the same id on the Mac.
         match list.iter_mut().find(|e| e.id == entry.id) {
-            Some(old) => *old = entry,
+            Some(old) => {
+                if (old.x, old.y, old.w, old.h) != (entry.x, entry.y, entry.w, entry.h) {
+                    DUPLICATES.with_borrow_mut(|d| {
+                        let ids = d.entry(window).or_default();
+                        if !ids.contains(&entry.id) {
+                            ids.push(entry.id.clone());
+                        }
+                    });
+                }
+                *old = entry
+            }
             None => list.push(entry),
         }
     });
@@ -280,6 +303,28 @@ mod tests {
             .iter()
             .find(|e| e.id == "probe.other")
             .is_some_and(|e| e.enabled && e.y >= 30.0));
+    }
+
+    #[gpui::test]
+    fn case_xrun_dup_01_two_controls_with_one_id_are_reported(cx: &mut TestAppContext) {
+        struct Twice;
+        impl Render for Twice {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div()
+                    .size_full()
+                    .child(div().w(px(60.0)).h(px(20.0)).test_id("row.start"))
+                    .child(div().w(px(60.0)).h(px(20.0)).test_id("row.start"))
+                    .child(div().w(px(60.0)).h(px(20.0)).test_id("row.stop"))
+            }
+        }
+        enable();
+        let (_, cx) = cx.add_window_view(|_, _| Twice);
+        let cx: &mut VisualTestContext = cx;
+        let window = cx.windows()[0].window_id().as_u64();
+        clear_window(window);
+        cx.simulate_resize(size(px(400.0), px(300.0)));
+        cx.run_until_parked();
+        assert_eq!(duplicate_ids(window), ["row.start"]);
     }
 
     /// Two tests drawing at once, each with its window 1: neither clears nor sees the other's entries (the parallel failure of

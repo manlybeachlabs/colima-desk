@@ -851,6 +851,7 @@ pub fn engine_screen(
     noun: &str,
     error: &DeskError,
     machine: &str,
+    target: Option<desk_model::TargetId>,
     starting: bool,
     tap: &dyn Fn(desk_state::images::EngineOffTap) -> Click,
     retry: Click,
@@ -864,6 +865,14 @@ pub fn engine_screen(
         screens::starting(format!("{prefix}-engine-starting"), machine)
     } else {
         match engine_kind(error) {
+            // A Docker engine that is not a Colima machine: named, with what to do; it has no Start of ours.
+            Some(EngineKind::Stopped)
+                if target
+                    .as_ref()
+                    .is_some_and(|t| !screens::is_colima_machine(t.as_str())) =>
+            {
+                screens::not_running(off, target.as_ref().map(|t| t.as_str()).unwrap_or_default())
+            }
             Some(EngineKind::Stopped) => screens::stopped(
                 off,
                 machine,

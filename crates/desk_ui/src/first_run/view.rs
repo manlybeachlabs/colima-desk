@@ -826,17 +826,29 @@ impl FirstRunView {
                     .gap(px(metrics::S8))
                     .child(state);
                 if e.state == EngineState::NotRunning {
-                    c = c.child(button(
-                        "first-run.start",
+                    // Every row has its own id (`first-run.start-<key>`). The plain `first-run.start` is the page's one main action: it
+                    // wraps the button of the row that action starts, and no other (F2: two rows shared it and a press started the
+                    // other machine).
+                    let is_main = primary == Some(&Primary::Start(name.clone()));
+                    let own = button(
+                        &format!("first-run.start-{}", first_run::slug(&name)),
                         "Start",
-                        role_of(primary == Some(&Primary::Start(name.clone()))),
+                        role_of(is_main),
                         false,
                         false,
                         ButtonSize::Small,
                         window,
                         cx,
                         send(this, A::StartMachine(name.clone())),
-                    ));
+                    );
+                    c = c.child(if is_main {
+                        div()
+                            .child(own)
+                            .test_id("first-run.start")
+                            .into_any_element()
+                    } else {
+                        own
+                    });
                 }
                 c.into_any_element()
             };

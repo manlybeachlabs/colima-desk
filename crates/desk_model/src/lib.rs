@@ -8,6 +8,7 @@
 
 pub mod clients;
 pub mod container;
+pub mod engine_names;
 pub mod error;
 pub mod install;
 pub mod kube;

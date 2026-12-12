@@ -465,6 +465,18 @@ fn do_step(sess: &mut Session, o: &Options, step: &Step) -> Result<(), String> {
                 }
             })
         }
+        // No two elements on the screen share an id (a press on the id would reach only one of them).
+        "expectUniqueIds" => poll(3.0, || {
+            let snap = sess.client.snapshot()?;
+            if snap.duplicates.is_empty() {
+                Ok(())
+            } else {
+                Err(format!(
+                    "two elements share an id: {}",
+                    snap.duplicates.join(", ")
+                ))
+            }
+        }),
         "pictures" => pictures(o, step),
         "quit" => {
             sess.client.request("quit").ok();

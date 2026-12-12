@@ -68,10 +68,36 @@ fn case_transport_02_missing_socket_is_docker_unreachable() {
     assert_eq!(error.code, ErrorCode::DockerUnreachable);
     assert!(error.message.contains(path.to_str().unwrap()), "{error}");
     assert!(error.message.contains("no such file"), "{error}");
+    // A socket that is not a Colima machine's never says "the machine" (fr2 F1).
+    assert_eq!(
+        error.recovery.as_deref(),
+        Some("Docker is not running. Start Docker, then Try Again")
+    );
+}
+
+#[test]
+fn case_fr2_02_a_missing_socket_names_the_engine_not_the_machine() {
+    let error = run(UnixTransport::new("/tmp/dkrs-none/.colima/default/docker.sock").connect())
+        .err()
+        .unwrap();
     assert_eq!(
         error.recovery.as_deref(),
         Some("Start the machine, then try again")
     );
+    // Another engine's socket (the first-run explore: arcbox) names it and says what to do; a remote host is not a machine either.
+    let error = run(UnixTransport::new("/tmp/dkrs-none/.arcbox/run/docker.sock").connect())
+        .err()
+        .unwrap();
+    assert_eq!(
+        error.recovery.as_deref(),
+        Some("arcbox is not running. Open arcbox, then Try Again")
+    );
+    for words in [
+        error.recovery.clone().unwrap(),
+        desk_model::engine_names::unreachable_recovery("tcp://build-1:2376"),
+    ] {
+        assert!(!words.contains("machine"), "{words}");
+    }
 }
 
 #[test]

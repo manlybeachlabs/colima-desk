@@ -18,6 +18,7 @@ pub const STEPS: &[&str] = &[
     "expectAbsent",
     "expectPage",
     "expectCount",
+    "expectUniqueIds",
     "pause",
     "note",
     "pictures",

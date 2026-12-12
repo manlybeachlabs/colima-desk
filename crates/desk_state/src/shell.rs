@@ -954,11 +954,24 @@ impl ShellState {
             Some(t) => {
                 let words = if has_colima {
                     "Colima".to_string()
+                } else if !t.reachability.is_reachable() {
+                    String::new()
                 } else {
                     docker_version(t)
                 };
+                let down = !t.reachability.is_reachable()
+                    && !matches!(t.reachability, desk_model::Reachability::Connecting);
                 let line = match &t.connection.kind {
                     TargetKind::Colima { profile } => format!("Colima · {profile}"),
+                    // No Docker answers: the row never claims one does (fr2 F3). It says the real target, or that nothing runs.
+                    _ if down
+                        && !self
+                            .computer_engines()
+                            .any(|e| e.reachability.is_reachable()) =>
+                    {
+                        "Nothing running".to_string()
+                    }
+                    _ if down => format!("{} · not running", t.connection.name),
                     _ if has_colima => format!("{} · not Colima", docker_version(t)),
                     _ => format!("{} · no Colima", docker_version(t)),
                 };
@@ -2165,13 +2178,18 @@ fn switcher_key(state: &mut ShellState, key: SwitcherKey) -> Effect<ShellAction>
     Effect::none()
 }
 
-/// The target the window opens on: the Colima machine `default` when it answers, else the first target that answers, else the first.
+/// The target the window opens on: the Colima machine `default` when it answers, else the first target that answers; when none
+/// answers (first run skipped with nothing running), the Colima machine `default` anyway (its page says it is stopped and has its own
+/// Start), else the first Colima machine, else the first target (fr2 F1: never an engine nobody chose).
 pub fn first_choice(targets: &[ConnectionStatus]) -> Option<TargetId> {
     let default = TargetId::colima("default");
+    let is_machine = |t: &&ConnectionStatus| t.connection.id().as_str().starts_with("colima/");
     targets
         .iter()
         .find(|t| t.connection.id() == default && t.reachability.is_reachable())
         .or_else(|| targets.iter().find(|t| t.reachability.is_reachable()))
+        .or_else(|| targets.iter().find(|t| t.connection.id() == default))
+        .or_else(|| targets.iter().find(is_machine))
         .or(targets.first())
         .map(|t| t.connection.id())
 }

@@ -289,3 +289,111 @@ fn case_fr1_38_all_ready_shows_the_steps_done_and_get_started_waiting(app: &mut 
         "Opening Colima · default…"
     );
 }
+
+// ---- fr2: the defects the explore test of fr1 found --------------------------------------------------------------------------------
+
+/// The ids two elements drew in the last frame (the table keeps the later one, so a press would reach only that one).
+fn duplicate_ids() -> Vec<String> {
+    test_id::duplicate_ids(CURRENT.with(|c| c.get()))
+}
+
+/// Linux, nothing runs, two stopped Colima machines (`default` and `work`): each row has its own Start id; the plain `first-run.start`
+/// is the page's one main action and starts `default`, not the other machine (F2: both rows were `first-run.start` and a press
+/// started `work`).
+#[gpui::test]
+fn case_fr2_04_every_row_start_has_its_own_id_and_the_main_one_starts_default(
+    app: &mut TestAppContext,
+) {
+    let mut o = open(app, "all-stopped-linux", None);
+    assert!(find("first-run.engines").is_some(), "{:?}", ids());
+    let starts: Vec<String> = ids()
+        .into_iter()
+        .filter(|i| i.starts_with("first-run.start"))
+        .collect();
+    assert_eq!(
+        starts,
+        [
+            "first-run.start-default",
+            "first-run.start",
+            "first-run.start-work"
+        ],
+        "{starts:?}"
+    );
+    assert!(duplicate_ids().is_empty(), "{:?}", duplicate_ids());
+    click(o.cx, "first-run.start");
+    assert_eq!(target(&mut o).as_deref(), Some("colima/default"));
+}
+
+#[gpui::test]
+fn case_fr2_04_the_start_of_another_row_starts_that_machine(app: &mut TestAppContext) {
+    let mut o = open(app, "all-stopped-linux", None);
+    click(o.cx, "first-run.start-work");
+    assert_eq!(target(&mut o).as_deref(), Some("colima/work"));
+}
+
+/// Every page of the first run, in every state it has, draws no id twice.
+#[gpui::test]
+fn case_fr2_05_no_screen_has_two_elements_with_one_id(app: &mut TestAppContext) {
+    for world in [
+        "all-stopped-linux",
+        "engines-stopped",
+        "empty",
+        "no-colima-brew",
+    ] {
+        let _o = open(app, world, None);
+        assert!(duplicate_ids().is_empty(), "{world}: {:?}", duplicate_ids());
+    }
+    // The install states draw the steps over a world without Colima (`install.rs` has their own cases).
+    for state in desk_ui::first_run::STATES
+        .iter()
+        .filter(|s| !s.starts_with("install-"))
+    {
+        let _o = open(app, "engines-stopped", Some(state));
+        assert!(
+            duplicate_ids().is_empty(),
+            "state {state}: {:?}",
+            duplicate_ids()
+        );
+    }
+}
+
+/// Nothing runs and Skip for Now: the window opens on Colima's `default` (stopped, with its own Start), not on a Docker engine nobody
+/// chose (F1).
+#[gpui::test]
+fn case_fr2_06_skip_with_nothing_running_lands_on_the_stopped_machine(app: &mut TestAppContext) {
+    let mut o = open(app, "engines-stopped", None);
+    click(o.cx, "first-run.skip");
+    assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
+    assert_eq!(target(&mut o).as_deref(), Some("colima/default"));
+    // (The fake world answers for a stopped machine, so the stopped screen itself is checked on the live backend, in the flow
+    // `first-run-skip` over the fake tools, and by `case_fr2_06_the_stopped_machine_page_starts_the_machine` in desk_state.)
+    assert!(duplicate_ids().is_empty(), "{:?}", duplicate_ids());
+}
+
+/// A stopped engine that is not a Colima machine is named and told what to do; no word "machine" for it, and no Start of ours.
+#[test]
+fn case_fr2_07_a_stopped_docker_engine_names_itself_on_the_containers_page() {
+    use desk_ui::screens::{is_colima_machine, not_running, Go};
+    let arcbox = "docker/unix:///Users/me/.arcbox/run/docker.sock";
+    let sc = not_running("containers.engine-off", arcbox);
+    assert_eq!(sc.title, "arcbox is not running");
+    assert_eq!(sc.line, "Open arcbox, then Try Again");
+    assert!(matches!(sc.primary, Some((ref label, Go::Reload)) if label == "Try Again"));
+    for target in [
+        arcbox,
+        "docker/unix:///var/run/docker.sock",
+        "docker/unix:///Users/me/.orbstack/run/docker.sock",
+        "docker/ssh://deploy@prod-1",
+    ] {
+        let sc = not_running("x", target);
+        assert!(
+            !sc.title.to_lowercase().contains("machine")
+                && !sc.line.to_lowercase().contains("machine"),
+            "{target}: {} / {}",
+            sc.title,
+            sc.line
+        );
+        assert!(!is_colima_machine(target));
+    }
+    assert!(is_colima_machine("colima/work"));
+}

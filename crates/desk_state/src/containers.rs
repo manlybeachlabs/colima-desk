@@ -200,6 +200,8 @@ pub struct ContainersState {
     /// `@Shared(.selectedMachine)`: the shell's own value, cloned in.
     pub target: Shared<Option<TargetId>>,
     pub phase: Phase,
+    /// "Start default" of the stopped-machine screen was pressed and Colima is working (fr2: the screen had a Try Again and no Start).
+    pub engine_starting: bool,
     pub containers: Vec<Container>,
     index: HashMap<String, usize>,
     pub cpu: HashMap<String, f64>,
@@ -238,6 +240,7 @@ impl ContainersState {
         Self {
             target,
             phase: Phase::NoTarget,
+            engine_starting: false,
             containers: vec![],
             index: HashMap::new(),
             cpu: HashMap::new(),
@@ -315,6 +318,14 @@ pub fn target_name_of(target: &TargetId) -> String {
     {
         let host = rest.split('/').next().unwrap_or(rest);
         return host.rsplit_once(':').map_or(host, |(h, _)| h).to_string();
+    }
+    // A socket of this computer: the engine it is (OrbStack, arcbox, Docker), by its path.
+    if let Some(path) = id.strip_prefix("docker/unix://") {
+        use desk_model::engine_names::{engine_of_socket, EngineKind};
+        return match engine_of_socket(path) {
+            (EngineKind::Docker | EngineKind::RootlessDocker, _) => "Docker".to_string(),
+            (_, name) => name,
+        };
     }
     if id.starts_with("docker/") {
         return "Docker".to_string();
@@ -871,6 +882,9 @@ pub enum ContainersAction {
     OnAppear,
     Load,
     Loaded(Result<Vec<Container>, DeskError>),
+    /// The stopped-machine screen's Start: Colima starts the machine this page shows.
+    StartEngine,
+    EngineStartFinished(Result<(), DeskError>),
     Cpu(Vec<ContainerStats>),
     Event(ContainerEvent),
     SetSearch(String),
@@ -1114,7 +1128,35 @@ fn page_logic(state: &mut ContainersState, action: ContainersAction) -> Fx {
             Some(t) => vec![load_effect(t)],
             None => vec![],
         },
+        A::StartEngine => match state.target() {
+            Some(t) if t.as_str().starts_with("colima/") && !state.engine_starting => {
+                state.engine_starting = true;
+                vec![Effect::run_with(
+                    "start machine",
+                    move |deps, send| async move {
+                        send.send(ContainersAction::EngineStartFinished(
+                            deps.clients.machines.start(&t).await,
+                        ));
+                    },
+                )]
+            }
+            _ => vec![],
+        },
+        A::EngineStartFinished(Ok(())) => {
+            state.engine_starting = false;
+            state.phase = Phase::Loading;
+            match state.target() {
+                Some(t) => vec![load_effect(t)],
+                None => vec![],
+            }
+        }
+        A::EngineStartFinished(Err(e)) => {
+            state.engine_starting = false;
+            state.phase = Phase::Failed(e);
+            vec![]
+        }
         A::Loaded(Err(e)) => {
+            state.engine_starting = false;
             state.phase = Phase::Failed(e);
             state.containers.clear();
             state.index.clear();
@@ -2237,6 +2279,25 @@ mod tests {
         confirm_remove(&mut s);
         assert!(s.state.members_of("blog").is_empty());
         assert_eq!(s.state.containers.len(), 16);
+    }
+
+    /// A stopped Colima machine has its own Start on the page (fr2: the page offered only Try Again): Start works the machine and the
+    /// list loads when it runs. A target that is not a Colima machine has no Start of ours.
+    #[test]
+    fn case_fr2_06_the_stopped_machine_page_starts_the_machine() {
+        let mut s = store("all-stopped", "colima/default");
+        assert!(
+            matches!(&s.state.phase, Phase::Failed(e) if e.code == desk_model::ErrorCode::MachineNotRunning),
+            "{:?}",
+            s.state.phase
+        );
+        s.send(ContainersAction::StartEngine);
+        assert_eq!(s.state.phase, Phase::Ready, "{:?}", s.state.phase);
+        assert!(!s.state.engine_starting && !s.state.containers.is_empty());
+        // Nothing starts for a host.
+        let mut host = remote();
+        host.send(ContainersAction::StartEngine);
+        assert!(!host.state.engine_starting);
     }
 
     #[test]

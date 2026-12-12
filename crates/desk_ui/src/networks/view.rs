@@ -280,6 +280,7 @@ impl Render for NetworksView {
                     "networks",
                     &error,
                     &machine,
+                    self.state.target.get(),
                     self.state.engine_starting,
                     &move |t| shared::send(&m2, Action::EngineOff(t), d),
                     shared::send(&me, Action::RefreshTapped, d),
