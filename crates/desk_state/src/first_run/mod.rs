@@ -735,10 +735,11 @@ pub fn reduce(state: &mut FirstRunState, action: FirstRunAction) -> Vec<Effect<F
             deps.navigator
                 .open(NavigationRequest::page(Page::Connections).with_selection("add"));
         }),
+        // Skip for Now is never a dead press: the button is on the page, so the page leaves. While the app is opening on a running engine,
+        // or after an earlier press, it saves and opens Containers again (a second save and a second jump are the same as the first;
+        // the shell keeps the target it has). fr6: a press that returned nothing left the person on the page.
         A::SkipTapped => {
-            if state.opening.is_some() || state.finished {
-                return vec![];
-            }
+            state.opening = None;
             state.finished = true;
             finish_effect(None)
         }

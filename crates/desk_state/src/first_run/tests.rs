@@ -434,6 +434,46 @@ fn case_fr1_17_button_skip_leaves_the_page() {
     s.skip_received();
 }
 
+/// settings-S61: Skip for Now is never a dead press. The app is already opening on the engine that runs (`opening` is set): the press
+/// still saves and leaves the page, on Containers. (fr6: it returned nothing and the person stayed on the page.)
+#[test]
+fn case_set_61_skip_while_the_app_is_opening_still_leaves_the_page() {
+    let (mut s, nav) = loaded_of("engines-kiri");
+    assert!(s.state().opening.is_some(), "the app is opening on kiri");
+    s.send(FirstRunAction::SkipTapped, |_| {});
+    assert!(s.state().opening.is_none() && s.state().finished);
+    s.receive_where(|a| matches!(a, FirstRunAction::ChoiceSaved(_)), |_| {});
+    s.receive_where(|a| matches!(a, FirstRunAction::ChoiceSaved(_)), |_| {});
+    let opened = nav.opened();
+    assert!(
+        opened.contains(&NavigationRequest::page(Page::Containers)),
+        "Skip opened Containers: {opened:?}"
+    );
+    assert!(
+        block_on(s.deps().clients.settings.load())
+            .unwrap()
+            .first_run_done
+    );
+    s.skip_received();
+}
+
+/// settings-S61: a second press, after the first has finished, leaves again (the button is still on the page, so it does something).
+#[test]
+fn case_set_61_skip_pressed_again_leaves_again() {
+    let (mut s, nav) = loaded_of("engines-stopped");
+    s.send(FirstRunAction::SkipTapped, |_| {});
+    s.receive_where(|a| matches!(a, FirstRunAction::ChoiceSaved(None)), |_| {});
+    s.receive_where(|a| matches!(a, FirstRunAction::Delegate(_)), |_| {});
+    assert_eq!(nav.opened().len(), 1);
+    s.send(FirstRunAction::SkipTapped, |_| {});
+    s.receive_where(|a| matches!(a, FirstRunAction::ChoiceSaved(None)), |_| {});
+    assert_eq!(
+        nav.opened(),
+        vec![NavigationRequest::page(Page::Containers); 2]
+    );
+    s.skip_received();
+}
+
 #[test]
 fn case_fr1_18_button_add_a_remote_host_opens_connections() {
     let nav = Navigator::new();

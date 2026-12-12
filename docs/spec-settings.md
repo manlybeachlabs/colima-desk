@@ -262,6 +262,8 @@ Feature: First run opens on what runs
   Scenario: settings-S61 Every button changes the page or shows a message
     Then each control of the first-run page (Start, Create, Customize…, Install, Use Colima, Check Again, Add a Remote Host…, Skip for Now)
       either changes the page or shows a message the person can read; a failure says why and the button comes back
+    And Skip for Now is never a dead press: while the app is opening on an engine, or after an earlier press, it still saves and opens Containers;
+      and the page is not built again (back to "Looking at this computer…") when the targets load or the target changes, so a press is never lost
 
   Scenario: settings-S62 No two elements on one screen share an element id
     Then on every screen of the app each element id is unique (rows add their key), and a check over the drawn screen fails on a repeat

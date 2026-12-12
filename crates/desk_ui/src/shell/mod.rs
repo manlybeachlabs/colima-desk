@@ -356,7 +356,11 @@ impl Shell {
             logged: Default::default(),
             root,
             slots,
-            built_for: (first, None, Some(NoTarget::Loading), None),
+            built_for: if first == ShellPage::FirstRun {
+                (first, None, None, None)
+            } else {
+                (first, None, Some(NoTarget::Loading), None)
+            },
             env,
             focus,
             sidebar_was_open: true,
@@ -428,6 +432,12 @@ impl Shell {
         // clearing it reads as "no target" for a moment), and building the page again for that dropped the list and the keyboard with
         // it (q2 N6).
         if self.page() == PageId::Machines {
+            return (self.root.shell.page, None, None, self.root.shell.open_add);
+        }
+        // The first run reads neither the target nor why there is none: it looks at the computer itself. Built again each time the list of
+        // targets or Colima's answer arrived, it went back to "Looking at this computer…" under the person's pointer, and a press on Skip for
+        // Now in that moment landed on nothing (fr6: the dead Skip button).
+        if self.root.shell.page == ShellPage::FirstRun {
             return (self.root.shell.page, None, None, self.root.shell.open_add);
         }
         let follows = self.page().follows_target();

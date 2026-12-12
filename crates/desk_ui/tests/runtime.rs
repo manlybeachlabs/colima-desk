@@ -231,6 +231,29 @@ fn case_skel_18_a_page_that_follows_the_target_is_kept_and_the_others_are_built_
     assert_ne!(shell.read_with(cx, |s, _| s.page_entity_id()), before);
 }
 
+/// settings-S61: the first run reads neither the target nor why there is none, so the shell does not build it again when the target
+/// changes (the list of targets arrives, Colima answers, the person picks another engine). Built again, it went back to "Looking at
+/// this computer…" and a press on Skip for Now in that moment landed on nothing (fr6, the dead Skip button on Linux).
+#[gpui::test]
+fn case_set_61_the_first_run_page_is_not_built_again_when_the_target_changes(
+    cx: &mut TestAppContext,
+) {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let (shell, cx) = open(cx, "all-stopped-linux", PageId::FirstRun, None);
+    let before = shell.read_with(cx, |s, _| s.page_entity_id());
+    let other = second_target(&shell, cx);
+    shell.update(cx, |s, cx| {
+        s.act(ShellAction::SelectTarget(other.clone()), cx)
+    });
+    settle(cx);
+    assert_eq!(shell.read_with(cx, |s, _| s.target()), Some(other));
+    assert_eq!(
+        shell.read_with(cx, |s, _| s.page_entity_id()),
+        before,
+        "the first run page was built again when the target changed"
+    );
+}
+
 fn drawn(cx: &mut VisualTestContext, prefix: &str) -> Vec<String> {
     cx.simulate_resize(size(px(1280.0), px(800.0)));
     cx.run_until_parked();
