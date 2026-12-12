@@ -1,14 +1,40 @@
 {
  "name": "general-first-run",
- "tags": ["general", "first-run"],
+ "tags": [
+  "general",
+  "first-run"
+ ],
  "steps": [
-  {"launch": {"world": "busy-20", "page": "first_run", "appearance": "light"}},
-  {"waitFor": "page.first_run"},
-  {"waitFor": "first-run.engines"},
-  {"note": "N4: Add a Remote Host… opens Connections on its Add connection sheet, and the keyboard is there (the window has it)"},
-  {"press": "first-run.add-remote"},
-  {"expectPage": "connections"},
-  {"waitFor": "connections.sheet.tab.kubernetes"},
-  {"quit": true}
-]
+  {
+   "launch": {
+    "world": "engines-stopped",
+    "page": "first_run",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "page.first_run"
+  },
+  {
+   "waitFor": "first-run.steps"
+  },
+  {
+   "note": "Nothing runs: the page says what to do (Start default is the green button) and lists the other engines by name. N4: Add a Remote Host\u2026 opens Connections on its Add connection sheet, and the keyboard is there (the window has it)"
+  },
+  {
+   "waitFor": "first-run.start"
+  },
+  {
+   "press": "first-run.add-remote"
+  },
+  {
+   "expectPage": "connections"
+  },
+  {
+   "waitFor": "connections.sheet.tab.kubernetes"
+  },
+  {
+   "quit": true
+  }
+ ]
 }

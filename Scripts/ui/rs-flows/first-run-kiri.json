@@ -1,0 +1,31 @@
+{
+ "name": "first-run-kiri",
+ "tags": [
+  "first-run",
+  "engines"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "engines-kiri",
+    "page": "first_run",
+    "appearance": "light"
+   }
+  },
+  {
+   "note": "Owner round 4: Docker contexts default, arcbox, kiri (running) and orbstack, Colima default stopped. No picker: the app opens on kiri's Containers."
+  },
+  {
+   "expectPage": "containers"
+  },
+  {
+   "expectAbsent": "first-run.engines"
+  },
+  {
+   "expectAbsent": "first-run.steps"
+  },
+  {
+   "quit": true
+  }
+ ]
+}

@@ -110,6 +110,15 @@ Feature: Settings window
 
 Feature: First run
 
+  Note (job fr1-first-run, owner round 4; cases in `docs/test-cases-first-run-fr1.md`): first run never asks which engine to use.
+  When any engine runs, the app opens on it at once and saves "first run done" (a running Colima machine first, `default` before the others;
+  else the engine of the current Docker context; else the first running one); the connection switcher says which engine it is.
+  Only when nothing runs does the page show: the Swift steps (Colima is installed, A machine for Docker, docker commands in Terminal) with one
+  green main action that does the useful thing (Start default, Create Default Machine, Install with Homebrew, or Check Again when other
+  engines are installed), the other engines on this computer by their real names (OrbStack, Docker Desktop, Rancher Desktop, Podman,
+  Colima · name, or the Docker context's name; `/var/run/docker.sock` says what it points to or "System Docker socket") each with "Open <name>,
+  then Check Again", and Add a Remote Host…, Check Again and Skip for Now, which leaves the page. Every button changes the page or shows a message.
+
   Scenario: settings-S17 What Colima Desk needs (D-040, T14)
     Given Colima, the docker command or (on a Mac that can use it) Krunkit is not installed
     When the app starts for the first time

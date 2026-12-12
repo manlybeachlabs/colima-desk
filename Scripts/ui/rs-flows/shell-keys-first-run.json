@@ -7,19 +7,19 @@
  "steps": [
   {
    "launch": {
-    "world": "busy-20",
+    "world": "engines-stopped",
     "page": "first_run",
     "appearance": "light"
    }
   },
   {
-   "waitFor": "sidebar.containers"
+   "waitFor": "first-run.steps"
   },
   {
-   "tabTo": "first-run.use-docker"
+   "tabTo": "first-run.start"
   },
   {
-   "expectFocused": "first-run.use-docker"
+   "expectFocused": "first-run.start"
   },
   {
    "key": [
@@ -31,7 +31,7 @@
    "expectPage": "first_run"
   },
   {
-   "waitFor": "sidebar.containers"
+   "waitFor": "first-run.steps"
   },
   {
    "quit": {}

@@ -1,0 +1,291 @@
+// Colima Desk's own: written for the v0.3 Rust app (MIT).
+//! First run in a window of the test platform, on the fake worlds (owner round 4, job fr1): the app opens on the engine that runs with no
+//! question, and every button of the page changes the page or says something. On beta.7 Use and Skip for Now did nothing.
+
+use castle_kit::{test_id, Theme};
+use castle_tokens::Appearance;
+use desk_fakes::World;
+use desk_ui::{PageId, Shell, ShellEnv, WorldInfo};
+use gpui::{px, size, Entity, TestAppContext, VisualTestContext};
+use std::time::Duration;
+
+struct Opened<'a> {
+    shell: Entity<Shell>,
+    cx: &'a mut VisualTestContext,
+}
+
+fn open<'a>(cx: &'a mut TestAppContext, world: &str, state: Option<&str>) -> Opened<'a> {
+    test_id::enable();
+    cx.executor().allow_parking();
+    cx.update(|cx| {
+        cx.set_global(Theme::new(Appearance::Light));
+        desk_ui::init(cx, Appearance::Light).expect("the kit starts");
+    });
+    let world = World::load(world).unwrap().with_delay(Duration::ZERO);
+    let env = ShellEnv {
+        clients: world.clients(),
+        world: WorldInfo {
+            name: world.name().to_string(),
+            summary: world.summary(),
+        },
+        target: None,
+        state: state.map(String::from),
+    };
+    let (shell, cx) =
+        cx.add_window_view(move |window, cx| Shell::new(env, PageId::FirstRun, window, cx));
+    cx.simulate_resize(size(px(1280.0), px(800.0)));
+    settle(cx);
+    Opened { shell, cx }
+}
+
+fn settle(cx: &mut VisualTestContext) {
+    for _ in 0..12 {
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    let window_id = cx.update(|window, _| window.window_handle().window_id().as_u64());
+    test_id::clear_window(window_id);
+    CURRENT.with(|c| c.set(window_id));
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+}
+
+thread_local! {
+    static CURRENT: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+fn find(id: &str) -> Option<test_id::Entry> {
+    test_id::snapshot_window(CURRENT.with(|c| c.get()))
+        .into_iter()
+        .rev()
+        .find(|e| e.id == id)
+}
+
+fn ids() -> Vec<String> {
+    test_id::snapshot_window(CURRENT.with(|c| c.get()))
+        .into_iter()
+        .map(|e| e.id)
+        .collect()
+}
+
+fn click(cx: &mut VisualTestContext, id: &str) {
+    let row = find(id).unwrap_or_else(|| panic!("the element {id} ({:?})", ids()));
+    cx.simulate_click(
+        gpui::point(px(row.x + row.w / 2.0), px(row.y + row.h / 2.0)),
+        gpui::Modifiers::none(),
+    );
+    settle(cx);
+}
+
+fn page(o: &mut Opened) -> PageId {
+    o.shell.read_with(o.cx, |s, _| s.page())
+}
+
+fn target(o: &mut Opened) -> Option<String> {
+    o.shell
+        .read_with(o.cx, |s, _| s.target().map(|t| t.as_str().to_string()))
+}
+
+/// The owner's computer with kiri running: the app is on kiri's Containers, with no picker and no Use button, and the shell's target
+/// is kiri (the connection switcher names it).
+#[gpui::test]
+fn case_fr1_25_kiri_runs_the_app_opens_on_it_without_a_question(app: &mut TestAppContext) {
+    let mut o = open(app, "engines-kiri", None);
+    assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
+    assert_eq!(
+        target(&mut o).as_deref(),
+        Some("docker/unix:///Users/name/.kiri/run/docker.sock")
+    );
+    assert!(find("first-run.engines").is_none() && find("first-run.steps").is_none());
+}
+
+/// Nothing runs: the Mac page is Swift's three steps, one green button (Start default), the other engines with names and hints, and
+/// no button that cannot do anything.
+#[gpui::test]
+fn case_fr1_26_nothing_runs_the_page_says_what_to_do(app: &mut TestAppContext) {
+    let o = open(app, "engines-stopped", None);
+    let _ = &o.shell;
+    for id in [
+        "first-run.steps",
+        "first-run.step-colima",
+        "first-run.step-machine",
+        "first-run.step-docker",
+        "first-run.start",
+        "first-run.check-again",
+        "first-run.add-remote",
+        "first-run.skip",
+        "first-run.others",
+    ] {
+        assert!(find(id).is_some(), "{id} in {:?}", ids());
+    }
+    assert_eq!(find("first-run.start").unwrap().text, "Start default");
+    // Four other engines, each by its own name, none with a Use button.
+    let rows: Vec<_> = ids()
+        .into_iter()
+        .filter(|i| i.starts_with("first-run.row-"))
+        .collect();
+    assert_eq!(rows.len(), 4, "{rows:?}");
+    // Each says its real name, the socket and what to do (the list order: Docker, OrbStack, arcbox, kiri).
+    let said = |n: usize| find(&rows[n]).unwrap().text;
+    assert!(
+        said(1).starts_with("OrbStack · ") && said(1).ends_with("Open OrbStack, then Check Again"),
+        "{}",
+        said(1)
+    );
+    assert!(
+        said(3).starts_with("kiri · ") && said(3).ends_with("Open kiri, then Check Again"),
+        "{}",
+        said(3)
+    );
+    assert!(said(0).contains("System Docker socket"), "{}", said(0));
+    assert!(ids()
+        .iter()
+        .all(|i| !i.starts_with("first-run.use-") || i == "first-run.use-colima"));
+    assert!(find("first-run.lead")
+        .unwrap()
+        .text
+        .contains("Colima runs Docker"));
+}
+
+/// Start default: the stopped machine starts and the app opens on it.
+#[gpui::test]
+fn case_fr1_27_button_start_default_opens_the_app_on_the_machine(app: &mut TestAppContext) {
+    let mut o = open(app, "engines-stopped", None);
+    click(o.cx, "first-run.start");
+    assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
+    assert_eq!(target(&mut o).as_deref(), Some("colima/default"));
+}
+
+/// Skip for Now: the page is left (Containers), first run is done.
+#[gpui::test]
+fn case_fr1_28_button_skip_leaves_the_page(app: &mut TestAppContext) {
+    let mut o = open(app, "engines-stopped", None);
+    click(o.cx, "first-run.skip");
+    assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
+}
+
+/// Add a Remote Host…: Connections, on its Add sheet.
+#[gpui::test]
+fn case_fr1_29_button_add_a_remote_host_opens_connections(app: &mut TestAppContext) {
+    let mut o = open(app, "engines-stopped", None);
+    click(o.cx, "first-run.add-remote");
+    assert_eq!(page(&mut o), PageId::Connections, "{:?}", ids());
+}
+
+/// Check Again: the page reads again and stays when nothing runs.
+#[gpui::test]
+fn case_fr1_30_button_check_again_reads_again(app: &mut TestAppContext) {
+    let mut o = open(app, "engines-stopped", None);
+    click(o.cx, "first-run.check-again");
+    assert_eq!(page(&mut o), PageId::FirstRun);
+    assert!(find("first-run.steps").is_some(), "{:?}", ids());
+}
+
+/// No machine: Create Default Machine makes it and the app opens on it; Customize… opens Machines.
+#[gpui::test]
+fn case_fr1_31_button_create_default_opens_the_app_on_the_new_machine(app: &mut TestAppContext) {
+    let mut o = open(app, "empty", None);
+    assert_eq!(
+        find("first-run.create-default").unwrap().text,
+        "Create Default Machine"
+    );
+    assert!(find("first-run.create-caption")
+        .unwrap()
+        .text
+        .contains("about 300 MB to download"));
+    click(o.cx, "first-run.create-default");
+    assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
+    assert_eq!(target(&mut o).as_deref(), Some("colima/default"));
+}
+
+#[gpui::test]
+fn case_fr1_32_button_customize_opens_machines(app: &mut TestAppContext) {
+    let mut o = open(app, "empty", None);
+    click(o.cx, "first-run.customize");
+    assert_eq!(page(&mut o), PageId::Machines, "{:?}", ids());
+}
+
+/// Colima missing on a Mac with Homebrew: the green button is Install with Homebrew, and it opens the steps; Back returns.
+#[gpui::test]
+fn case_fr1_33_button_install_with_homebrew_opens_the_steps(app: &mut TestAppContext) {
+    let o = open(app, "no-colima-brew", None);
+    assert_eq!(
+        find("first-run.install").unwrap().text,
+        "Install with Homebrew"
+    );
+    assert!(find("first-run.step-colima").is_some() && find("first-run.done-colima").is_none());
+    click(o.cx, "first-run.install");
+    assert!(find("install.page").is_some(), "{:?}", ids());
+    click(o.cx, "first-run.install-back");
+    assert!(find("install.page").is_none());
+    assert!(find("first-run.install").is_some());
+}
+
+/// Linux: the same rule on the engine list; the Colima machine row has the Start button.
+#[gpui::test]
+fn case_fr1_34_linux_lists_the_engines_and_starts_the_machine(app: &mut TestAppContext) {
+    let mut o = open(app, "engines-stopped-linux", None);
+    assert!(find("first-run.engines").is_some(), "{:?}", ids());
+    assert!(find("first-run.steps").is_none());
+    click(o.cx, "first-run.start");
+    assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
+}
+
+/// Linux with kiri running: straight to Containers on kiri.
+#[gpui::test]
+fn case_fr1_35_linux_kiri_runs_the_app_opens_on_it(app: &mut TestAppContext) {
+    let mut o = open(app, "engines-kiri-linux", None);
+    assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
+    assert_eq!(
+        target(&mut o).as_deref(),
+        Some("docker/unix:///home/quin/.kiri/run/docker.sock")
+    );
+}
+
+/// A message on the page shows (the toast), at the foot over the content.
+#[gpui::test]
+fn case_fr1_36_a_message_shows_on_the_page(app: &mut TestAppContext) {
+    let _o = open(app, "engines-stopped", Some("toast"));
+    let toast = find("page.toast").unwrap_or_else(|| panic!("{:?}", ids()));
+    assert!(
+        toast.text.contains("Couldn't start default"),
+        "{}",
+        toast.text
+    );
+    assert!(toast.y > 400.0 && toast.y + toast.h < 800.0, "{toast:?}");
+}
+
+/// Use Colima: the click says something, whether the switch worked or not (here the world has no Colima context, so it says why).
+#[gpui::test]
+fn case_fr1_37_button_use_colima_says_what_happened(app: &mut TestAppContext) {
+    let o = open(app, "engines-stopped", Some("docker-not-colima"));
+    assert!(find("first-run.use-colima").is_some(), "{:?}", ids());
+    click(o.cx, "first-run.use-colima");
+    let toast = find("page.toast").unwrap_or_else(|| panic!("{:?}", ids()));
+    assert!(
+        toast
+            .text
+            .starts_with("Could not switch the Docker context"),
+        "{}",
+        toast.text
+    );
+}
+
+/// The app is opening on a Colima machine that runs: the three steps are done and Get Started waits (it is not a question).
+#[gpui::test]
+fn case_fr1_38_all_ready_shows_the_steps_done_and_get_started_waiting(app: &mut TestAppContext) {
+    let _o = open(app, "busy-20", Some("all-ready"));
+    for id in [
+        "first-run.done-colima",
+        "first-run.done-machine",
+        "first-run.done-docker",
+        "first-run.get-started",
+        "first-run.opening",
+    ] {
+        assert!(find(id).is_some(), "{id} in {:?}", ids());
+    }
+    assert_eq!(
+        find("first-run.opening").unwrap().text,
+        "Opening Colima · default…"
+    );
+}

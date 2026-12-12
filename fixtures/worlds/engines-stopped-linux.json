@@ -1,0 +1,88 @@
+{
+ "name": "engines-stopped-linux",
+ "description": "The owner's computer: Docker contexts default, arcbox, kiri and orbstack, Colima default stopped; nothing runs (a Linux host)",
+ "now": "2026-12-01T09:00:00Z",
+ "colima_installed": true,
+ "failing": false,
+ "machines": [
+  {
+   "machine": {
+    "name": "default",
+    "status": "stopped",
+    "arch": "x86_64",
+    "cpus": 4,
+    "memory_bytes": 8589934592,
+    "disk_bytes": 107374182400,
+    "runtime": "docker",
+    "vm_type": "qemu",
+    "mount_type": "sshfs",
+    "kubernetes": false,
+    "docker_socket": null,
+    "address": "192.168.106.2"
+   },
+   "config": {
+    "name": "default",
+    "cpus": 4,
+    "memory_gib": 8.0,
+    "disk_gib": 100,
+    "root_disk_gib": 20,
+    "vm_type": "qemu",
+    "runtime": "docker",
+    "arch": "host",
+    "kubernetes": false,
+    "kubernetes_version": null,
+    "vz_rosetta": false,
+    "mounts": [],
+    "mount_type": "sshfs",
+    "network_address": true,
+    "dns": [],
+    "env": {},
+    "hostname": null,
+    "ssh_agent": false,
+    "port_forwarder": "ssh",
+    "activate": false
+   },
+   "containers": [],
+   "images": [],
+   "volumes": [],
+   "networks": [],
+   "pods": [],
+   "services": []
+  }
+ ],
+ "remote": [],
+ "ssh_hosts": [],
+ "kubeconfig": {
+  "path": "~/.kube/config",
+  "contexts": []
+ },
+ "docker_contexts": [
+  {
+   "name": "default",
+   "endpoint": "unix:///var/run/docker.sock",
+   "is_current": true
+  },
+  {
+   "name": "arcbox",
+   "endpoint": "unix:///home/quin/.arcbox/run/docker.sock",
+   "is_current": false
+  },
+  {
+   "name": "kiri",
+   "endpoint": "unix:///home/quin/.kiri/run/docker.sock",
+   "is_current": false
+  },
+  {
+   "name": "orbstack",
+   "endpoint": "unix:///home/quin/.orbstack/run/docker.sock",
+   "is_current": false
+  }
+ ],
+ "settings": null,
+ "host": {
+  "cpu_count": 10,
+  "memory_bytes": 34359738368,
+  "disk_free_bytes": 442381631488
+ },
+ "linux_host": true
+}

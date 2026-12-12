@@ -407,6 +407,16 @@ pub trait System: Send + Sync {
     /// The local Docker contexts.
     async fn docker_contexts(&self) -> DeskResult<Vec<DeskContext>>;
     async fn use_docker_context(&self, name: &str) -> DeskResult<()>;
+    /// Where a socket path points when it is a link (`/var/run/docker.sock` on a Mac with OrbStack or Docker Desktop), so the first run
+    /// can say what the system socket is. `None`: not a link, or this client cannot tell.
+    async fn resolve_socket(&self, _path: &str) -> Option<String> {
+        None
+    }
+    /// Whether a socket path is there at all (a link counts, even a dangling one). A system Docker socket that is not there is no
+    /// engine to list ("Docker, not running" on a Mac that never had Docker).
+    async fn socket_exists(&self, _path: &str) -> bool {
+        true
+    }
 }
 
 /// Every client, one place for the app to choose between the fake world and the live engine.

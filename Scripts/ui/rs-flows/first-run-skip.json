@@ -1,0 +1,31 @@
+{
+ "name": "first-run-skip",
+ "tags": [
+  "first-run",
+  "engines"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "engines-stopped",
+    "page": "first_run",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "first-run.skip"
+  },
+  {
+   "note": "Skip for Now leaves the page (beta.7: nothing happened)."
+  },
+  {
+   "press": "first-run.skip"
+  },
+  {
+   "expectPage": "containers"
+  },
+  {
+   "quit": true
+  }
+ ]
+}

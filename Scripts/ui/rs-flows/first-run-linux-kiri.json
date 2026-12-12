@@ -1,0 +1,29 @@
+{
+ "name": "first-run-linux-kiri",
+ "tags": [
+  "first-run",
+  "engines",
+  "linux"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "engines-kiri-linux",
+    "page": "first_run",
+    "appearance": "light"
+   }
+  },
+  {
+   "note": "The same on a Linux host: several Docker engines, one runs, the app opens on it."
+  },
+  {
+   "expectPage": "containers"
+  },
+  {
+   "expectAbsent": "first-run.engines"
+  },
+  {
+   "quit": true
+  }
+ ]
+}

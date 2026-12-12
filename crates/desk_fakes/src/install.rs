@@ -71,9 +71,15 @@ fn script(step: &InstallPlanStep) -> (Vec<String>, bool) {
 
 #[async_trait]
 impl Install for World {
-    async fn probe(&self, _target: Option<&TargetId>) -> DeskResult<ProbeFacts> {
+    async fn probe(&self, target: Option<&TargetId>) -> DeskResult<ProbeFacts> {
         self.with(|i| i.check())?;
         self.pause().await;
+        // This computer of a Mac world is a Mac; a host reached over SSH answers with the file's facts.
+        if target.is_none() {
+            if let Some(mac) = self.with(|i| i.local_probe.clone()) {
+                return Ok(mac);
+            }
+        }
         Ok(self.probe_facts())
     }
 
