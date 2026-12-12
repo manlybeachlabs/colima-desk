@@ -3,6 +3,7 @@
 
 use super::page::{detail_tabs, ContainersView};
 use super::tile::{container_tile, project_stack};
+use castle_kit::symbols::Weight;
 use castle_kit::{
     choice_menu, icon,
     list_detail::{tab_bar, ListDetail},
@@ -59,12 +60,22 @@ impl ContainersView {
         let mut bar = ToolbarSpec::new();
         if !on_screen {
             bar = bar.list_item(
-                ToolbarItem::icon("sort", "list-filter-sf", filter_label, move |_, _, cx| {
-                    m1.update(cx, |this, cx| {
-                        this.filter_menu = !this.filter_menu;
-                        cx.notify();
-                    })
-                })
+                // Swift's `ToolbarMenuLabel`: the circled filter symbol, filled while a filter is on.
+                ToolbarItem::icon(
+                    "sort",
+                    if self.state.filter == Filter::All {
+                        "list-filter-sf:line.3.horizontal.decrease.circle"
+                    } else {
+                        "list-filter-sf:line.3.horizontal.decrease.circle.fill"
+                    },
+                    filter_label,
+                    move |_, _, cx| {
+                        m1.update(cx, |this, cx| {
+                            this.filter_menu = !this.filter_menu;
+                            cx.notify();
+                        })
+                    },
+                )
                 .enabled(enabled),
             );
         }
@@ -381,15 +392,20 @@ impl ContainersView {
                     .items_center()
                     .gap(px(metrics::S8))
                     .cursor_pointer()
-                    .child(icon(
-                        if open {
-                            "chevron-down"
-                        } else {
-                            "chevron-right"
-                        },
-                        12.0,
-                        theme.color(&color::TEXT3),
-                    ))
+                    // InactiveFold's disclosure: `chevron.right` 11 semibold, turned a quarter when open (text2 in Swift).
+                    .child(
+                        icon(
+                            if open {
+                                "chevron-down"
+                            } else {
+                                "chevron-right"
+                            },
+                            12.0,
+                            theme.color(&color::TEXT3),
+                        )
+                        .point(11.0)
+                        .weight(Weight::Semibold),
+                    )
                     .child(section_label("Stopped", Some(*count), &theme))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.dispatch(ContainersAction::ToggleInactive, cx)
@@ -491,7 +507,12 @@ impl ContainersView {
             .rounded(px(metrics::RADIUS_CONTROL))
             .cursor_pointer()
             .hover(|d| d.bg(theme.color(&color::HOVER)))
-            .child(icon(glyph, 14.0, theme.color(&color::TEXT2)))
+            // OutlineRow's slot buttons: 12 medium in text2.
+            .child(
+                icon(glyph, 14.0, theme.color(&color::TEXT2))
+                    .point(12.0)
+                    .weight(Weight::Medium),
+            )
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 cx.stop_propagation();
                 on(this, cx);
@@ -576,15 +597,20 @@ impl ContainersView {
             .flex()
             .items_center()
             .justify_center()
-            .child(icon(
-                if folded {
-                    "chevron-right"
-                } else {
-                    "chevron-down"
-                },
-                14.0,
-                theme.color(&color::TEXT2),
-            ))
+            // OutlineRow's disclosure: `chevron.right` 11 semibold, turned a quarter when open.
+            .child(
+                icon(
+                    if folded {
+                        "chevron-right"
+                    } else {
+                        "chevron-down"
+                    },
+                    14.0,
+                    theme.color(&color::TEXT2),
+                )
+                .point(11.0)
+                .weight(Weight::Semibold),
+            )
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 cx.stop_propagation();
                 this.dispatch(ContainersAction::ToggleProject(n4.clone()), cx)

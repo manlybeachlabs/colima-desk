@@ -9,6 +9,7 @@
 use crate::runtime::EffectRunner;
 use crate::screens::Screen;
 use crate::shell::Shell;
+use castle_kit::symbols::Weight;
 use castle_kit::{
     icon, test_id::TestIdExt as _, text_style, Button, ButtonRole, ButtonSize, ThemeExt as _,
 };
@@ -199,7 +200,8 @@ impl NoticeView {
 fn glyph_of(kind: &NoticeKind) -> &'static str {
     match kind {
         NoticeKind::DockerOnCluster { .. } => "box",
-        NoticeKind::NoKubernetes { .. } => "compass",
+        // Kubernetes is `circle.hexagongrid` in the Swift sidebar (`Sidebar.swift:50`); Docker is `shippingbox`; Commands is `terminal`.
+        NoticeKind::NoKubernetes { .. } => "compass:circle.hexagongrid",
         NoticeKind::CommandsHost { .. } | NoticeKind::CommandsCluster { .. } => "terminal",
     }
 }
@@ -276,11 +278,12 @@ impl Render for NoticeView {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(icon(
-                        glyph_of(&self.state.kind),
-                        18.0,
-                        theme.color(&color::TEXT2),
-                    )),
+                    // The empty-page tile of Swift (`Page.swift:130`: system 20 medium in a 44 tile); this one is 36, so 20 * 36/44.
+                    .child(
+                        icon(glyph_of(&self.state.kind), 18.0, theme.color(&color::TEXT2))
+                            .point(16.4)
+                            .weight(Weight::Medium),
+                    ),
             )
             .child(
                 text_style(div(), TextStyle::Title)

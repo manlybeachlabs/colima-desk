@@ -61,7 +61,11 @@ impl RenderOnce for EmptyState {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let art = self.illustration.unwrap_or_else(|| {
-            icon(self.glyph, ILLUSTRATION, theme.color(&color::TEXT3)).into_any_element()
+            // `Page.swift:130`: 20 pt medium.
+            icon(self.glyph, ILLUSTRATION, theme.color(&color::TEXT3))
+                .point(20.0)
+                .weight(crate::symbols::Weight::Medium)
+                .into_any_element()
         });
         let mut words = div().flex().flex_col().items_center().gap(px(4.0)).child(
             text_style(div(), TextStyle::CalloutSemibold)

@@ -316,7 +316,11 @@ fn segmented(
             Some(name) => seg
                 .child(crate::tooltip::anchor())
                 .tooltip(Tooltip::text(item.title.clone()))
-                .child(icon(name, icon_size::REGULAR, ink))
+                .child(
+                    icon(name, icon_size::REGULAR, ink)
+                        .point(11.0)
+                        .weight(crate::symbols::Weight::Medium),
+                )
                 .into_any_element(),
             None => seg.child(item.title.clone()).into_any_element(),
         };

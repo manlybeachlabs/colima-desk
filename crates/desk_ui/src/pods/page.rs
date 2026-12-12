@@ -610,19 +610,29 @@ impl Render for KubePage {
             if section == Section::Pods {
                 let filtered = self.state.pod_filter != desk_state::kube::PodFilter::All;
                 toolbar = toolbar.list_item(
-                    ToolbarItem::icon("sort-filter", "list-filter-sf", "Sort & Filter", {
-                        let this = this.clone();
-                        move |_, _, cx| {
-                            this.update(cx, |p, cx| {
-                                p.menu = if p.menu == Some(MenuKind::Sort) {
-                                    None
-                                } else {
-                                    Some(MenuKind::Sort)
-                                };
-                                cx.notify();
-                            })
-                        }
-                    })
+                    ToolbarItem::icon(
+                        "sort-filter",
+                        // Swift `ToolbarMenuLabel`: the circled filter symbol, filled while a filter is on.
+                        if filtered {
+                            "list-filter-sf:line.3.horizontal.decrease.circle.fill"
+                        } else {
+                            "list-filter-sf:line.3.horizontal.decrease.circle"
+                        },
+                        "Sort & Filter",
+                        {
+                            let this = this.clone();
+                            move |_, _, cx| {
+                                this.update(cx, |p, cx| {
+                                    p.menu = if p.menu == Some(MenuKind::Sort) {
+                                        None
+                                    } else {
+                                        Some(MenuKind::Sort)
+                                    };
+                                    cx.notify();
+                                })
+                            }
+                        },
+                    )
                     .on(filtered),
                 );
                 list_count += 1;
@@ -852,7 +862,7 @@ impl KubePage {
         };
         let body: gpui::AnyElement = if empty_running {
             let this = this.clone();
-            super::form::CentredState::new("pods.empty-running", "package", "No running pods")
+            super::form::CentredState::new("pods.empty-running", "package:tray", "No running pods")
                 .line("Every pod here is pending, failing or done.")
                 .button(super::form::StateButton::new(
                     "pods.show-all",
@@ -874,7 +884,7 @@ impl KubePage {
                 Section::Pods => ("No pods here", "This namespace has no pods."),
                 Section::Services => ("No services here", "This namespace has no services."),
             };
-            super::form::CentredState::new("pods.empty", "package", title)
+            super::form::CentredState::new("pods.empty", "package:tray", title)
                 .line(line)
                 .build(window, cx)
         } else {

@@ -6,7 +6,8 @@
 //! group card.
 
 use castle_kit::{
-    icon, test_id::TestIdExt as _, text_style, Button, ButtonRole, ButtonSize, ThemeExt as _,
+    icon, symbols::Weight, test_id::TestIdExt as _, text_style, Button, ButtonRole, ButtonSize,
+    ThemeExt as _,
 };
 use castle_tokens::{color, metrics, TextStyle};
 use gpui::{
@@ -212,15 +213,20 @@ impl CentredState {
                     } else {
                         &color::FILL
                     }))
-                    .child(icon(
-                        self.glyph,
-                        22.0,
-                        theme.color(if self.tinted {
-                            &color::ACCENT
-                        } else {
-                            &color::TEXT2
-                        }),
-                    )),
+                    // Swift `EngineOffView.tile` / `EmptyListView`: the symbol at 20 medium in the 44 tile.
+                    .child(
+                        icon(
+                            self.glyph,
+                            22.0,
+                            theme.color(if self.tinted {
+                                &color::ACCENT
+                            } else {
+                                &color::TEXT2
+                            }),
+                        )
+                        .point(20.0)
+                        .weight(Weight::Medium),
+                    ),
             )
             .child(
                 text_style(div(), TextStyle::CalloutSemibold)

@@ -74,7 +74,10 @@ fn glyph(look: RoundLook, ink: Hsla, scale: f32) -> gpui::AnyElement {
         }),
         // `arrow.up` 12 pt semibold: ink 9.5 x 11 pt (a Lucide arrow at 12 is 8 x 8 and thin).
         _ => centred_in(ROUND_SIZE, 14.0, scale, |s| {
-            icon("arrow-up-bold", s, ink).into_any_element()
+            icon("arrow-up-bold", s, ink)
+                .point(12.0)
+                .weight(crate::symbols::Weight::Semibold)
+                .into_any_element()
         }),
     }
 }
@@ -241,7 +244,10 @@ pub fn round_icon_button(
     let level = if open { 1.0 } else { hover.level };
     // The glyph is 14 pt so its ink is 12 x 13 pt like the Mac's `paperclip` at 12 pt medium.
     let glyph = centred_in(ROUND_ICON_SIZE, 14.0, window.scale_factor(), |s| {
-        icon(name, s, lerp_color(quiet, ink, level)).into_any_element()
+        icon(name, s, lerp_color(quiet, ink, level))
+            .point(12.0)
+            .weight(crate::symbols::Weight::Medium)
+            .into_any_element()
     });
     base.bg(lerp_color(rest, lit, level))
         .active(|s| s.bg(theme.color(&color::FILL2)))

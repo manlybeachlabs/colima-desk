@@ -5,8 +5,8 @@ use crate::runtime::EffectRunner;
 use crate::settings::ui;
 use crate::PageEnv;
 use castle_kit::{
-    icon, pill, scroll_area, test_id::TestIdExt as _, text_style, ButtonRole, EmptyState, Theme,
-    ThemeExt as _, Tone,
+    icon, pill, scroll_area, symbols::Weight, test_id::TestIdExt as _, text_style, ButtonRole,
+    EmptyState, Theme, ThemeExt as _, Tone,
 };
 use castle_tokens::{color, metrics, TextStyle};
 use desk_model::{
@@ -335,15 +335,19 @@ impl CommandsView {
             .p(px(metrics::S12))
             .rounded(px(metrics::RADIUS_CARD))
             .bg(theme.color(fill))
-            .child(icon(
-                if failed {
-                    "octagon-x-fill"
-                } else {
-                    "triangle-alert-fill"
-                },
-                16.0,
-                theme.color(mark),
-            ))
+            // Swift's `NoticeBox` here holds only the sentence and a Start button: no symbol, so the Lucide mark stays.
+            .child(
+                icon(
+                    if failed {
+                        "octagon-x-fill"
+                    } else {
+                        "triangle-alert-fill"
+                    },
+                    16.0,
+                    theme.color(mark),
+                )
+                .lucide(),
+            )
             .child(
                 div().flex_1().child(
                     t(theme, TextStyle::Body, &color::TEXT, banner.sentence())
@@ -412,7 +416,12 @@ impl CommandsView {
                     .flex()
                     .items_center()
                     .gap(px(metrics::S8))
-                    .child(icon("sparkles", 15.0, theme.color(&color::TEXT2)))
+                    // Swift `GetStartedView`: `.font(.system(size: CastleScale.callout))`.
+                    .child(
+                        icon("sparkles", 15.0, theme.color(&color::TEXT2))
+                            .point(15.0)
+                            .weight(Weight::Regular),
+                    )
                     .child(t(theme, TextStyle::Title, &color::TEXT, "Get started")),
             )
             .child(sentence);
@@ -490,7 +499,17 @@ impl CommandsView {
                     .flex()
                     .items_center()
                     .gap(px(metrics::S8))
-                    .child(icon(g.icon, 15.0, theme.color(&color::TEXT2)))
+                    // Swift `GroupView`: `group.symbol` (shippingbox, terminal, helm) at callout 15. The Kubernetes group's own mark is helm.
+                    .child({
+                        let glyph = icon(g.icon, 15.0, theme.color(&color::TEXT2))
+                            .point(15.0)
+                            .weight(Weight::Regular);
+                        if g.id == "kubernetes" {
+                            glyph.symbol("helm")
+                        } else {
+                            glyph
+                        }
+                    })
                     .child(
                         t(theme, TextStyle::Title, &color::TEXT, g.title.clone())
                             .test_id(format!("commands.group-{}", g.id))

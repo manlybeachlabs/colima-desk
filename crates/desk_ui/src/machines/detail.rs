@@ -137,7 +137,12 @@ fn copy_button(
         .justify_center()
         .cursor_pointer()
         .on_click(move |_, _, cx| dispatch(Action::CopyTapped(v.clone()), cx))
-        .child(castle_kit::icon("copy", 14.0, theme.color(&color::TEXT)))
+        // Swift `CopyButton(iconOnly:)`: `doc.on.doc` at body 13 medium.
+        .child(
+            castle_kit::icon("copy", 14.0, theme.color(&color::TEXT))
+                .point(13.0)
+                .weight(castle_kit::symbols::Weight::Medium),
+        )
         .test_id(format!("machines-copy-{id}"))
         .into_any_element()
 }

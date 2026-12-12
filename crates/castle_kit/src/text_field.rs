@@ -618,7 +618,8 @@ impl<'a> TextField<'a> {
                 .flex_none()
                 .flex()
                 .items_center()
-                .child(icon(name, icon_size::SMALL, theme.color(&color::TEXT3)));
+                // `Image(systemName: "magnifyingglass").font(.castle(.body))`: 13 pt regular.
+                .child(icon(name, icon_size::SMALL, theme.color(&color::TEXT3)).point(13.0));
             row = row.child(if multiline { slot.mt(px(0.0)) } else { slot });
         }
         let body = text_style(

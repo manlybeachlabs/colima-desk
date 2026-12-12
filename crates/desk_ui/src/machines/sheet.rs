@@ -234,7 +234,12 @@ fn radio_row(
                                 .child(help.to_string()),
                         ),
                 )
-                .child(castle_kit::icon(glyph, 18.0, ink)),
+                // Swift `engineOption`: `.font(.system(size: 15))`.
+                .child(
+                    castle_kit::icon(glyph, 18.0, ink)
+                        .point(15.0)
+                        .weight(castle_kit::symbols::Weight::Regular),
+                ),
         )
         .children((!last).then(|| {
             div()
@@ -539,7 +544,12 @@ fn form(
                 .items_center()
                 .gap(px(metrics::S8))
                 .pl(px(metrics::S8))
-                .child(castle_kit::icon("clock", 13.0, theme.color(&color::TEXT3)))
+                // Swift `Label(estimate, systemImage: "clock")` at caption 11.
+                .child(
+                    castle_kit::icon("clock", 13.0, theme.color(&color::TEXT3))
+                        .point(11.0)
+                        .weight(castle_kit::symbols::Weight::Regular),
+                )
                 .child(lead(est, cx))
                 .test_id("machines-sheet-estimate")
                 .text(est),
@@ -567,15 +577,20 @@ fn form(
             .gap(px(metrics::S4))
             .cursor_pointer()
             .on_click(move |_, _, cx| d_adv(sa(SheetAction::AdvancedToggled), cx))
-            .child(castle_kit::icon(
-                if s.advanced_open {
-                    "chevron-down"
-                } else {
-                    "chevron-right"
-                },
-                12.0,
-                theme.color(&color::TEXT),
-            ))
+            // Swift `MachineSheetView`: chevron.down / chevron.right at 10 semibold.
+            .child(
+                castle_kit::icon(
+                    if s.advanced_open {
+                        "chevron-down"
+                    } else {
+                        "chevron-right"
+                    },
+                    12.0,
+                    theme.color(&color::TEXT),
+                )
+                .point(10.0)
+                .weight(castle_kit::symbols::Weight::Semibold),
+            )
             .child(
                 text_style(div(), TextStyle::BodySemibold)
                     .text_color(theme.color(&color::TEXT))
@@ -766,7 +781,16 @@ fn advanced(
                                 .on_click(move |_, _, cx| {
                                     d2(sa(SheetAction::RemoveMountTapped(i)), cx)
                                 })
-                                .child(castle_kit::icon("x", 12.0, theme.color(&color::TEXT2)))
+                                // Swift: `Image(systemName: "minus.circle")` in a plain button (the default 13 regular).
+                                .child(
+                                    castle_kit::icon(
+                                        "x:minus.circle",
+                                        12.0,
+                                        theme.color(&color::TEXT2),
+                                    )
+                                    .point(13.0)
+                                    .weight(castle_kit::symbols::Weight::Regular),
+                                )
                                 .test_id(format!("machines-sheet-mount-{i}-remove")),
                         ),
                 )
@@ -876,7 +900,12 @@ fn advanced(
                         let d = d.clone();
                         move |_, _, cx| d(Action::CopyTapped(copy_text.clone()), cx)
                     })
-                    .child(castle_kit::icon("copy", 14.0, theme.color(&color::TEXT2)))
+                    // Swift `CopyButton("Copy command", symbol:)` small: `doc.on.doc` at 13 medium.
+                    .child(
+                        castle_kit::icon("copy", 14.0, theme.color(&color::TEXT2))
+                            .point(13.0)
+                            .weight(castle_kit::symbols::Weight::Medium),
+                    )
                     .test_id("machines-sheet-copy-summary"),
             ),
     );

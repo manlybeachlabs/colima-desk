@@ -19,6 +19,7 @@ pub mod menus;
 pub mod root;
 pub mod single;
 pub mod state;
+pub mod symbols;
 pub mod tray_host;
 pub mod updates;
 pub mod watch;

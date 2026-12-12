@@ -283,7 +283,13 @@ impl RenderOnce for TerminalView {
                     .child("A")
                     .into_any_element()
             };
-            let glyph = |name: &'static str| icon(name, 15.0, ink).into_any_element();
+            // The toolbar's buttons are `.castle(.plain, size: .small)`: body (13 pt) medium (`TerminalPaneView.swift:63`).
+            let glyph = |name: &'static str| {
+                icon(name, 15.0, ink)
+                    .point(13.0)
+                    .weight(crate::symbols::Weight::Medium)
+                    .into_any_element()
+            };
             let size_button = {
                 let s = self.state.clone();
                 let root = div()
@@ -474,19 +480,22 @@ impl RenderOnce for TerminalView {
                 .py(px(metrics::S8))
                 .border_t(px(1.0))
                 .border_color(sep)
-                .child(icon(
-                    if failed {
-                        "triangle-alert-fill"
-                    } else {
-                        "info"
-                    },
-                    13.0,
-                    theme.color(if failed {
-                        &color::ORANGE
-                    } else {
-                        &color::TEXT2
-                    }),
-                ))
+                .child(
+                    icon(
+                        if failed {
+                            "triangle-alert-fill"
+                        } else {
+                            "info"
+                        },
+                        13.0,
+                        theme.color(if failed {
+                            &color::ORANGE
+                        } else {
+                            &color::TEXT2
+                        }),
+                    )
+                    .point(13.0),
+                )
                 .child(
                     text_style(div(), TextStyle::Caption)
                         .text_color(theme.color(if failed {

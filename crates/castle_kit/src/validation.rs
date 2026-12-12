@@ -21,7 +21,7 @@ pub fn problem(text: impl Into<SharedString>, theme: &Theme) -> Div {
                 .flex_none()
                 .flex()
                 .items_center()
-                .child(icon("triangle-alert-fill", icon_size::SMALL, ink)),
+                .child(icon("triangle-alert-fill", icon_size::SMALL, ink).point(11.0)),
         )
         .child(
             text_style(div(), TextStyle::Caption)

@@ -290,17 +290,22 @@ impl Render for ImagesView {
                     .enabled(loaded || matches!(self.state.phase, Phase::Failed(_))),
                 )
                 .list_item(
-                    ToolbarItem::icon("prune", "trash", "Prune Unused Images", {
+                    ToolbarItem::icon("prune", "trash:trash.slash", "Prune Unused Images", {
                         let c = send(&me, Action::PruneTapped, d);
                         move |e, w, a| c(e, w, a)
                     })
                     .enabled(self.state.can_prune()),
                 )
                 .list_item(
-                    ToolbarItem::icon("import", "arrow-down", "Import Image…", {
-                        let c = send(&me, Action::ImportTapped, d);
-                        move |e, w, a| c(e, w, a)
-                    })
+                    ToolbarItem::icon(
+                        "import",
+                        "arrow-down:square.and.arrow.down",
+                        "Import Image…",
+                        {
+                            let c = send(&me, Action::ImportTapped, d);
+                            move |e, w, a| c(e, w, a)
+                        },
+                    )
                     .enabled(loaded),
                 )
                 .lead_item(

@@ -418,7 +418,8 @@ impl MachinesView {
             bar = bar.tail_item(
                 ToolbarItem::icon(
                     "restart",
-                    "rotate-cw",
+                    // Swift `MachinesView.lifecycleButtons`: `arrow.clockwise.circle`.
+                    "rotate-cw:arrow.clockwise.circle",
                     format!("Restart {name}"),
                     move |_, _, cx| {
                         d3(
@@ -791,7 +792,12 @@ fn tile(theme: &castle_kit::Theme, glyph: &'static str, warn: bool) -> AnyElemen
         .flex()
         .items_center()
         .justify_center()
-        .child(castle_kit::icon(glyph, 28.0, ink))
+        // Swift `MachinesView.emptyPage` (`server.rack`) and `ErrorScreen` (`exclamationmark.triangle`): 28 regular.
+        .child(
+            castle_kit::icon(glyph, 28.0, ink)
+                .point(28.0)
+                .weight(castle_kit::symbols::Weight::Regular),
+        )
         .into_any_element()
 }
 
@@ -824,7 +830,12 @@ fn row_cell(r: &RowData, cx: &App) -> AnyElement {
         .flex_none();
     for (text, docker) in &r.badges {
         let tone = if *docker { Tone::Green } else { Tone::Gray };
-        right = right.child(castle_kit::text_badge(text, tone, false, &theme));
+        right = right.child(if *docker {
+            // Swift: `Label("Docker", systemImage: "apple.terminal")`; Linux has no symbols and draws the word alone.
+            castle_kit::text_badge_with_symbol(text, "terminal:apple.terminal", tone, false, &theme)
+        } else {
+            castle_kit::text_badge(text, tone, false, &theme)
+        });
     }
     right = right.child(
         castle_kit::status_view(
@@ -856,7 +867,12 @@ fn row_cell(r: &RowData, cx: &App) -> AnyElement {
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(castle_kit::icon("server", 18.0, theme.color(&color::TEXT2))),
+                // Swift `ListRow`: the symbol at callout 15 regular.
+                .child(
+                    castle_kit::icon("server", 18.0, theme.color(&color::TEXT2))
+                        .point(15.0)
+                        .weight(castle_kit::symbols::Weight::Regular),
+                ),
         )
         .child(
             div()

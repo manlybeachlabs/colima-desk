@@ -5,6 +5,7 @@
 //! row, `shell.toggle` for the round fold button, `shell.switcher` for the switcher.
 
 use super::{act_on_enter, Shell};
+use castle_kit::symbols::Weight;
 use castle_kit::{
     icon, test_id::TestIdExt as _, text_style, toolbar_icon_button_over, with_focus_ring,
     ThemeExt as _,
@@ -59,8 +60,12 @@ pub fn title_of(page: ShellPage) -> &'static str {
 /// and Services the connected dots, as in Swift).
 fn icon_of(page: ShellPage) -> &'static str {
     match page {
-        ShellPage::Networks => "globe",
-        ShellPage::Services => "network",
+        // After the colon, the SF Symbol Swift's `SidebarItem.symbol` names where the id's own differs.
+        ShellPage::Networks => "globe:network",
+        ShellPage::Services => "network:point.3.connected.trianglepath.dotted",
+        ShellPage::Volumes => "hard-drive:externaldrive",
+        ShellPage::Pods => "package:circle.hexagongrid",
+        ShellPage::Monitor => "chart-line:gauge.with.dots.needle.33percent",
         _ => crate::PageId::from_id(page.id())
             .map(|p| p.icon())
             .unwrap_or("circle"),
@@ -148,7 +153,11 @@ fn page_row(
         .when(!selected, |d| {
             d.hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
         })
-        .child(icon(icon_of(page), 16.0, glyph))
+        .child(
+            icon(icon_of(page), 16.0, glyph)
+                .point(15.0)
+                .weight(Weight::Regular),
+        )
         .child(
             text_style(div(), TextStyle::Body)
                 .flex_1()

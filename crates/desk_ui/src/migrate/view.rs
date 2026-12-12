@@ -7,6 +7,7 @@ use castle_kit::{
     icon,
     sheet::{Sheet, SheetButton, SheetRole, SheetWidth},
     sheet_host::sheet_host,
+    symbols::Weight,
     test_id::TestIdExt as _,
     text_style, ThemeExt as _,
 };
@@ -200,11 +201,10 @@ fn notice(title: &str, line: &str, id: &str, warn: bool, cx: &App) -> AnyElement
         .rounded(px(metrics::RADIUS_CONTROL))
         .bg(theme.color(&color::HOVER))
         .children(warn.then(|| {
-            div().pt(px(2.0)).child(icon(
-                "triangle-alert-fill",
-                14.0,
-                theme.color(&color::ORANGE),
-            ))
+            // Swift's orange `NoticeBox` carries text only (no symbol): the Lucide mark stays.
+            div()
+                .pt(px(2.0))
+                .child(icon("triangle-alert-fill", 14.0, theme.color(&color::ORANGE)).lucide())
         }))
         .child(
             div()
@@ -425,11 +425,8 @@ impl MigrateView {
                     .py(px(10.0))
                     .rounded(px(metrics::RADIUS_CONTROL))
                     .bg(theme.color(&color::HOVER))
-                    .child(icon(
-                        "triangle-alert-fill",
-                        14.0,
-                        theme.color(&color::ORANGE),
-                    ))
+                    // Swift's orange `NoticeBox` of the warnings carries text only (no symbol): the Lucide mark stays.
+                    .child(icon("triangle-alert-fill", 14.0, theme.color(&color::ORANGE)).lucide())
                     .child(
                         div()
                             .flex_1()
@@ -520,10 +517,15 @@ impl MigrateView {
                         .flex_row()
                         .items_center()
                         .gap(px(metrics::S8))
+                        // Swift `MigrateSheet`: a bare `Image(systemName:)` (body 13, regular).
                         .child(if clean {
                             icon("circle-check-fill", 16.0, theme.color(&color::GREEN))
+                                .point(13.0)
+                                .weight(Weight::Regular)
                         } else {
                             icon("triangle-alert-fill", 16.0, theme.color(&color::ORANGE))
+                                .point(13.0)
+                                .weight(Weight::Regular)
                         })
                         .child(
                             text_style(div(), TextStyle::BodyMedium)

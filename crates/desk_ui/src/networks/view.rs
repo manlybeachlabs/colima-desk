@@ -253,7 +253,7 @@ impl Render for NetworksView {
                     .enabled(loaded || matches!(self.state.phase, Phase::Failed(_))),
                 )
                 .list_item(
-                    ToolbarItem::icon("prune", "trash", "Prune Unused Networks", {
+                    ToolbarItem::icon("prune", "trash:trash.slash", "Prune Unused Networks", {
                         let c = shared::send(&me, Action::PruneTapped, d);
                         move |e, w, a| c(e, w, a)
                     })
@@ -290,7 +290,7 @@ impl Render for NetworksView {
             Phase::Loaded if self.state.networks.is_empty() => {
                 shared::empty_screen(
                     "networks-empty",
-                    "network",
+                    "network:point.3.connected.trianglepath.dotted",
                     "No networks",
                     "Containers on the same network reach each other by name. Compose makes one for each project.",
                     "New Network",
@@ -404,7 +404,7 @@ impl NetworksView {
                 // The badge ends the name cell (Swift `networks.list`): a column of its own was cut to "Bu".
                 let second = n.subnet.clone().unwrap_or_else(|| n.driver.clone());
                 shared::name_cell_with_badge(
-                    "network",
+                    "network:point.3.connected.trianglepath.dotted",
                     &n.name,
                     &second,
                     n.is_built_in().then_some(("Built-in", Tone::Gray)),
@@ -766,15 +766,20 @@ impl NetworksView {
                 .gap(px(6.0))
                 .cursor_pointer()
                 .on_click(adv_click)
-                .child(castle_kit::icon(
-                    if c.shows_advanced {
-                        "chevron-down"
-                    } else {
-                        "chevron-right"
-                    },
-                    12.0,
-                    theme.color(&color::TEXT2),
-                ))
+                // Swift `CreateNetworkSheet`: `chevron.right` at `.castle(.caption, .semibold)`, turned 90 degrees when open.
+                .child(
+                    castle_kit::icon(
+                        if c.shows_advanced {
+                            "chevron-down"
+                        } else {
+                            "chevron-right"
+                        },
+                        12.0,
+                        theme.color(&color::TEXT2),
+                    )
+                    .point(11.0)
+                    .weight(castle_kit::symbols::Weight::Semibold),
+                )
                 .child(
                     castle_kit::text_style(div(), castle_tokens::TextStyle::BodyMedium)
                         .text_color(theme.color(&color::TEXT))

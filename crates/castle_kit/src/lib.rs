@@ -47,6 +47,8 @@ pub mod spring;
 pub mod status_mark;
 pub mod surface;
 pub mod switch;
+pub mod symbol_map;
+pub mod symbols;
 pub mod table;
 pub mod terminal;
 pub mod test_id;
@@ -69,7 +71,7 @@ pub use gpui_base;
 
 pub use assets::{register_fonts, use_text_family, Assets};
 pub use badge::{badge_text, toolbar_badge};
-pub use badge::{count_badge, text_badge};
+pub use badge::{count_badge, text_badge, text_badge_with_symbol};
 pub use button::{Button, ButtonRole, ButtonSize};
 pub use checkbox::{checkbox, CheckState};
 pub use choice_menu::{
@@ -85,7 +87,7 @@ pub use edges::{animated_field_chrome, field_chrome, kit_edge, EdgeEmphasis, Fie
 pub use empty_state::EmptyState;
 pub use focus_ring::{focus_edge, focus_ring, focus_stop, with_focus_ring};
 pub use hover_fade::{hover_fade, Hover, HoverFade};
-pub use icon::{icon, Icon};
+pub use icon::{icon, icon_px, Icon, IconEl};
 pub use icon_button::{foot_glyph_button, icon_button, icon_button_sized, list_glyph_button};
 pub use interaction::{Interaction, PreviewState};
 pub use key_chord::{KeyChord, Mods, Platform};

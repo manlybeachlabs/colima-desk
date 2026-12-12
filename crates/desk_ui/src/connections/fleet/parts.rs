@@ -219,7 +219,7 @@ pub(in crate::connections) fn selection_detail(
         );
     }
     let button = Button::new("connections-run", ButtonRole::Primary)
-        .glyph("play")
+        .glyph("play:play.fill")
         .label(run_title(n))
         .disabled(n == 0)
         .on_click(send(&me, A::RunOnPressed))

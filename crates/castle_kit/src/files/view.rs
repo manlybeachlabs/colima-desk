@@ -239,7 +239,11 @@ impl RenderOnce for FilesView {
                         .hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
                         .on_click(move |_, window, cx| (ev)(FilesEvent::Up, window, cx))
                 })
-                .child(icon("chevron-up", 12.0, theme.color(&color::TEXT2)));
+                .child(
+                    icon("chevron-up", 12.0, theme.color(&color::TEXT2))
+                        .point(13.0)
+                        .weight(crate::symbols::Weight::Semibold),
+                );
             let up = if up_ok {
                 with_focus_ring(up, sub_id(&id, "up"), 5.0, false, false, &theme, window, cx)
             } else {
@@ -257,7 +261,9 @@ impl RenderOnce for FilesView {
                 .overflow_hidden();
             for (i, c) in parts.into_iter().enumerate() {
                 if i > 1 {
-                    trail = trail.child(icon("chevron-right", 9.0, theme.color(&color::TEXT3)));
+                    // `FilesView.swift:52`: caption (11 pt) regular.
+                    trail = trail
+                        .child(icon("chevron-right", 9.0, theme.color(&color::TEXT3)).point(11.0));
                 }
                 let last = i == n - 1;
                 let ev = on_event.clone();
@@ -565,15 +571,18 @@ fn header(
         .on_click(move |_, window, cx| (ev)(FilesEvent::Sort(column), window, cx))
         .child(title);
         if active {
-            b = b.child(icon(
-                if data.ascending {
-                    "chevron-up"
-                } else {
-                    "chevron-down"
-                },
-                10.0,
-                theme.color(&color::TEXT2),
-            ));
+            b = b.child(
+                icon(
+                    if data.ascending {
+                        "chevron-up"
+                    } else {
+                        "chevron-down"
+                    },
+                    10.0,
+                    theme.color(&color::TEXT2),
+                )
+                .point(11.0),
+            );
         }
         with_focus_ring(
             b,
@@ -685,15 +694,19 @@ fn file_row(
                 cx.stop_propagation();
                 (ev)(FilesEvent::Toggle(p.clone()), window, cx)
             })
-            .child(icon(
-                if state.is_open() || *state == FolderState::Loading {
-                    "chevron-down"
-                } else {
-                    "chevron-right"
-                },
-                10.0,
-                theme.color(&color::TEXT2),
-            ))
+            .child(
+                icon(
+                    if state.is_open() || *state == FolderState::Loading {
+                        "chevron-down"
+                    } else {
+                        "chevron-right"
+                    },
+                    10.0,
+                    theme.color(&color::TEXT2),
+                )
+                .point(10.0)
+                .weight(crate::symbols::Weight::Semibold),
+            )
             .test_id(format!("{id}-toggle-{}", node.name))
             .into_any_element()
     } else {
@@ -714,7 +727,7 @@ fn file_row(
                 .flex_none()
                 .flex()
                 .justify_center()
-                .child(icon(glyph, 13.0, theme.color(&glyph_ink))),
+                .child(icon(glyph, 13.0, theme.color(&glyph_ink)).point(13.0)),
         )
         .child(
             text_style(div(), TextStyle::Body)

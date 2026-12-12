@@ -7,7 +7,7 @@ publish.workspace = true
 
 [features]
 # The headless picture tool of the gallery (`--shoot`): GPUI's `Window::render_to_image`.
-pictures = ["gpui/test-support", "dep:image"]
+pictures = ["gpui/test-support"]
 
 [dependencies]
 castle_tokens = { path = "../castle_tokens" }
@@ -16,7 +16,8 @@ gpui-base.workspace = true
 anyhow.workspace = true
 alacritty_terminal.workspace = true
 async-channel.workspace = true
-image = { version = "0.25", default-features = false, features = ["png"], optional = true }
+# The system symbols are drawn by the platform into a bitmap that GPUI shows as a `RenderImage` (frames of the `image` crate).
+image = { version = "0.25", default-features = false, features = ["png"] }
 
 [dev-dependencies]
 desk_model = { path = "../desk_model" }

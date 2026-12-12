@@ -125,12 +125,12 @@ impl StepList {
                     SharedString::from(format!("{p}-spin-{n}")),
                     &theme,
                 ),
-                StepStatus::Done => {
-                    icon("circle-check-fill", 16.0, theme.color(&color::GREEN)).into_any_element()
-                }
-                StepStatus::Failed => {
-                    icon("circle-x", 16.0, theme.color(&color::RED)).into_any_element()
-                }
+                StepStatus::Done => icon("circle-check-fill", 16.0, theme.color(&color::GREEN))
+                    .point(15.0)
+                    .into_any_element(),
+                StepStatus::Failed => icon("circle-x", 16.0, theme.color(&color::RED))
+                    .point(15.0)
+                    .into_any_element(),
             };
             let ink = match row.status {
                 StepStatus::Waiting => &color::TEXT3,

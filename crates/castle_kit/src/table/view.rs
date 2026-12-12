@@ -352,14 +352,18 @@ impl RenderOnce for Table {
                     .child(column.title.clone()),
             );
             if let Some(dir) = sorted {
-                label = label.child(icon(
-                    match dir {
-                        SortDir::Ascending => "chevron-up",
-                        SortDir::Descending => "chevron-down",
-                    },
-                    castle_tokens::icon::CHEVRON,
-                    theme.color(&color::TEXT2),
-                ));
+                label = label.child(
+                    icon(
+                        match dir {
+                            SortDir::Ascending => "chevron-up",
+                            SortDir::Descending => "chevron-down",
+                        },
+                        castle_tokens::icon::CHEVRON,
+                        theme.color(&color::TEXT2),
+                    )
+                    .point(9.0)
+                    .weight(crate::symbols::Weight::Bold),
+                );
             }
             let cell_id = format!("{id}-col-{col_id}");
             let mut head = slot(column, widths[ci], div()).relative().h_full().child(
@@ -799,15 +803,19 @@ fn group_row(
     let chevron = div()
         .id(ElementId::from(SharedString::from(toggle_id.clone())))
         .flex_none()
-        .child(icon(
-            if collapsed {
-                "chevron-right"
-            } else {
-                "chevron-down"
-            },
-            castle_tokens::icon::CHEVRON,
-            theme.color(&color::TEXT2),
-        ))
+        .child(
+            icon(
+                if collapsed {
+                    "chevron-right"
+                } else {
+                    "chevron-down"
+                },
+                castle_tokens::icon::CHEVRON,
+                theme.color(&color::TEXT2),
+            )
+            .point(11.0)
+            .weight(crate::symbols::Weight::Semibold),
+        )
         .test_id(toggle_id);
     let row = div()
         .id(ElementId::from(SharedString::from(row_id.clone())))

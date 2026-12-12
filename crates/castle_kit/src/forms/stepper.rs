@@ -129,7 +129,11 @@ impl StepperRow {
                     &color::FILL
                 }),
             )
-            .child(icon(glyph, 13.0, ink));
+            .child(
+                icon(glyph, 13.0, ink)
+                    .point(13.0)
+                    .weight(crate::symbols::Weight::Semibold),
+            ); // `StepButton`: body semibold
         if enabled {
             el = el
                 .cursor_pointer()

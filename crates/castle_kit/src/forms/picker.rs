@@ -154,7 +154,7 @@ impl Picker {
                     .whitespace_nowrap()
                     .child(current.clone()),
             )
-            .child(icon("chevrons-up-down", 12.0, theme.color(&color::TEXT2)));
+            .child(icon("chevrons-up-down", 12.0, theme.color(&color::TEXT2)).point(11.0)); // caption regular, as the sheets' pickers
         if self.disabled {
             button = button.opacity(castle_tokens::DISABLED_OPACITY);
         } else {
