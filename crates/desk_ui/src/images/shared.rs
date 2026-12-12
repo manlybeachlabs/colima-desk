@@ -7,6 +7,7 @@ use castle_kit::{
     compact_menu, icon,
     pill::Tone,
     sheet::{Sheet, SheetButton, SheetWidth},
+    symbols::Weight,
     test_id::TestIdExt as _,
     text_badge, text_style, toast, Button, ButtonRole, CompactItem, FieldEditor, Theme,
     ThemeExt as _,
@@ -47,7 +48,12 @@ pub fn tile(glyph: &'static str, theme: &Theme) -> gpui::Div {
         .flex()
         .items_center()
         .justify_center()
-        .child(icon(glyph, 16.0, theme.color(&color::TEXT2)))
+        // Swift `ListRow`: `Image(systemName:).font(.system(size: callout))`.
+        .child(
+            icon(glyph, 16.0, theme.color(&color::TEXT2))
+                .point(15.0)
+                .weight(Weight::Regular),
+        )
 }
 
 /// The name cell of a list row: tile, a name over a quiet second line.
@@ -303,7 +309,11 @@ pub fn link_card(rows: Vec<(String, Option<String>, Click, String)>, cx: &App) -
                 .on_click(move |e, w, c| click(e, w, c))
                 .test_id(id.clone())
                 .into_any_element(),
-            None => icon("chevron-right", 12.0, theme.color(&color::TEXT3)).into_any_element(),
+            // Swift `NetworkDetailView`: `chevron.right` at `.castle(.caption)` (11).
+            None => icon("chevron-right", 12.0, theme.color(&color::TEXT3))
+                .point(11.0)
+                .weight(Weight::Regular)
+                .into_any_element(),
         };
         let whole_row = button_less;
         let mut row = div()
@@ -370,7 +380,16 @@ impl StatusScreen {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(icon(self.glyph, 26.0, ink)),
+                    // Swift `EmptyListView`: 20 medium; `ErrorScreen`: 28 regular.
+                    .child(if self.warn {
+                        icon(self.glyph, 26.0, ink)
+                            .point(28.0)
+                            .weight(Weight::Regular)
+                    } else {
+                        icon(self.glyph, 26.0, ink)
+                            .point(20.0)
+                            .weight(Weight::Medium)
+                    }),
             )
             .child(
                 text_style(
@@ -480,7 +499,8 @@ pub fn note_line(text: &str, id: &str, dismiss: Click, theme: &Theme) -> AnyElem
                 .id(SharedString::from(id.to_string()))
                 .cursor_pointer()
                 .on_click(move |e, w, c| dismiss(e, w, c))
-                .child(icon("x", 12.0, theme.color(&color::GREEN_INK)))
+                // Swift draws a "Dismiss" text button here, no symbol.
+                .child(icon("x", 12.0, theme.color(&color::GREEN_INK)).lucide())
                 .test_id(id.to_string()),
         )
         .into_any_element()
@@ -509,7 +529,8 @@ pub fn error_note(error: &DeskError, id: &str, dismiss: Click, theme: &Theme) ->
                 .id(SharedString::from(id.to_string()))
                 .cursor_pointer()
                 .on_click(move |e, w, c| dismiss(e, w, c))
-                .child(icon("x", 12.0, theme.color(&color::RED_INK)))
+                // Swift draws no symbol here (its error banner has a text button).
+                .child(icon("x", 12.0, theme.color(&color::RED_INK)).lucide())
                 .test_id(id.to_string()),
         )
         .into_any_element()
@@ -584,7 +605,16 @@ pub fn sort_control(
                 toggle(w, c)
             }
         })
-        .child(icon("chevrons-up-down", 13.0, theme.color(&color::TEXT)))
+        // Swift `sortMenu`: `IconLabel(_, symbol: "arrow.up.arrow.down")`, 13 medium.
+        .child(
+            icon(
+                "chevrons-up-down:arrow.up.arrow.down",
+                13.0,
+                theme.color(&color::TEXT),
+            )
+            .point(13.0)
+            .weight(Weight::Medium),
+        )
         .child(
             text_style(div(), TextStyle::BodyMedium)
                 .text_color(theme.color(&color::TEXT))
@@ -761,11 +791,20 @@ pub fn files_pane(
                     .flex_row()
                     .items_center()
                     .gap(px(10.0))
-                    .child(icon(
-                        if is_dir { "folder" } else { "file" },
-                        15.0,
-                        theme.color(&color::TEXT2),
-                    ))
+                    // Swift `DeskFiles.FilesView`: folder.fill / doc at body 13 regular.
+                    .child(
+                        icon(
+                            if is_dir {
+                                "folder:folder.fill"
+                            } else {
+                                "file:doc"
+                            },
+                            15.0,
+                            theme.color(&color::TEXT2),
+                        )
+                        .point(13.0)
+                        .weight(Weight::Regular),
+                    )
                     .child(
                         text_style(div(), TextStyle::Body)
                             .text_color(theme.color(&color::TEXT))
