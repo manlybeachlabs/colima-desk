@@ -4,7 +4,7 @@
 use crate::glass::GlassSpec;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool};
-use objc2::{class, msg_send, Encode, Encoding};
+use objc2::{class, msg_send, Encode, Encoding, RefEncode};
 use objc2_app_kit::{NSAppearance, NSColor, NSView};
 use objc2_foundation::MainThreadMarker;
 use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
@@ -98,8 +98,16 @@ impl Pane {
                 });
             let _: () = msg_send![view, setTintColor: tint.as_deref()];
             let _: () = msg_send![view, setWantsLayer: Bool::YES];
-            // The holder only carries the glass; the window shows the backdrop colour behind it (GPUI's `NativeView::set_background`).
+            // The holder carries the glass and paints the backdrop colour (the glass blurs and tints itself with what is behind it).
             let _: () = msg_send![holder, setAppearance: appearance.as_deref()];
+            let _: () = msg_send![holder, setWantsLayer: Bool::YES];
+            let layer: *mut AnyObject = msg_send![holder, layer];
+            if !layer.is_null() {
+                let [r, g, b, a] = spec.backdrop.map(f64::from);
+                let color = NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, a);
+                let cg: *mut CGColor = msg_send![&*color, CGColor];
+                let _: () = msg_send![layer, setBackgroundColor: cg];
+            }
         }
         self.press(spec);
     }
@@ -133,6 +141,17 @@ impl Pane {
 
 /// How much the pane grows while pressed (`.interactive()` swells it a few percent).
 const PRESS_SCALE: f64 = 1.06;
+
+/// `CGColorRef`'s pointee, for the type check of `msg_send!`.
+#[repr(C)]
+struct CGColor {
+    _private: [u8; 0],
+}
+
+// SAFETY: `CGColorRef` is a pointer to an opaque `CGColor` struct.
+unsafe impl RefEncode for CGColor {
+    const ENCODING_REF: Encoding = Encoding::Pointer(&Encoding::Struct("CGColor", &[]));
+}
 
 #[repr(C)]
 #[derive(Clone, Copy)]

@@ -14,6 +14,7 @@ fn spec_of(look: &GlassLook) -> GlassSpec {
     GlassSpec {
         radius: look.radius,
         margin: look.margin,
+        backdrop: look.backdrop,
         dark: look.dark,
         tint: look.tint,
         pressed: look.pressed,
