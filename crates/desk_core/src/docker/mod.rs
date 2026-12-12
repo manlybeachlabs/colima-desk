@@ -23,7 +23,7 @@ pub mod errors {
             ErrorCode::DockerUnreachable,
             format!("Cannot reach Docker at {path}: {reason}"),
         )
-        .with_recovery("Start the machine, then try again")
+        .with_recovery(desk_model::engine_names::unreachable_recovery(path))
     }
 
     /// The socket exists but this user may not open it (not in the `docker` group).

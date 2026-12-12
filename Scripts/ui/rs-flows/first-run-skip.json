@@ -13,6 +13,9 @@
    }
   },
   {
+   "expectUniqueIds": true
+  },
+  {
    "waitFor": "first-run.skip"
   },
   {
@@ -23,6 +26,15 @@
   },
   {
    "expectPage": "containers"
+  },
+  {
+   "note": "Nothing runs and Skip for Now: the window opens on Colima's default machine (stopped, with its own Start), not on an engine nobody chose (fr2 F1)."
+  },
+  {
+   "waitFor": "containers.machine-stopped"
+  },
+  {
+   "expectUniqueIds": true
   },
   {
    "quit": true

@@ -106,7 +106,7 @@ impl ContainersView {
         self.draw_screen(sc, window, cx)
     }
 
-    fn draw_screen(
+    pub(super) fn draw_screen(
         &mut self,
         sc: Screen,
         window: &mut Window,
@@ -143,9 +143,9 @@ impl ContainersView {
                 },
                 cx,
             ),
+            Go::Start => self.dispatch(ContainersAction::StartEngine, cx),
             // Install Colima is carried out by `screens::draw`; Switch host is only on the shell's notices.
-            Go::Start
-            | Go::Nothing
+            Go::Nothing
             | Go::InstallColima
             | Go::SwitchHost
             | Go::EnableKubernetes

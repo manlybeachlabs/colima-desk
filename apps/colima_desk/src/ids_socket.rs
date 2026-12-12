@@ -3,6 +3,7 @@
 //!
 //! * `ping` → `pong`
 //! * `snapshot` → `{"window":{"w","h","scale"},"page":"<id>","ids":[{"id","x","y","w","h","enabled","focused","text"}]}` from a fresh frame
+//!   (`duplicates`: the ids two elements drew in that frame; the runner's `expectUniqueIds` fails on any)
 //! * `press <id>` → `ok`, or `error: <words>`: a mouse move, press and release at the element's centre, sent into the window in this
 //!   process (no real input, no screen). The same press as a person's click reaches the element through GPUI's hit testing.
 //! * `key <chord>` → `ok` or `error: ...`: one key (`ctrl+1`, `down`, `enter`) sent into the window the same way.
@@ -50,6 +51,7 @@ fn snapshot_json(window: u64, w: &Window) -> String {
         "window": {"w": f32::from(b.size.width) / zoom, "h": f32::from(b.size.height) / zoom, "scale": w.scale_factor()},
         "page": page,
         "ids": list,
+        "duplicates": test_id::duplicate_ids(window),
     })
     .to_string()
 }

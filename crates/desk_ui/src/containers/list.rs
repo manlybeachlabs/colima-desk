@@ -247,8 +247,32 @@ impl ContainersView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        use desk_model::ErrorCode;
+        let target = self.state.target.get();
+        let id = target.as_ref().map(|t| t.as_str()).unwrap_or_default();
+        // A Colima machine that is stopped has its own Start (Skip for Now on a first run with nothing running lands here); another
+        // engine that does not answer is named, with what to do ("arcbox is not running", "Open arcbox, then Try Again").
+        let screen = if self.state.engine_starting {
+            Some(crate::screens::starting(
+                "containers.engine-starting",
+                &self.state.target_name(),
+            ))
+        } else if crate::screens::is_colima_machine(id) && e.code == ErrorCode::MachineNotRunning {
+            Some(crate::screens::stopped(
+                "containers.machine-stopped",
+                &self.state.target_name(),
+                "Docker runs inside this machine. Start it to see your containers.",
+            ))
+        } else if !crate::screens::is_colima_machine(id) && e.code == ErrorCode::DockerUnreachable {
+            Some(crate::screens::not_running("containers.engine-off", id))
+        } else {
+            None
+        };
+        if let Some(sc) = screen {
+            return self.draw_screen(sc, window, cx);
+        }
         let title = match e.code {
-            desk_model::ErrorCode::MachineNotRunning => "Machine is stopped".to_string(),
+            ErrorCode::MachineNotRunning => "Machine is stopped".to_string(),
             _ => e.message.clone(),
         };
         let hint = e

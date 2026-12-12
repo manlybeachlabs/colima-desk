@@ -568,3 +568,92 @@ fn case_shell_111_a_host_that_does_not_answer_gives_every_engine_page_the_unreac
         Reachability::Connecting
     ));
 }
+
+// ---- fr2: Skip for Now with nothing running (F1) and the switcher's words (F3) ----------------------------------------------------
+
+fn machine_ids(list: &[ConnectionStatus]) -> Vec<String> {
+    list.iter()
+        .map(|t| t.connection.id().as_str().to_string())
+        .collect()
+}
+
+/// A Docker engine of this computer that does not answer (arcbox), first in the list as the connections list has it.
+fn arcbox_down() -> ConnectionStatus {
+    ConnectionStatus {
+        connection: Connection::new(
+            "arcbox",
+            TargetKind::Docker {
+                endpoint: DockerEndpoint::Unix {
+                    path: "/Users/name/.arcbox/run/docker.sock".into(),
+                },
+            },
+        ),
+        reachability: Reachability::Unreachable {
+            error: DeskError::new(ErrorCode::DockerUnreachable, "Cannot reach Docker"),
+            since: Default::default(),
+        },
+        engine_version: None,
+        kube_version: None,
+        containers: None,
+        pods: None,
+        last_seen: None,
+    }
+}
+
+fn stopped(mut list: Vec<ConnectionStatus>) -> Vec<ConnectionStatus> {
+    for t in &mut list {
+        t.reachability = Reachability::Unreachable {
+            error: DeskError::machine_not_running("x"),
+            since: Default::default(),
+        };
+    }
+    list
+}
+
+/// Nothing answers and Colima has machines: the window opens on Colima's `default` (its page says it is stopped and has its own
+/// Start), never on a Docker engine nobody chose (arcbox, first in the list); with no `default`, the first machine; with no
+/// machine, the first engine.
+#[test]
+fn case_set_57_nothing_runs_the_window_opens_on_the_colima_default() {
+    let (s, _) = loaded_state("all-stopped");
+    let mut list = vec![arcbox_down()];
+    list.extend(stopped(s.targets));
+    let ids = machine_ids(&list);
+    assert!(
+        ids[0].starts_with("docker/") && ids.contains(&"colima/default".to_string()),
+        "{ids:?}"
+    );
+    assert_eq!(
+        shell::first_choice(&list),
+        Some(TargetId::colima("default")),
+        "{ids:?}"
+    );
+
+    list.retain(|t| t.connection.id() != TargetId::colima("default"));
+    let first_machine = list
+        .iter()
+        .find(|t| t.connection.id().as_str().starts_with("colima/"))
+        .map(|t| t.connection.id());
+    assert!(first_machine.is_some(), "{:?}", machine_ids(&list));
+    assert_eq!(shell::first_choice(&list), first_machine);
+
+    list.retain(|t| !t.connection.id().as_str().starts_with("colima/"));
+    assert_eq!(
+        shell::first_choice(&list),
+        Some(arcbox_down().connection.id())
+    );
+}
+
+/// The switcher's row never claims Docker runs while nothing does: Colima's machine by its name, or "Nothing running".
+#[test]
+fn case_set_63_the_switcher_does_not_claim_docker_while_nothing_runs() {
+    let (mut s, _) = loaded_state("all-stopped");
+    s.targets = stopped(s.targets);
+    s.target.set(shell::first_choice(&s.targets));
+    assert_eq!(s.current_row().line, "Colima · default");
+    s.targets = vec![arcbox_down()];
+    s.target.set(shell::first_choice(&s.targets));
+    let line = s.current_row().line;
+    assert_eq!(line, "Nothing running");
+    assert!(!line.contains("Docker") && !line.contains("Colima"));
+}

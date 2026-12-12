@@ -312,6 +312,7 @@ impl Render for VolumesView {
                     "volumes",
                     &error,
                     &machine,
+                    self.state.target.get(),
                     self.state.engine_starting,
                     &move |t| shared::send(&m2, Action::EngineOff(t), d),
                     shared::send(&me, Action::RetryTapped, d),
@@ -776,9 +777,16 @@ impl VolumesView {
                 ])
                 .into_any_element();
         }
-        let machine = shared::machine_name(self.state.target.get());
+        // "inside the machine default" only on a Colima machine; another engine or a host is named as it is called (fr2 sweep).
+        let on = match self.state.target.get() {
+            Some(t) if crate::screens::is_colima_machine(t.as_str()) => {
+                format!("inside the machine {}", shared::machine_name(Some(t)))
+            }
+            Some(t) => format!("on {}", desk_state::containers::target_name_of(&t)),
+            None => "inside the engine".to_string(),
+        };
         sheet = sheet.message(format!(
-            "A volume keeps container data inside the machine {machine}, apart from any container, so it survives when the container is deleted."
+            "A volume keeps container data {on}, apart from any container, so it survives when the container is deleted."
         ));
         let mut body = div().flex().flex_col().gap(px(metrics::S8)).child(
             FormCard::new().child(

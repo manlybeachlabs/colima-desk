@@ -375,15 +375,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         .overflow_hidden();
     // The line is `connection · engine · docker chip · count`. The count is whole or absent, never cut; when the line has no room the
     // connection part goes first, piece by piece (the chip, then the connection's name, then the engine), so "12 images" always reads.
-    let count = shell.slots.subtitle().filter(|_| !on_notice).map(|words| {
-        // The block is narrow when the sidebar is folded (the compact switcher stands before the title): the page's line gives up its
-        // trailing parts ("12 images · 3.5 GB" is "12 images") before it is cut.
-        let room = title_w;
-        let words = words.to_string();
-        gpui::SharedString::from(fit_count(&words, |w| {
-            text_width(window, w, TextStyle::Caption) + 2.0 <= room
-        }))
-    });
+    let raw_count = shell.slots.subtitle().filter(|_| !on_notice);
     let name = shell.root.shell.current_row().name;
     let picker = if follows_target {
         picker_label(shell, window, cx)
@@ -396,10 +388,6 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         None
     };
     let sep_w = text_width(window, "·", TextStyle::Caption) + 12.0;
-    let count_w = count
-        .as_ref()
-        .map(|w| text_width(window, w, TextStyle::Caption) + 2.0)
-        .unwrap_or(0.0);
     let name_w = if follows_target {
         text_width(window, &name, TextStyle::Caption) + 2.0
     } else {
@@ -414,6 +402,31 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
             };
             (text_width(window, &shown, TextStyle::Caption) + 30.0).min(120.0)
         })
+        .unwrap_or(0.0);
+    // The page's count gives up its trailing parts ("0 running · 8 stopped" is "0 running") before the connection part does, so a page
+    // with a longer count does not lose "This Mac ·" that its neighbours keep (fr2): the count is fitted to the room that is left after
+    // the connection's name and the engine label; only when its first part does not fit even then, to the whole room.
+    let count = raw_count.map(|words| {
+        let words = words.to_string();
+        let kept = if picker.is_some() && follows_target {
+            title_w - name_w - label_w - 2.0 * sep_w
+        } else {
+            0.0
+        };
+        let first = words.split(" · ").next().unwrap_or(&words).to_string();
+        let first_fits = text_width(window, &first, TextStyle::Caption) + 2.0 <= kept;
+        let room = if kept > 0.0 && first_fits {
+            kept
+        } else {
+            title_w
+        };
+        gpui::SharedString::from(fit_count(&words, |w| {
+            text_width(window, w, TextStyle::Caption) + 2.0 <= room
+        }))
+    });
+    let count_w = count
+        .as_ref()
+        .map(|w| text_width(window, w, TextStyle::Caption) + 2.0)
         .unwrap_or(0.0);
     let chip_w = chip.as_ref().map(|(_, w)| *w).unwrap_or(0.0);
     let (show_name, show_picker, show_chip) = subtitle_parts(

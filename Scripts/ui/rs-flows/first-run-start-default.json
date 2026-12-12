@@ -16,6 +16,9 @@
    "waitFor": "first-run.start"
   },
   {
+   "expectUniqueIds": true
+  },
+  {
    "note": "Nothing runs: Start default is the main button; pressing it starts the machine and the app opens on it."
   },
   {

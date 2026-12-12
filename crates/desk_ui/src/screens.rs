@@ -224,6 +224,22 @@ pub fn stopped(id: impl Into<String>, machine: &str, line: &str) -> Screen {
     }
 }
 
+/// A Docker engine that is not a Colima machine and does not answer: "arcbox is not running", "Open arcbox, then Try Again", and a Try
+/// Again that reads again. No Start: this app starts Colima's machines only, and never says "the machine" for another engine (fr2 F1).
+/// `target` is the page's target id (`docker/unix:///…/docker.sock`, `docker/ssh://…`).
+pub fn not_running(id: impl Into<String>, target: &str) -> Screen {
+    let (title, line) = desk_model::engine_names::not_running_words(target);
+    Screen {
+        primary: Some(("Try Again".into(), Go::Reload)),
+        ..Screen::plain(id, "power", &title, &line)
+    }
+}
+
+/// Is this target a Colima machine (`colima/<name>`)? Only those are started by the app and called "the machine".
+pub fn is_colima_machine(target: &str) -> bool {
+    target.starts_with("colima/")
+}
+
 /// "Starting <machine>…" with its working line.
 pub fn starting(id: impl Into<String>, machine: &str) -> Screen {
     Screen {

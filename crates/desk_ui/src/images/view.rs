@@ -438,6 +438,7 @@ impl ImagesView {
             "images",
             &error,
             &machine,
+            self.state.target.get(),
             self.state.engine_starting,
             &move |t| send(&m2, Action::EngineOff(t), d),
             send(me, Action::RefreshTapped, d),

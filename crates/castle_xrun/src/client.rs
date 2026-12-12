@@ -51,6 +51,8 @@ pub struct Snapshot {
     pub scale: f64,
     pub page: String,
     pub ids: Vec<Entry>,
+    /// The ids two elements drew in this frame (empty when every id is unique).
+    pub duplicates: Vec<String>,
 }
 
 impl Snapshot {
@@ -77,6 +79,15 @@ pub fn parse_snapshot(text: &str) -> Result<Snapshot, String> {
             .get("ids")
             .and_then(|i| i.as_array())
             .map(|a| a.iter().filter_map(Entry::from_json).collect())
+            .unwrap_or_default(),
+        duplicates: v
+            .get("duplicates")
+            .and_then(|i| i.as_array())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|d| d.as_str().map(str::to_string))
+                    .collect()
+            })
             .unwrap_or_default(),
     })
 }
