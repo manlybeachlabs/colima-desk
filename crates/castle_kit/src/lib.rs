@@ -18,6 +18,7 @@ pub mod focus_areas;
 pub mod focus_ring;
 pub mod fold;
 pub mod forms;
+pub mod glass;
 pub mod glide;
 pub mod hover_fade;
 pub mod icon;
@@ -124,7 +125,7 @@ pub use text_segmented::{
 pub use theme::{rgba_of, Theme, ThemeExt};
 pub use toast::toast;
 pub use toolbar_button::{
-    bare_toolbar_button, label_button_width, toolbar_icon_button, toolbar_label_button, BARE_GLYPH,
+    bare_toolbar_button, label_button_width, toolbar_icon_button, toolbar_icon_button_over, toolbar_label_button, BARE_GLYPH,
     BARE_SIDE,
 };
 pub use tooltip::{Align as TooltipAlign, Tooltip};

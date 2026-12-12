@@ -11,6 +11,8 @@ pub mod alerts;
 pub mod app;
 pub mod args;
 pub mod env;
+pub mod frame_log;
+pub mod glass;
 pub mod ids_socket;
 pub mod live;
 pub mod menus;

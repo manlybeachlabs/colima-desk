@@ -3,4 +3,5 @@
 //! One small module and no Swift in the build: the bridge of D-050 stays for what only Swift's APIs give (Keychain, notifications).
 
 pub mod dock;
+pub mod glass;
 pub mod tray;

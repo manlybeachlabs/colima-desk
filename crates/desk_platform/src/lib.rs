@@ -4,6 +4,7 @@
 //! [`host`] is the one neutral door the app uses (it picks the system's services); [`tray`] holds the tray's data, the same everywhere.
 
 pub mod font;
+pub mod glass;
 pub mod host;
 #[cfg(target_os = "linux")]
 pub mod linux;
