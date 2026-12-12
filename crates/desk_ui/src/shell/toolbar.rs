@@ -11,6 +11,7 @@
 //! `toolbar.engine.manage`.
 
 use super::{act_on_enter, dot_tone, sidebar, slug, Shell};
+use castle_kit::symbols::Weight;
 use castle_kit::text_fit::text_width;
 use castle_kit::toolbar::{toolbar_cluster, ToolbarSpec};
 use castle_kit::{
@@ -192,11 +193,16 @@ fn picker_label(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
                 .text_color(theme.color(&color::TEXT2))
                 .child(name.clone()),
         )
-        .child(icon(
-            "chevron-down",
-            metrics::icon::CHEVRON,
-            theme.color(&color::TEXT3),
-        ))
+        .child(
+            // `compactLabel`'s chevron: 8 bold in text3.
+            icon(
+                "chevron-down",
+                metrics::icon::CHEVRON,
+                theme.color(&color::TEXT3),
+            )
+            .point(8.0)
+            .weight(Weight::Bold),
+        )
         .on_click(cx.listener(|s, _, _, cx| s.act(ShellAction::PickerTapped, cx)));
     let el = with_focus_ring(el, id, 4.0, false, false, &theme, window, cx);
     let el = act_on_enter(
@@ -638,7 +644,8 @@ fn open_window_button(shell: &Shell, window: &mut Window, cx: &mut Context<Shell
     let can = shell.root.shell.target_id().is_some();
     toolbar_icon_button(
         "toolbar-open-window",
-        "arrow-up-right",
+        // Swift's `macwindow.badge.plus`; the part before the colon is the Lucide drawing.
+        "arrow-up-right:macwindow.badge.plus",
         false,
         1.0,
         &theme,
@@ -717,7 +724,12 @@ fn menu_row(
             )
         })
         .child(div().w(px(14.0)).flex_none().when(checked, |d| {
-            d.child(icon("check", 14.0, theme.color(&color::ACCENT)))
+            // MachineRow's `checkmark`: caption semibold in the accent.
+            d.child(
+                icon("check", 14.0, theme.color(&color::ACCENT))
+                    .point(11.0)
+                    .weight(Weight::Semibold),
+            )
         }))
         .when(has_use, |d| {
             d.child(div().w(px(92.0)).flex_none().children(use_slot))
@@ -754,7 +766,11 @@ fn footer_row(
     let theme = cx.theme();
     menu_row(
         id.to_string(),
-        icon(glyph, 14.0, theme.color(&color::TEXT2)).into_any_element(),
+        // `IconLabel` (PickerRow): the body size, medium.
+        icon(glyph, 14.0, theme.color(&color::TEXT2))
+            .point(13.0)
+            .weight(Weight::Medium)
+            .into_any_element(),
         title.to_string(),
         None,
         None,

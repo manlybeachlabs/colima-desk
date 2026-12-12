@@ -376,7 +376,12 @@ impl ContainersView {
                 .rounded(px(metrics::RADIUS_CONTROL))
                 .cursor_pointer()
                 .hover(|d| d.bg(theme.color(&color::HOVER)))
-                .child(castle_kit::icon("copy", 14.0, theme.color(&color::ACCENT)))
+                // CopyButton, icon only: `doc.on.doc` at the body size, medium.
+                .child(
+                    castle_kit::icon("copy", 14.0, theme.color(&color::ACCENT))
+                        .point(13.0)
+                        .weight(castle_kit::symbols::Weight::Medium),
+                )
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.dispatch(
                         ContainersAction::Copy {

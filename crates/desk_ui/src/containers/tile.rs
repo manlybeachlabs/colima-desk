@@ -1,6 +1,7 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
 //! The coloured tile of a container (a colour and a glyph from its image) and the stack of a Compose project (a colour from its name).
 
+use castle_kit::symbols::Weight;
 use castle_kit::{icon, status_dot, Theme, Tone};
 use castle_tokens::metrics;
 use desk_model::{Container, ContainerHealth, ContainerState};
@@ -51,6 +52,19 @@ pub fn glyph_of(image: &str) -> &'static str {
     }
 }
 
+/// The SF Symbol of an image (`ContainersListModel.imageSymbol`): the Mac draws this one where [`glyph_of`] is the Lucide drawing.
+pub fn symbol_of_image(image: &str) -> &'static str {
+    match image_name(image) {
+        "postgres" | "mysql" | "mariadb" | "mongo" => "cylinder.split.1x2",
+        "redis" | "memcached" => "bolt.horizontal",
+        "nginx" | "httpd" | "caddy" | "traefik" => "globe",
+        "node" | "python" | "ruby" | "golang" => "chevron.left.forwardslash.chevron.right",
+        "prometheus" | "grafana" => "chart.xyaxis.line",
+        "ubuntu" | "alpine" | "debian" | "busybox" => "terminal",
+        _ => "shippingbox",
+    }
+}
+
 /// The tone of the state dot (`ContainersListModel.tone`): green running, orange when unhealthy or paused, blue restarting, red dead.
 pub fn tone_of(c: &Container) -> Tone {
     match c.state {
@@ -75,7 +89,13 @@ pub fn container_tile(c: &Container, theme: &Theme) -> Div {
         .flex()
         .items_center()
         .justify_center()
-        .child(icon(glyph_of(&c.image), 16.0, gpui::white()))
+        // OutlineRow's tile: the symbol at 14, semibold, white.
+        .child(
+            icon(glyph_of(&c.image), 16.0, gpui::white())
+                .symbol(symbol_of_image(&c.image))
+                .point(14.0)
+                .weight(Weight::Semibold),
+        )
         .child(
             status_dot(tone_of(c), 10.0, theme)
                 .absolute()
@@ -94,7 +114,13 @@ pub fn project_stack(name: &str) -> Div {
         .flex()
         .items_center()
         .justify_center()
-        .child(icon("layers", 24.0, project_hue(name)))
+        // OutlineRow's project mark: `square.stack.3d.up.fill`, 19 regular, hierarchical.
+        .child(
+            icon("layers:square.stack.3d.up.fill", 24.0, project_hue(name))
+                .point(19.0)
+                .weight(Weight::Regular)
+                .hierarchical(),
+        )
 }
 
 #[cfg(test)]

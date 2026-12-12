@@ -2,6 +2,7 @@
 //! The sheets of the page: the remove question and the New Container sheet.
 
 use super::page::{ContainersView, NewUi, SheetKind};
+use castle_kit::symbols::Weight;
 use castle_kit::{
     forms::{FormCard, Picker, SheetRow, ToggleRow},
     icon,
@@ -265,7 +266,12 @@ fn add_row(
         .px(px(metrics::S16))
         .min_h(px(36.0))
         .cursor_pointer()
-        .child(icon("plus", 12.0, theme.color(&color::ACCENT)))
+        // NewContainerSheet's addButton: `plus` caption semibold.
+        .child(
+            icon("plus", 12.0, theme.color(&color::ACCENT))
+                .point(11.0)
+                .weight(Weight::Semibold),
+        )
         .child(
             text_style(div(), TextStyle::Body)
                 .text_color(theme.color(&color::ACCENT))
@@ -518,7 +524,11 @@ fn new_sheet(
                 window,
                 cx,
             ),
-            icon("arrow-right", 12.0, theme.color(&color::TEXT2)).into_any_element(),
+            // `arrow.right` in caption size.
+            icon("arrow-right", 12.0, theme.color(&color::TEXT2))
+                .point(11.0)
+                .weight(Weight::Regular)
+                .into_any_element(),
             boxed(
                 &cont,
                 format!("containers.new.port-{i}-container"),
@@ -837,7 +847,12 @@ fn remove_button(
         .rounded(px(metrics::RADIUS_CONTROL))
         .cursor_pointer()
         .hover(|d| d.bg(theme.color(&color::HOVER)))
-        .child(icon("circle-minus", 14.0, theme.color(&color::TEXT2)))
+        // removeButton: a bare `minus.circle` (the body size, regular).
+        .child(
+            icon("circle-minus", 14.0, theme.color(&color::TEXT2))
+                .point(13.0)
+                .weight(Weight::Regular),
+        )
         .on_click(move |_: &ClickEvent, window, cx| {
             view.update(cx, |this, cx| {
                 f(this, window, cx);

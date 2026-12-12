@@ -4,6 +4,7 @@
 use super::ui;
 use crate::runtime::EffectRunner;
 use crate::PageEnv;
+use castle_kit::symbols::Weight;
 use castle_kit::{
     forms::{ChoiceRow, FormRow, PathRow, Picker, PickerOption, SliderRow, ToggleRow},
     pill, scroll_area,
@@ -402,15 +403,23 @@ impl SettingsView {
                         d.hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
                     })
                     .cursor_pointer()
-                    .child(castle_kit::icon(
-                        pane.icon(),
-                        16.0,
-                        theme.color(if selected {
-                            &color::ACCENT_INK
-                        } else {
-                            &color::ACCENT
-                        }),
-                    ))
+                    // SidebarRow: the callout size, regular. Docker's symbol is Swift's `SettingsFeature.Pane.symbol`.
+                    .child(
+                        castle_kit::icon(
+                            match pane {
+                                Pane::Docker => "plug:externaldrive.connected.to.line.below",
+                                _ => pane.icon(),
+                            },
+                            16.0,
+                            theme.color(if selected {
+                                &color::ACCENT_INK
+                            } else {
+                                &color::ACCENT
+                            }),
+                        )
+                        .point(15.0)
+                        .weight(Weight::Regular),
+                    )
                     .child(
                         text_style(div(), TextStyle::Body)
                             .when(selected, |d| d.font_weight(gpui::FontWeight::SEMIBOLD))

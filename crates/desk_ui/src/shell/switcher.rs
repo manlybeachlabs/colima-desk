@@ -9,6 +9,7 @@
 //! SSH host…" row), `shell.switcher.show-all`, `shell.switcher.add-host`, `shell.switcher.manage`, `shell.switcher.retry`.
 
 use super::{act_on_enter, keys, sidebar, slug, Shell};
+use castle_kit::symbols::Weight;
 use castle_kit::{
     icon, status_dot, test_id::TestIdExt as _, text_field::text_field, text_style, with_focus_ring,
     Button, ButtonRole, ButtonSize, ThemeExt as _, Tone,
@@ -161,7 +162,20 @@ pub fn button(
                     )
                 }),
         )
-        .child(icon("chevrons-up-down", 12.0, theme.color(&color::TEXT3)))
+        .child(
+            // Swift's picker label ends in `chevron.down`: caption semibold; the compact label's is 8 bold in text3.
+            icon(
+                "chevrons-up-down:chevron.down",
+                12.0,
+                theme.color(&color::TEXT3),
+            )
+            .point(if compact { 8.0 } else { 11.0 })
+            .weight(if compact {
+                Weight::Bold
+            } else {
+                Weight::Semibold
+            }),
+        )
         .on_click(cx.listener(|s, _, _, cx| s.act(ShellAction::SwitcherTapped, cx)));
     let el = with_focus_ring(el, id, 10.0, false, false, &theme, window, cx);
     let el = act_on_enter(
@@ -223,12 +237,14 @@ fn row_view(
         .when(!highlighted, |d| {
             d.hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
         })
-        .child(
-            div()
-                .w(px(14.0))
-                .flex_none()
-                .when(row.checked, |d| d.child(icon("check", 14.0, ink))),
-        )
+        .child(div().w(px(14.0)).flex_none().when(row.checked, |d| {
+            // MachineRow's `checkmark`: caption semibold.
+            d.child(
+                icon("check", 14.0, ink)
+                    .point(11.0)
+                    .weight(Weight::Semibold),
+            )
+        }))
         .child(
             div()
                 .relative()
