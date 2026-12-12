@@ -398,14 +398,15 @@ impl CommandsView {
                     .test_id("commands.docker-waiting")
                     .text("Waiting"),
             ),
-            GetStarted::Differs { machine, .. } => sentence.child(ui::small_button(
-                "commands.docker-use",
-                &format!("Use {machine} for docker"),
-                ButtonRole::Secondary,
-                window,
-                cx,
-                send(this, A::UseForDockerTapped),
-            )),
+            GetStarted::Differs { machine, .. } | GetStarted::Elsewhere { machine, .. } => sentence
+                .child(ui::small_button(
+                    "commands.docker-use",
+                    &format!("Use {machine} for docker"),
+                    ButtonRole::Secondary,
+                    window,
+                    cx,
+                    send(this, A::UseForDockerTapped),
+                )),
         };
         let mut col = div()
             .flex()

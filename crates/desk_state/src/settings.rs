@@ -165,6 +165,13 @@ impl SettingsState {
             .filter(|c| machine_of_context(&c.name).is_some())
             .collect()
     }
+    /// The engine docker commands go to when it is not a Colima machine ("kiri", "OrbStack", "Docker").
+    pub fn docker_engine_name(&self) -> Option<String> {
+        self.contexts
+            .iter()
+            .find(|c| c.is_current && machine_of_context(&c.name).is_none())
+            .map(|c| desk_model::engine_names::engine_of_context(&c.name))
+    }
     /// docker commands go to a context that is not a Colima machine: the pane says "Not Colima", read only.
     pub fn docker_not_colima(&self) -> bool {
         self.contexts

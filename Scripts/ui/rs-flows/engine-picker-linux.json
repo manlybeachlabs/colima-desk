@@ -1,0 +1,95 @@
+{
+ "name": "engine-picker-linux",
+ "tags": [
+  "shell",
+  "engines",
+  "linux"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "engines-picker-linux",
+    "page": "first_run",
+    "appearance": "light"
+   }
+  },
+  {
+   "note": "The same on a Linux host."
+  },
+  {
+   "expectPage": "containers"
+  },
+  {
+   "waitFor": "toolbar.engine"
+  },
+  {
+   "expectText": {
+    "id": "toolbar.engine",
+    "text": "kiri"
+   }
+  },
+  {
+   "press": "toolbar.engine"
+  },
+  {
+   "waitFor": "toolbar.engine.menu"
+  },
+  {
+   "note": "One row per engine, by its name and state word: the machine (Colima default, stopped), arcbox and orbstack (not running), kiri (running). The colima context is the machine, not a row of its own; no row says Not Colima."
+  },
+  {
+   "expectText": {
+    "id": "toolbar.engine.default",
+    "text": "default \u00b7 Stopped"
+   }
+  },
+  {
+   "expectText": {
+    "id": "toolbar.engine.arcbox",
+    "text": "arcbox \u00b7 Not running"
+   }
+  },
+  {
+   "expectText": {
+    "id": "toolbar.engine.kiri",
+    "text": "kiri \u00b7 Running"
+   }
+  },
+  {
+   "expectText": {
+    "id": "toolbar.engine.orbstack",
+    "text": "OrbStack \u00b7 Not running"
+   }
+  },
+  {
+   "expectAbsent": "toolbar.engine.colima"
+  },
+  {
+   "expectUniqueIds": true
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectAbsent": "toolbar.engine.menu"
+  },
+  {
+   "note": "The switcher's row for this computer names the engine the window is on, as its line does (kiri), not Colima."
+  },
+  {
+   "press": "shell.switcher"
+  },
+  {
+   "waitFor": "shell.switcher.computer"
+  },
+  {
+   "expectText": {
+    "id": "shell.switcher.computer",
+    "contains": "\u00b7 kiri"
+   }
+  },
+  {
+   "quit": true
+  }
+ ]
+}

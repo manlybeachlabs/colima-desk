@@ -20,7 +20,8 @@ use castle_kit::{
 };
 use castle_tokens::{color, metrics, TextStyle};
 use desk_state::shell::{
-    reachability_words, DockerChip, DockerPopoverAction, PickerAction, ShellAction, ShellPage,
+    engine_name, engine_state_words, DockerChip, DockerPopoverAction, PickerAction, ShellAction,
+    ShellPage,
 };
 use desk_state::PresentationAction;
 use gpui::{div, prelude::*, px, AnyElement, Context, ElementId, FontWeight, SharedString, Window};
@@ -55,8 +56,8 @@ pub fn engine_words(shell: &Shell) -> Option<(String, Tone, Option<String>)> {
         .computer_engines()
         .any(|t| matches!(t.connection.kind, desk_model::TargetKind::Colima { .. }));
     let t = s.selected().filter(|_| has_machine)?;
-    let note = (!t.reachability.is_reachable()).then(|| reachability_words(t));
-    Some((t.connection.name.clone(), dot_tone(t), note))
+    let note = (!t.reachability.is_reachable()).then(|| engine_state_words(t));
+    Some((engine_name(t), dot_tone(t), note))
 }
 
 fn docker_tag(words: &str, theme: &castle_kit::Theme) -> gpui::Div {
@@ -861,14 +862,11 @@ fn picker_panel(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
             let machine = matches!(t.connection.kind, desk_model::TargetKind::Colima { .. });
             (
                 t.connection.id(),
-                t.connection.name.clone(),
+                engine_name(t),
                 dot_tone(t),
-                if machine {
-                    reachability_words(t)
-                } else {
-                    "Not Colima".to_string()
-                },
-                machine_uses_docker(&state, &t.connection.kind),
+                engine_state_words(t),
+                machine_uses_docker(&state, &t.connection.kind)
+                    || (!machine && state.docker.engine() == Some(engine_name(t).as_str())),
                 t.reachability.is_reachable() && machine,
             )
         })
@@ -919,7 +917,10 @@ fn picker_panel(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
         ));
     }
     // Docker goes to another app: its own row with [Use <machine>].
-    if state.docker == desk_state::shell::DockerTarget::Other {
+    if matches!(
+        state.docker,
+        desk_state::shell::DockerTarget::Other | desk_state::shell::DockerTarget::Engine(_)
+    ) {
         if let Some(picked) = state.picked_machine().map(str::to_string) {
             let can = state.picked_can_serve_docker();
             body = body.child(
@@ -934,7 +935,10 @@ fn picker_panel(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
                         text_style(div(), TextStyle::Body)
                             .flex_1()
                             .text_color(theme.color(&color::TEXT))
-                            .child("Not Colima"),
+                            .child(match state.docker.engine() {
+                                Some(engine) => format!("docker goes to {engine}"),
+                                None => "Not Colima".to_string(),
+                            }),
                     )
                     .child(
                         Button::new("toolbar-engine-use-other", ButtonRole::Secondary)

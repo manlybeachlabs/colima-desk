@@ -115,12 +115,39 @@ pub fn colima_machine_of_context(name: &str) -> Option<String> {
     }
 }
 
+/// The machine whose socket this is: `~/.colima/default/docker.sock` is `default`, `<COLIMA_HOME>/work/docker.sock` is `work` (a socket
+/// in a folder named `colima` or `.colima`, one folder per machine). `None` for any other path.
+pub fn colima_machine_of_socket(path: &str) -> Option<String> {
+    let path = path.strip_prefix("unix://").unwrap_or(path);
+    let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+    match parts.as_slice() {
+        [.., home, machine, "docker.sock"]
+            if matches!(*home, "colima" | ".colima") && !machine.is_empty() =>
+        {
+            Some((*machine).to_string())
+        }
+        _ => None,
+    }
+}
+
 /// The Docker context Colima writes for a machine.
 pub fn colima_context_of(machine: &str) -> String {
     if machine == "default" {
         "colima".into()
     } else {
         format!("colima-{machine}")
+    }
+}
+
+/// What a Docker context that is not a Colima machine's is called by its name alone: `orbstack` is OrbStack, `desktop-linux` Docker
+/// Desktop, `default` Docker, else the name itself ("kiri", "arcbox").
+pub fn engine_of_context(name: &str) -> String {
+    match kind_of_context(name) {
+        Some(EngineKind::Colima) | None if name.is_empty() || name == "default" => {
+            EngineKind::Docker.title().to_string()
+        }
+        Some(EngineKind::Colima) | None => name.to_string(),
+        Some(kind) => kind.title().to_string(),
     }
 }
 
@@ -344,6 +371,23 @@ mod tests {
             n("/home/me/docker.sock"),
             (EngineKind::Docker, "Docker".into())
         );
+    }
+
+    #[test]
+    fn a_colima_socket_names_its_machine() {
+        assert_eq!(
+            colima_machine_of_socket("unix:///Users/me/.colima/default/docker.sock"),
+            Some("default".into())
+        );
+        assert_eq!(
+            colima_machine_of_socket("/tmp/dk-x/colima/work/docker.sock"),
+            Some("work".into())
+        );
+        assert_eq!(
+            colima_machine_of_socket("/Users/me/.kiri/run/docker.sock"),
+            None
+        );
+        assert_eq!(colima_machine_of_socket("/var/run/docker.sock"), None);
     }
 
     #[test]

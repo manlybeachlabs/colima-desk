@@ -272,7 +272,8 @@ fn reconcile_docker_desktop() {
 
 /// FAKE_EXTRA_CONTEXTS=kiri:running,arcbox,orbstack: more Docker contexts in the private DOCKER_CONFIG, as the owner's computer has (OrbStack, Kiri,
 /// ArcBox next to Colima). Each name gets a context on `<folder>/extra/<name>/docker.sock`; one marked `:running` gets a fake dockerd there
-/// (the `busy-20` world's `default` engine), the others have a context and nothing answering. Names are made of letters, digits, `-` and `_`.
+/// (the `busy-20` world's `default` engine), the others have a context and nothing answering. `colima` (or `colima-<machine>`) is Colima's
+/// own context for that machine: it points at the machine's socket in COLIMA_HOME and starts nothing. Names are made of letters, digits, `-` and `_`.
 fn reconcile_extra_contexts() {
     let Some(list) = env("FAKE_EXTRA_CONTEXTS") else {
         return;
@@ -293,16 +294,24 @@ fn reconcile_extra_contexts() {
         {
             continue;
         }
+        // `colima` and `colima-<machine>` are Colima's own context names: the context points at that machine's socket in COLIMA_HOME,
+        // as the one Colima writes does (the machine's socket is there while it runs; nothing is started here).
+        let machine = match name {
+            "colima" => Some("default"),
+            n => n.strip_prefix("colima-").filter(|m| !m.is_empty()),
+        };
         let dir = base.join(name);
-        let socket = dir.join("docker.sock");
-        let _ = fs::create_dir_all(&dir);
+        let socket = match (machine, private_dir("COLIMA_HOME", ".colima")) {
+            (Some(m), Some(home)) => home.join(m).join("docker.sock"),
+            _ => dir.join("docker.sock"),
+        };
         let folder = context_dir(&cfg, name);
-        if !folder.join("meta.json").exists() {
-            let _ = fs::create_dir_all(&folder);
-            let meta = serde_json::json!({"Name": name, "Metadata": {"Description": name},
-                "Endpoints": {"docker": {"Host": format!("unix://{}", socket.display()), "SkipTLSVerify": false}}});
-            let _ = fs::write(folder.join("meta.json"), meta.to_string());
+        if machine.is_some() {
+            write_extra_context_meta(&folder, name, &socket);
+            continue;
         }
+        let _ = fs::create_dir_all(&dir);
+        write_extra_context_meta(&folder, name, &socket);
         if !running {
             continue;
         }
@@ -338,6 +347,17 @@ fn reconcile_extra_contexts() {
             sleep_ms(50);
         }
     }
+}
+
+/// The context `name` on `socket`, written once.
+fn write_extra_context_meta(folder: &Path, name: &str, socket: &Path) {
+    if folder.join("meta.json").exists() {
+        return;
+    }
+    let _ = fs::create_dir_all(folder);
+    let meta = serde_json::json!({"Name": name, "Metadata": {"Description": name},
+        "Endpoints": {"docker": {"Host": format!("unix://{}", socket.display()), "SkipTLSVerify": false}}});
+    let _ = fs::write(folder.join("meta.json"), meta.to_string());
 }
 
 // ---- Docker contexts (private DOCKER_CONFIG only) ----

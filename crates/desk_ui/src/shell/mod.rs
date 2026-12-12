@@ -55,6 +55,8 @@ pub const STATES: &[&str] = &[
     "chip-open",
     "picker-open",
     "picker-other-app",
+    // docker commands go to kiri (a named engine that is not a Colima machine): the picker open (`--world engines-picker`).
+    "picker-docker-kiri",
     "picker-differs-open",
     "picker-creating",
     "chip-same",
@@ -720,6 +722,10 @@ impl Shell {
             "chip-open" | "picker-open" => self.dispatch(ShellAction::PickerTapped, cx),
             "picker-other-app" => {
                 docker(self, DockerTarget::Other, cx);
+                self.dispatch(ShellAction::PickerTapped, cx);
+            }
+            "picker-docker-kiri" => {
+                docker(self, DockerTarget::from_context("kiri"), cx);
                 self.dispatch(ShellAction::PickerTapped, cx);
             }
             "picker-differs-open" => {

@@ -421,3 +421,41 @@ fn case_fkc_12_extra_contexts_are_written_and_the_running_one_answers() {
             .status();
     }
 }
+
+/// Owner round R05 (fr5): `colima` in FAKE_EXTRA_CONTEXTS is Colima's own context for the default machine: it points at the machine's
+/// socket in COLIMA_HOME and starts nothing, so a computer with Colima, OrbStack, Kiri and ArcBox has the contexts the owner's Mac has.
+#[test]
+fn case_fkc_13_the_colima_context_points_at_the_machines_socket() {
+    let home = Home::new();
+    let out = home.colima_env(
+        "busy-20",
+        &["list", "--json"],
+        &[("FAKE_EXTRA_CONTEXTS", "colima,colima-work,arcbox")],
+    );
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let meta = home.0.join("docker/contexts/meta");
+    let hosts: std::collections::BTreeMap<String, String> = std::fs::read_dir(&meta)
+        .unwrap()
+        .flatten()
+        .filter_map(|e| std::fs::read_to_string(e.path().join("meta.json")).ok())
+        .filter_map(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .filter_map(|v| {
+            Some((
+                v["Name"].as_str()?.to_string(),
+                v["Endpoints"]["docker"]["Host"].as_str()?.to_string(),
+            ))
+        })
+        .collect();
+    let colima = home.0.join("colima");
+    assert_eq!(
+        hosts["colima-work"],
+        format!("unix://{}/work/docker.sock", colima.display())
+    );
+    // The `colima` context may also be the one the machine's own start writes: either way it is on the machine's socket.
+    assert_eq!(
+        hosts["colima"],
+        format!("unix://{}/default/docker.sock", colima.display())
+    );
+    assert!(hosts["arcbox"].contains("/extra/arcbox/docker.sock"));
+    assert!(!home.0.join("extra/colima").exists());
+}
