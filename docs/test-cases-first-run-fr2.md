@@ -2,7 +2,7 @@
 
 The defects the coordinator's explore test of fr1 found: Skip for Now landed on an engine nobody chose, two Colima rows shared one test id, the
 sidebar switcher claimed Docker while nothing runs, and a stopped non-Colima engine was told "Start the machine". The ids CASE-SET-57, 62, 63 and 65
-are the settings spec's (first run); these rows hold them until `docs/test-cases-settings.md` lists them.
+are the settings spec's (first run); `docs/test-cases-settings.md` lists them now (with their priorities); these rows keep the job's own record.
 
 | Id | Title | Priority | Test name |
 |---|---|---|---|
