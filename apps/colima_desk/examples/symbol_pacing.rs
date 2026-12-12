@@ -134,7 +134,30 @@ fn main() {
         t.elapsed().as_secs_f64() * 1000.0
     };
 
+    if !lucide {
+        // What macOS costs for one symbol, asked directly 40 times (the first draw of a page pays this once per distinct symbol).
+        let t = Instant::now();
+        for i in 0..40 {
+            let name = ["arrow.clockwise", "trash", "plus", "magnifyingglass"][i % 4];
+            desk_platform::symbols::draw(&desk_platform::symbols::Draw {
+                name,
+                point: 13.0 + i as f32 * 0.1,
+                weight: 0.0,
+                scale: 2,
+                paint: desk_platform::symbols::Paint::Monochrome([0.1, 0.1, 0.1, 1.0]),
+                box_size: 24.0,
+                pixel_scale: 2.0,
+                rotation: 0.0,
+            })
+            .expect("symbol");
+        }
+        println!(
+            "macOS draws 40 symbols in {:.2} ms",
+            t.elapsed().as_secs_f64() * 1000.0
+        );
+    }
     let (page, _) = open(&mut cx, true);
+    castle_kit::symbols::clear_cache();
     let cold = draw(&mut cx, page);
     let warm: Vec<f64> = (0..20).map(|_| draw(&mut cx, page)).collect();
     println!(

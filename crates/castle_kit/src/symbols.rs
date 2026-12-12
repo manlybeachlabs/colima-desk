@@ -178,6 +178,9 @@ pub fn clear_cache() {
     if let Ok(mut c) = cache().lock() {
         c.clear();
     }
+    if let Ok(mut m) = masks().lock() {
+        m.clear();
+    }
 }
 
 /// How many bitmaps are held (tests, the speed check).
@@ -185,11 +188,60 @@ pub fn cached() -> usize {
     cache().lock().map(|c| c.len()).unwrap_or(0)
 }
 
-/// How many requests reached the provider (a miss of the cache), for the speed check.
+/// How many requests reached the provider (a miss of both caches), for the speed check.
 pub fn draws() -> usize {
     DRAWS.load(std::sync::atomic::Ordering::Relaxed)
 }
 static DRAWS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// What a monochrome symbol's coverage costs to draw: the platform rasterises it once per (symbol, size, weight, scale, box) and the kit
+/// tints that mask for each colour (a hover, a dark appearance), which is a pass over a few thousand pixels, not another trip to the system.
+type Masks = Mutex<HashMap<Key, Option<Arc<SymbolBitmap>>>>;
+
+fn masks() -> &'static Masks {
+    static MASKS: OnceLock<Masks> = OnceLock::new();
+    MASKS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// The coverage (premultiplied black, so only its alpha counts) of a monochrome request, from the platform or from the mask cache.
+fn mask(provider: &Arc<dyn SymbolProvider>, request: &SymbolRequest) -> Option<Arc<SymbolBitmap>> {
+    let mut black = request.clone();
+    black.mode = Mode::Monochrome([0.0, 0.0, 0.0, 1.0]);
+    let key = Key::of(&black);
+    if let Some(hit) = masks().lock().ok()?.get(&key) {
+        return hit.clone();
+    }
+    DRAWS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let made = provider.draw(&black).map(Arc::new);
+    let mut m = masks().lock().ok()?;
+    if m.len() >= CACHE_LIMIT {
+        m.clear();
+    }
+    m.insert(key, made.clone());
+    made
+}
+
+/// `mask` in `colour`: premultiplied BGRA, every pixel the colour scaled by the mask's alpha.
+fn tint(mask: &SymbolBitmap, colour: Srgba) -> SymbolBitmap {
+    let a = colour[3].clamp(0.0, 1.0);
+    let channel = |v: f32| (v.clamp(0.0, 1.0) * a * 255.0).round();
+    let (b, g, r) = (channel(colour[2]), channel(colour[1]), channel(colour[0]));
+    let mut bgra = Vec::with_capacity(mask.bgra.len());
+    for px in mask.bgra.chunks_exact(4) {
+        let coverage = f32::from(px[3]) / 255.0;
+        bgra.extend_from_slice(&[
+            (b * coverage).round() as u8,
+            (g * coverage).round() as u8,
+            (r * coverage).round() as u8,
+            (f32::from(px[3]) * a).round() as u8,
+        ]);
+    }
+    SymbolBitmap {
+        width: mask.width,
+        height: mask.height,
+        bgra,
+    }
+}
 
 /// The picture of `request`, drawn at most once per (symbol, size, weight, colour, scale). `None` when there is no provider or the
 /// system has no such symbol.
@@ -199,8 +251,14 @@ pub fn image(request: &SymbolRequest) -> Option<Arc<gpui::RenderImage>> {
     if let Some(hit) = cache().lock().ok()?.get(&key) {
         return hit.clone();
     }
-    DRAWS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let made = provider.draw(request).and_then(|bmp| {
+    let bitmap = match request.mode {
+        Mode::Monochrome(colour) => mask(&provider, request).map(|m| tint(&m, colour)),
+        _ => {
+            DRAWS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            provider.draw(request)
+        }
+    };
+    let made = bitmap.and_then(|bmp| {
         let buffer = image::RgbaImage::from_raw(bmp.width, bmp.height, bmp.bgra)?;
         Some(Arc::new(gpui::RenderImage::new(vec![image::Frame::new(
             buffer,
@@ -218,4 +276,26 @@ pub fn image(request: &SymbolRequest) -> Option<Arc<gpui::RenderImage>> {
 pub fn srgba(c: Hsla) -> Srgba {
     let c = Rgba::from(c);
     [c.r, c.g, c.b, c.a]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tinting_a_mask_scales_the_colour_by_its_coverage() {
+        let mask = SymbolBitmap {
+            width: 2,
+            height: 1,
+            // Premultiplied black: full coverage, then half.
+            bgra: vec![0, 0, 0, 255, 0, 0, 0, 128],
+        };
+        let out = tint(&mask, [1.0, 0.5, 0.0, 1.0]);
+        // BGRA: red 255, green 128, blue 0 at full coverage; half of each at half.
+        assert_eq!(&out.bgra[0..4], &[0, 128, 255, 255]);
+        assert_eq!(&out.bgra[4..8], &[0, 64, 128, 128]);
+        // A translucent colour scales the alpha too.
+        let faint = tint(&mask, [1.0, 1.0, 1.0, 0.5]);
+        assert_eq!(&faint.bgra[0..4], &[128, 128, 128, 128]);
+    }
 }
