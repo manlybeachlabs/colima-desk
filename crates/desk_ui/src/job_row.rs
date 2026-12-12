@@ -8,6 +8,7 @@
 //!
 //! Test ids: `<prefix>.job.<id>` (its text is "name — words"), and `.cancel`, `.retry`, `.edit`, `.dismiss` after it.
 
+use castle_kit::symbols::Weight;
 use castle_kit::{
     icon, test_id::TestIdExt as _, text_style, Button, ButtonRole, ButtonSize, Theme, ThemeExt as _,
 };
@@ -101,11 +102,14 @@ pub fn job_row_with(
     let theme = cx.theme();
     let id = job.id;
     let base = format!("{prefix}.job.{id}");
+    // No Swift job row: the marks of `StepMark` (`StepProgressView.swift:102-104`, system 15 regular: `checkmark.circle.fill`,
+    // `xmark.circle.fill`); a running job's mark is a spinner (Swift: `ProgressView`), so it stays Lucide.
     let (glyph, tint) = match &job.phase {
         JobPhase::Running => ("loader", color::ACCENT),
-        JobPhase::Failed(_) => ("triangle-alert", color::RED_INK),
-        JobPhase::Done(_) => ("circle-check", color::GREEN_INK),
+        JobPhase::Failed(_) => ("triangle-alert:xmark.circle.fill", color::RED_INK),
+        JobPhase::Done(_) => ("circle-check:checkmark.circle.fill", color::GREEN_INK),
     };
+    let running = matches!(job.phase, JobPhase::Running);
     let line_ink = match &job.phase {
         JobPhase::Failed(_) => theme.color(&color::RED_INK),
         _ => theme.color(&color::TEXT2),
@@ -232,7 +236,16 @@ pub fn job_row_with(
         .flex_row()
         .items_center()
         .gap(px(10.0))
-        .child(icon(glyph, 16.0, theme.color(&tint)))
+        .child({
+            let mark = icon(glyph, 16.0, theme.color(&tint))
+                .point(15.0)
+                .weight(Weight::Regular);
+            if running {
+                mark.lucide()
+            } else {
+                mark
+            }
+        })
         .child(body)
         .when(!stacked, |d| d.children(std::mem::take(&mut buttons)));
     div()

@@ -4,6 +4,7 @@
 //! the keyboard goes into the menu when it opens, Down and Up move, Return picks, Escape closes and gives the keyboard back.
 
 use castle_kit::compact_menu::{compact_menu, CompactItem};
+use castle_kit::symbols::Weight;
 use castle_kit::{icon, status_dot, test_id::TestIdExt as _, text_style, ThemeExt as _, Tone};
 use castle_tokens::{color, metrics, TextStyle};
 use gpui::{div, prelude::*, px, AnyElement, App, SharedString, Window};
@@ -61,14 +62,24 @@ pub fn menu_button(spec: MenuButton, window: &mut Window, cx: &mut App) -> AnyEl
             }
         });
     button = match spec.glyph {
-        Some(g) => button.child(icon(g, 14.0, theme.color(&color::TEXT))),
+        // The ⋯ button: Swift's toolbar `ellipsis` (`FilesView.swift:165`, in `ToolbarIconButtonStyle`: system 15 regular); the 14 pt box holds it at 14.
+        Some(g) => button.child(
+            icon(g, 14.0, theme.color(&color::TEXT))
+                .point(14.0)
+                .weight(Weight::Regular),
+        ),
         None => button
             .child(
                 text_style(div(), TextStyle::BodyMedium)
                     .text_color(theme.color(&color::TEXT))
                     .child(spec.label.clone()),
             )
-            .child(icon("chevron-down", 12.0, theme.color(&color::TEXT2))),
+            // The chevron of the target switcher chip (`ShellView.swift:339`: `.castle(.caption, .semibold)`, 11 pt semibold).
+            .child(
+                icon("chevron-down", 12.0, theme.color(&color::TEXT2))
+                    .point(11.0)
+                    .weight(Weight::Semibold),
+            ),
     };
     let button = castle_kit::with_focus_ring(
         button,
