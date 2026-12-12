@@ -184,7 +184,13 @@ fn case_shell_74_enter_and_space_open_the_switcher_once(cx: &mut TestAppContext)
 /// CASE-SHELL-76 (review finding H1 and H7): no key crashes any page. Each page opens on the busy world, takes Tab through every stop it
 /// has and then the keys of a list and of a form, and still shows its own page and its toolbar.
 fn survives_the_keys(cx: &mut TestAppContext, page: PageId) {
-    let (shell, cx) = open(cx, page, "busy-20");
+    // First run leaves by itself when an engine runs (owner round 4), so it is swept on the world where nothing runs.
+    let world = if page == PageId::FirstRun {
+        "engines-stopped"
+    } else {
+        "busy-20"
+    };
+    let (shell, cx) = open(cx, page, world);
     // The first keys, before any Tab: the page that opened with the keyboard (Containers did crash here, review finding H1).
     for key in ["down", "a", "up", "enter"] {
         press(cx, key);
@@ -219,8 +225,9 @@ fn survives_the_keys(cx: &mut TestAppContext, page: PageId) {
     ] {
         press(cx, key);
     }
-    // Return on a connection's row opens that connection (shell-S60), so the Connections page may have moved on; any other page stays.
-    if page != PageId::Connections {
+    // Return on a connection's row opens that connection (shell-S60), so the Connections page may have moved on; Return on a button of
+    // first run (Start default, Skip for Now) leaves it, which is what the button does; any other page stays.
+    if page != PageId::Connections && page != PageId::FirstRun {
         assert_eq!(shell.read_with(cx, |s, _| s.page()), page, "the page stays");
     }
     assert!(

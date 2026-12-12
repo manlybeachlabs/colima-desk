@@ -68,7 +68,37 @@ impl System for AppSystem {
 
     async fn docker_contexts(&self) -> DeskResult<Vec<DeskContext>> {
         let dir = self.docker_config();
-        blocking(move || Ok(crate::live::contexts::list(&dir))).await
+        // Tests and fake runs point the system socket away from /var/run/docker.sock (DESK_SYSTEM_DOCKER_SOCKET): the `default` context
+        // follows it, so no run of the app reaches a real engine through it.
+        let system = self
+            .env
+            .var("DESK_SYSTEM_DOCKER_SOCKET")
+            .map(str::to_string);
+        blocking(move || {
+            let mut list = crate::live::contexts::list(&dir);
+            if let Some(socket) = system {
+                for c in list.iter_mut().filter(|c| c.name == "default") {
+                    c.endpoint = format!("unix://{socket}");
+                }
+            }
+            Ok(list)
+        })
+        .await
+    }
+
+    async fn socket_exists(&self, path: &str) -> bool {
+        let path = path.to_string();
+        blocking(move || Ok(std::fs::symlink_metadata(&path).is_ok()))
+            .await
+            .unwrap_or(false)
+    }
+
+    async fn resolve_socket(&self, path: &str) -> Option<String> {
+        let path = path.to_string();
+        blocking(move || Ok(read_link_end(&path)))
+            .await
+            .ok()
+            .flatten()
     }
 
     async fn use_docker_context(&self, name: &str) -> DeskResult<()> {
@@ -129,4 +159,42 @@ fn free_disk(path: &Path) -> Option<i64> {
         .parse()
         .ok()?;
     Some(kb * 1024)
+}
+
+/// Where a socket path points when it is a link (even a dangling one): the end of the chain when it can be followed, else the link's own
+/// text. `None` when the path is not a link.
+fn read_link_end(path: &str) -> Option<String> {
+    let link = std::fs::read_link(path).ok()?;
+    let link = if link.is_relative() {
+        Path::new(path).parent()?.join(link)
+    } else {
+        link
+    };
+    let end = std::fs::canonicalize(&link).unwrap_or(link);
+    Some(end.to_string_lossy().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::read_link_end;
+
+    /// `/var/run/docker.sock` on a Mac with OrbStack is a link to OrbStack's socket, which may not be there yet (a dangling link).
+    #[test]
+    fn case_fr1_a_dangling_link_still_says_where_it_points() {
+        let dir = std::env::temp_dir().join(format!("fr1-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let link = dir.join("docker.sock");
+        std::os::unix::fs::symlink("/Users/me/.orbstack/run/docker.sock", &link).unwrap();
+        assert_eq!(
+            read_link_end(link.to_str().unwrap()).as_deref(),
+            Some("/Users/me/.orbstack/run/docker.sock")
+        );
+        assert_eq!(
+            read_link_end(dir.to_str().unwrap()),
+            None,
+            "a folder is not a link"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

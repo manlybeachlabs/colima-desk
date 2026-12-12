@@ -159,7 +159,7 @@ Every mode ends with a preferences guard: a run that leaves a new or changed `co
 - **`fake-colima`, `fake-dockerd` and `fake-kubectl`** are executables of this package. `fake-dockerd` serves a fake Docker Engine on a
   unix socket; `fake-colima` also answers as `docker`, `limactl`, `krunkit` and `brew`, so first run, Install with Homebrew, the engine check
   and failures at a given step can all be tested. Knobs such as `FAKE_COLIMA_SPEED=real`, `FAKE_COLIMA_FAIL=start:<message>` or
-  `FAKE_DOCKER_DESKTOP=1` (a second fake engine for the migration) are listed at the top of `Scripts/fake/env.sh`.
+  `FAKE_DOCKER_DESKTOP=1` (a second fake engine for the migration) and `FAKE_EXTRA_CONTEXTS=kiri:running,arcbox,orbstack` (more Docker contexts, as on a computer with several engines; `:running` answers) are listed at the top of `Scripts/fake/env.sh`. The worlds `engines-kiri` (one runs) and `engines-stopped` (nothing runs), each with a `-linux` twin, are made by `fixtures/worlds/gen_engine_worlds.py`.
 - **Private homes.** `source Scripts/fake/env.sh <id> <scenario>` makes `/tmp/dk-<id>` with its own Colima home, `DOCKER_CONFIG`,
   `KUBECONFIG`, tools folder and settings plist, and puts the fakes first on `PATH`; `Scripts/fake/down.sh <id>` stops only that home's
   processes and removes it. The app, `cdesk` and the tests then never see your `~/.colima`, `~/.docker` or `~/.kube`, and Docker Hub answers

@@ -205,6 +205,7 @@ pub fn reconcile() {
         }
     }
     reconcile_docker_desktop();
+    reconcile_extra_contexts();
 }
 
 // ---- Docker Desktop stand-in (Migrate from Docker Desktop) ----
@@ -264,6 +265,78 @@ fn reconcile_docker_desktop() {
             return;
         }
         sleep_ms(50);
+    }
+}
+
+// ---- Other Docker engines on the computer (first run, owner round 4) ----
+
+/// FAKE_EXTRA_CONTEXTS=kiri:running,arcbox,orbstack: more Docker contexts in the private DOCKER_CONFIG, as the owner's computer has (OrbStack, Kiri,
+/// ArcBox next to Colima). Each name gets a context on `<folder>/extra/<name>/docker.sock`; one marked `:running` gets a fake dockerd there
+/// (the `busy-20` world's `default` engine), the others have a context and nothing answering. Names are made of letters, digits, `-` and `_`.
+fn reconcile_extra_contexts() {
+    let Some(list) = env("FAKE_EXTRA_CONTEXTS") else {
+        return;
+    };
+    let Some(cfg) = docker_config_dir() else {
+        return;
+    };
+    let base = cfg.parent().unwrap_or(Path::new("/")).join("extra");
+    for item in list.split(',').map(str::trim).filter(|i| !i.is_empty()) {
+        let (name, running) = match item.split_once(':') {
+            Some((n, mode)) => (n, mode == "running"),
+            None => (item, false),
+        };
+        if name.is_empty()
+            || !name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        {
+            continue;
+        }
+        let dir = base.join(name);
+        let socket = dir.join("docker.sock");
+        let _ = fs::create_dir_all(&dir);
+        let folder = context_dir(&cfg, name);
+        if !folder.join("meta.json").exists() {
+            let _ = fs::create_dir_all(&folder);
+            let meta = serde_json::json!({"Name": name, "Metadata": {"Description": name},
+                "Endpoints": {"docker": {"Host": format!("unix://{}", socket.display()), "SkipTLSVerify": false}}});
+            let _ = fs::write(folder.join("meta.json"), meta.to_string());
+        }
+        if !running {
+            continue;
+        }
+        let pid_path = dir.join("dockerd.pid");
+        let alive = fs::read_to_string(&pid_path)
+            .ok()
+            .and_then(|t| t.trim().parse::<u32>().ok())
+            .is_some_and(process_alive);
+        if alive && socket.exists() {
+            continue;
+        }
+        let Some(bin) = dockerd_binary() else { return };
+        let _ = fs::remove_file(&socket);
+        let args: Vec<String> = [
+            "--socket",
+            &socket.to_string_lossy(),
+            "--scenario",
+            "busy-20",
+            "--profile",
+            "default",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let Some(pid) = spawn_detached(&bin, &args, &dir.join("dockerd.log")) else {
+            continue;
+        };
+        let _ = fs::write(&pid_path, format!("{pid}\n"));
+        for _ in 0..100 {
+            if socket.exists() {
+                break;
+            }
+            sleep_ms(50);
+        }
     }
 }
 

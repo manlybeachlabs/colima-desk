@@ -47,6 +47,8 @@ pub struct Inner {
     pub linux_host: bool,
     /// What the install probe finds (`Install` client, job J2).
     pub probe: ProbeFacts,
+    /// What the probe of this computer (not a host) finds when it is not the file's `probe`: a Mac world's own facts.
+    pub local_probe: Option<ProbeFacts>,
     pub nodes: Vec<Node>,
     pub operations: Vec<DeskOperation>,
     pub op_seq: u32,
@@ -54,6 +56,8 @@ pub struct Inner {
     pub settings: DeskSettings,
     pub login_item: bool,
     pub docker_contexts: Vec<DeskContext>,
+    /// `/var/run/docker.sock` exists in this world (see `System::socket_exists`).
+    pub system_socket_there: bool,
     pub ssh_hosts: Vec<SshHostEntry>,
     pub kubeconfig: Kubeconfig,
     pub host: HostResources,
@@ -158,6 +162,12 @@ impl Inner {
                 }
             }
         }
+        // The system socket is there when the world names it (a `default` context in the file, or an engine on it); the implicit default
+        // context that every world has is not a socket on disk.
+        let system_socket_there = docker_contexts.iter().any(|d| d.name == "default")
+            || nodes.iter().any(|n| {
+                matches!(&n.conn.kind, TargetKind::Docker { endpoint: DockerEndpoint::Unix { path } } if path == "/var/run/docker.sock")
+            });
         if !docker_contexts.iter().any(|d| d.name == "default") {
             docker_contexts.push(DeskContext {
                 name: "default".into(),
@@ -172,6 +182,27 @@ impl Inner {
             let i = first_colima.unwrap_or(0);
             docker_contexts[i].is_current = true;
         }
+        // A world with no `probe` and no `linux_host` is a Mac (the Apple Virtualization worlds): this computer is Apple silicon with
+        // Homebrew, and has Colima when the world has it, so the first run is the Mac's three steps. Only this computer: an SSH host of
+        // the same world keeps the file's facts (a Linux server).
+        let probe = file.probe;
+        let mut local_probe = None;
+        if !file.linux_host && probe == ProbeFacts::default() {
+            let mut mac = probe.clone();
+            mac.os = "macos-15.1".into();
+            mac.arch = "aarch64".into();
+            mac.package_managers = vec!["brew".into()];
+            mac.pkexec = false;
+            mac.kvm = KvmFact::Missing;
+            mac.krunkit_eligible = true;
+            mac.shell = "zsh".into();
+            mac.qemu = false;
+            if file.colima_installed {
+                mac.colima_version = Some("0.9.1".into());
+                mac.colima_path = Some("/opt/homebrew/bin/colima".into());
+            }
+            local_probe = Some(mac);
+        }
         Inner {
             now: file.now,
             colima_installed: file.colima_installed,
@@ -184,10 +215,12 @@ impl Inner {
             settings: file.settings.unwrap_or_default(),
             login_item: false,
             docker_contexts,
+            system_socket_there,
             ssh_hosts: file.ssh_hosts,
             kubeconfig: file.kubeconfig,
             host: file.host,
-            probe: file.probe,
+            probe,
+            local_probe,
             port_forwards: vec![],
             next_local_port: 18080,
             activity: vec![],

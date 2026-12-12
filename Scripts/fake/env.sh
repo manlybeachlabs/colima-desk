@@ -11,6 +11,7 @@
 # DESK_COLIMA_CACHE_DIR is the private image cache: fake-colima's first create grows a (sparse) image file there and the app measures the download from it, as from $HOME/Library/Caches/colima/caches on the real tools.
 # DESK_FAKE_DOCKER_SOCKET is the default machine's docker.sock (it exists once that machine runs: `colima list` or `colima start` brings it up).
 # DESK_SETTINGS_SUITE is a plist PATH inside the private folder (<folder>/settings/desk.plist): UserDefaults writes there, never to ~/Library/Preferences (a named suite leaks an empty plist that cfprefsd rewrites after `defaults delete`). down.sh removes it with the folder.
+# Several Docker engines on one computer (first run, owner round 4): FAKE_EXTRA_CONTEXTS=kiri:running,arcbox,orbstack adds those Docker contexts to this DOCKER_CONFIG, as a Mac with OrbStack, Kiri and ArcBox has; the one marked :running has a fake dockerd answering on its socket (<folder>/extra/<name>/docker.sock), the others answer nothing. The contexts appear when fake-colima runs (colima list), like Docker Desktop's.
 # Stop the fake daemons and remove the folder with Scripts/fake/down.sh <id>.
 _fake_src="${BASH_SOURCE[0]:-$0}"
 _fake_root="$(cd "$(dirname "$_fake_src")/../.." && pwd)"

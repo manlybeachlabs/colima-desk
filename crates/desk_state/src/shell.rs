@@ -824,6 +824,9 @@ pub struct ShellState {
     /// The Connections page is asked to open on its Add connection sheet (first run's "Add a Remote Host…", shell-S69): the number of
     /// the ask, while the page it was made for is on show. The view builds the page again with the sheet open when it changes.
     pub open_add: Option<u32>,
+    /// A jump that names a target while the list of targets is still being read (first run opens on the engine that runs, and can be
+    /// quicker than the list): the shell chooses it when the list is there.
+    pub pending_target: Option<TargetId>,
     /// How many times the Add sheet was asked for (the numbers of `open_add`).
     pub add_asks: u32,
     /// The address typed in the switcher's field when "Add <address> as an SSH host…" opened the Add sheet (the sheet fills it in).
@@ -865,6 +868,7 @@ impl ShellState {
             system_version: String::new(),
             colima_check: None,
             open_add: None,
+            pending_target: None,
             add_asks: 0,
             add_address: None,
             switcher: Presents::none(),
@@ -1686,6 +1690,11 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
             if state.selected().is_none() {
                 state.target.set(first_choice(&state.targets));
             }
+            if let Some(id) = state.pending_target.take() {
+                if state.targets.iter().any(|t| t.connection.id() == id) {
+                    return select(state, id, true);
+                }
+            }
             load_badges(state)
         }
         ShellAction::Loaded(Err(e)) => {
@@ -1722,6 +1731,15 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
         ShellAction::Navigate(request) if request.refresh_targets => load_targets(),
         ShellAction::Navigate(request) => {
             let effect = match request.target.clone() {
+                Some(id) if matches!(state.load, TargetsLoad::Loading) => {
+                    state.pending_target = Some(id);
+                    Effect::none()
+                }
+                // A target the list does not have yet (first run just made the machine): read the list again, then choose it.
+                Some(id) if !state.targets.iter().any(|t| t.connection.id() == id) => {
+                    state.pending_target = Some(id);
+                    load_targets()
+                }
                 Some(id) => select(state, id, true),
                 None => Effect::none(),
             };

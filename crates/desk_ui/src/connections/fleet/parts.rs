@@ -43,13 +43,15 @@ pub(in crate::connections) fn with_check(
 ) -> AnyElement {
     let theme = cx.theme();
     let me = me.downgrade();
+    // The element's id is the connection's unique id, not its name: two engines can have one name (R4-1).
+    let id_for_element = id.clone();
     let toggle: castle_kit::interaction::Toggle = Rc::new(move |_, _, cx| {
         let id = id.clone();
         me.update(cx, |this, cx| this.fleet_dispatch(A::Toggled(id), cx))
             .ok();
     });
     let check = checkbox(
-        SharedString::from(format!("connections-check-{name}")),
+        SharedString::from(check_element_id(&id_for_element)),
         "",
         on,
         CheckState::default(),
@@ -286,7 +288,7 @@ pub(in crate::connections) fn banners(
         let me = me.downgrade();
         col = col.child(
             sentence_banner(
-                SharedString::from(format!("connections-watch-{}", b.name)),
+                SharedString::from(watch_element_id(&b.id)),
                 tone,
                 text.clone(),
                 Some((
@@ -350,4 +352,27 @@ pub(in crate::connections) fn job_rows(
             .child(rows)
             .into_any_element(),
     )
+}
+
+/// The element id of a row's checkbox: from the connection's unique id (R4-1: a list keyed by name misbehaves when two rows share one).
+pub(in crate::connections) fn check_element_id(id: &TargetId) -> String {
+    format!("connections-check-{}", id.as_str())
+}
+
+/// The element id of a connection's watch banner, likewise from its unique id.
+pub(in crate::connections) fn watch_element_id(id: &impl std::fmt::Display) -> String {
+    format!("connections-watch-{id}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two engines called "Docker" (the system socket and a saved one) are two rows with two checkboxes.
+    #[test]
+    fn case_fr1_24_two_rows_with_one_name_have_two_element_ids() {
+        let a = TargetId::new("docker/unix:///var/run/docker.sock");
+        let b = TargetId::new("docker/unix:///Users/name/.kiri/run/docker.sock");
+        assert_ne!(check_element_id(&a), check_element_id(&b));
+    }
 }

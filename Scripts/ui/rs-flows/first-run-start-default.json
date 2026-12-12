@@ -1,0 +1,31 @@
+{
+ "name": "first-run-start-default",
+ "tags": [
+  "first-run",
+  "engines"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "engines-stopped",
+    "page": "first_run",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "first-run.start"
+  },
+  {
+   "note": "Nothing runs: Start default is the main button; pressing it starts the machine and the app opens on it."
+  },
+  {
+   "press": "first-run.start"
+  },
+  {
+   "expectPage": "containers"
+  },
+  {
+   "quit": true
+  }
+ ]
+}

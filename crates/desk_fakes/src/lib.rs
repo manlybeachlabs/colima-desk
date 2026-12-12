@@ -98,6 +98,15 @@ pub const CONNECTIONS_WORLD_NAMES: [&str; 1] = ["busy-54-linux"];
 /// running with a volume it cannot give the first time. Mac worlds; they have no Linux variant. Made by `fixtures/worlds/gen_migrate_worlds.py`.
 pub const MIGRATE_WORLD_NAMES: [&str; 3] = ["migrate", "migrate-not-running", "migrate-fail-one"];
 
+/// The worlds of the first run with several Docker engines (job fr1, owner round 4): the owner's computer, kiri running or nothing running,
+/// on a Mac and on a Linux host. Made by `fixtures/worlds/gen_engine_worlds.py`.
+pub const ENGINE_WORLD_NAMES: [&str; 4] = [
+    "engines-kiri",
+    "engines-stopped",
+    "engines-kiri-linux",
+    "engines-stopped-linux",
+];
+
 /// The world an app starts with when none is asked for: `busy-20` on a Mac, `busy-20-linux` on Linux.
 pub fn default_world_name() -> &'static str {
     if std::env::consts::OS == "linux" {
@@ -170,6 +179,12 @@ fn embedded(name: &str) -> Option<&'static str> {
         "no-colima-brew" => include_str!("../../../fixtures/worlds/no-colima-brew.json"),
         "no-colima-nobrew" => include_str!("../../../fixtures/worlds/no-colima-nobrew.json"),
         "busy-54-linux" => include_str!("../../../fixtures/worlds/busy-54-linux.json"),
+        "engines-kiri" => include_str!("../../../fixtures/worlds/engines-kiri.json"),
+        "engines-stopped" => include_str!("../../../fixtures/worlds/engines-stopped.json"),
+        "engines-kiri-linux" => include_str!("../../../fixtures/worlds/engines-kiri-linux.json"),
+        "engines-stopped-linux" => {
+            include_str!("../../../fixtures/worlds/engines-stopped-linux.json")
+        }
         "migrate" => include_str!("../../../fixtures/worlds/migrate.json"),
         "migrate-not-running" => include_str!("../../../fixtures/worlds/migrate-not-running.json"),
         "migrate-fail-one" => include_str!("../../../fixtures/worlds/migrate-fail-one.json"),
@@ -204,12 +219,13 @@ impl World {
         match embedded(name_or_path) {
             Some(text) => Self::from_json(text),
             None => Err(format!(
-                "No world named {name_or_path}; the worlds are {}, and on a Linux host the same with -linux ({}); also {}, {} and {}",
+                "No world named {name_or_path}; the worlds are {}, and on a Linux host the same with -linux ({}); also {}, {}, {} and {}",
                 WORLD_NAMES.join(", "),
                 LINUX_WORLD_NAMES.join(", "),
                 INSTALL_WORLD_NAMES.join(", "),
                 CONNECTIONS_WORLD_NAMES.join(", "),
-                MIGRATE_WORLD_NAMES.join(", ")
+                MIGRATE_WORLD_NAMES.join(", "),
+                ENGINE_WORLD_NAMES.join(", ")
             )),
         }
     }

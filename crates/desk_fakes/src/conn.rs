@@ -371,6 +371,10 @@ impl System for World {
         })
     }
 
+    async fn socket_exists(&self, path: &str) -> bool {
+        self.with(|i| path != "/var/run/docker.sock" || i.system_socket_there)
+    }
+
     async fn use_docker_context(&self, name: &str) -> DeskResult<()> {
         self.with(|i| {
             i.check()?;

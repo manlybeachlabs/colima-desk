@@ -95,14 +95,16 @@ fn serve(mut stream: UnixStream) {
     );
 }
 
-/// A fake `colima`: `list --json` prints the golden machines; every other command succeeds quietly.
-fn fake_colima(bin: &Path) {
+/// A fake `colima`: `list --json` prints the golden machines (none when `machines` is false: Colima installed, nothing made yet); every
+/// other command succeeds quietly.
+fn fake_colima(bin: &Path, machines: bool) {
     std::fs::create_dir_all(bin).unwrap();
     let script = bin.join("colima");
+    let list = if machines { COLIMA_LIST } else { "" };
     std::fs::write(
         &script,
         format!(
-            "#!/bin/sh\nif [ \"$1\" = list ]; then cat <<'EOF'\n{COLIMA_LIST}EOF\nelse echo colima version 0.8.1; fi\n"
+            "#!/bin/sh\nif [ \"$1\" = list ]; then cat <<'EOF'\n{list}EOF\nelse echo colima version 0.8.1; fi\n"
         ),
     )
     .unwrap();
@@ -163,7 +165,20 @@ fn display() -> Option<Screen> {
     Some((vec![("DISPLAY".into(), name)], Some(child)))
 }
 
+/// What the computer of a run has besides the fake Colima.
+#[derive(Default)]
+struct Setup {
+    /// No Colima machine at all (the golden list is empty).
+    no_machines: bool,
+    /// Docker contexts on unix sockets under the run's folder, as `(name, answers)`: the socket of a running one has a fake engine.
+    contexts: Vec<(&'static str, bool)>,
+}
+
 fn start(first_run_done: bool, extra: &[(&str, &str)]) -> Option<Rig> {
+    start_with(first_run_done, extra, &Setup::default())
+}
+
+fn start_with(first_run_done: bool, extra: &[(&str, &str)], setup: &Setup) -> Option<Rig> {
     let one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let Some((display_env, xvfb)) = display() else {
         assert!(
@@ -184,8 +199,27 @@ fn start(first_run_done: bool, extra: &[(&str, &str)]) -> Option<Rig> {
     for d in [&home, &run, &colima.join("default")] {
         std::fs::create_dir_all(d).unwrap();
     }
-    fake_colima(&bin);
-    fake_engine(&colima.join("default/docker.sock"));
+    fake_colima(&bin, !setup.no_machines);
+    if !setup.no_machines {
+        fake_engine(&colima.join("default/docker.sock"));
+    }
+    // Docker contexts (the owner's computer has default, arcbox, kiri and orbstack): each names a socket; only a running one has an engine.
+    for (name, answers) in &setup.contexts {
+        let socket = root.join(format!("x-{name}.sock"));
+        let meta = home.join(".docker/contexts/meta").join(name);
+        std::fs::create_dir_all(&meta).unwrap();
+        std::fs::write(
+            meta.join("meta.json"),
+            format!(
+                r#"{{"Name":"{name}","Endpoints":{{"docker":{{"Host":"unix://{}"}}}}}}"#,
+                socket.display()
+            ),
+        )
+        .unwrap();
+        if *answers {
+            fake_engine(&socket);
+        }
+    }
     let config = home.join(".config/colima-desk");
     if first_run_done {
         std::fs::create_dir_all(&config).unwrap();
@@ -268,19 +302,10 @@ fn case_wire_90_no_flag_starts_on_live_clients_and_lists_the_fake_tools_containe
 }
 
 #[test]
-fn case_wire_91_the_first_run_page_shows_when_no_engine_was_chosen_yet_and_its_choice_is_kept() {
+fn case_wire_91_a_running_engine_opens_the_app_on_it_with_no_question_and_first_run_is_kept_done() {
     let Some(rig) = start(false, &[]) else { return };
-    let s = wait_for(&rig, "the first-run page", |s| s.page == "first_run");
-    assert_eq!(s.page, "first_run");
-    // Choosing the running machine finishes the first run: settings.json says so, and the app opens Containers on that target.
-    wait_for(&rig, "the Use button of the default machine", |s| {
-        s.find("first-run.use-colima-default")
-            .is_some_and(|e| e.enabled)
-    });
-    Client::new(&rig.ids)
-        .command("press first-run.use-colima-default")
-        .unwrap();
-    wait_for(&rig, "Containers after the choice", |s| {
+    // Owner round 4: no picker. The machine runs, so first run is over by itself: Containers, on that target.
+    wait_for(&rig, "Containers without any press", |s| {
         s.page == "containers"
     });
     let settings = std::fs::read_to_string(rig.config.join("settings.json")).unwrap();
@@ -299,6 +324,34 @@ fn case_wire_91_the_first_run_page_shows_when_no_engine_was_chosen_yet_and_its_c
         state.contains("colima/default"),
         "the choice was not kept: {state:?}"
     );
+}
+
+/// Owner round 4, a flow over several Docker contexts: arcbox, kiri (answers) and orbstack, Colima without a machine. The app opens on kiri
+/// with no question, and first run is kept as done.
+#[test]
+fn case_wire_93_several_docker_contexts_one_runs_the_app_opens_on_it() {
+    let setup = Setup {
+        no_machines: true,
+        contexts: vec![("arcbox", false), ("kiri", true), ("orbstack", false)],
+    };
+    let Some(rig) = start_with(false, &[], &setup) else {
+        return;
+    };
+    wait_for(&rig, "Containers on kiri, without any press", |s| {
+        s.page == "containers"
+    });
+    let kiri = format!("docker/unix://{}", rig.dir.0.join("x-kiri.sock").display());
+    let until = Instant::now() + Duration::from_secs(10);
+    let state = loop {
+        let text = std::fs::read_to_string(rig.config.join("state.json")).unwrap_or_default();
+        if text.contains(&kiri) || Instant::now() > until {
+            break text;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    };
+    assert!(state.contains(&kiri), "the app is not on kiri: {state:?}");
+    let settings = std::fs::read_to_string(rig.config.join("settings.json")).unwrap();
+    assert!(settings.contains("\"first_run_done\": true"), "{settings}");
 }
 
 #[test]

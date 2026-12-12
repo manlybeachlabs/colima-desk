@@ -382,3 +382,42 @@ fn case_fkc_11_fake_ssh_pipes_the_docker_stream_to_a_fake_engine_and_answers_the
     );
     assert_eq!(deskd.status.code(), Some(127));
 }
+
+/// Owner round 4: FAKE_EXTRA_CONTEXTS gives the private DOCKER_CONFIG several Docker contexts, as a Mac with OrbStack, Kiri and ArcBox has; the
+/// one marked `:running` has a fake engine answering, the others have a context and nothing on the socket.
+#[test]
+fn case_fkc_12_extra_contexts_are_written_and_the_running_one_answers() {
+    let home = Home::new();
+    let out = home.colima_env(
+        "busy-20",
+        &["list", "--json"],
+        &[("FAKE_EXTRA_CONTEXTS", "kiri:running,arcbox,orbstack")],
+    );
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let meta = home.0.join("docker/contexts/meta");
+    let mut names: Vec<String> = std::fs::read_dir(&meta)
+        .unwrap()
+        .flatten()
+        .filter_map(|e| std::fs::read_to_string(e.path().join("meta.json")).ok())
+        .filter_map(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .filter_map(|v| v["Name"].as_str().map(String::from))
+        .collect();
+    names.sort();
+    assert!(
+        ["arcbox", "kiri", "orbstack"]
+            .iter()
+            .all(|n| names.iter().any(|x| x == n)),
+        "{names:?}"
+    );
+    let socket = |n: &str| home.0.join("extra").join(n).join("docker.sock");
+    let version = get(&socket("kiri"), "/version");
+    assert!(version.contains("\"ApiVersion\""), "{version}");
+    assert!(!socket("arcbox").exists() && !socket("orbstack").exists());
+    // Stop the extra engine with the others.
+    if let Ok(pid) = std::fs::read_to_string(home.0.join("extra/kiri/dockerd.pid")) {
+        let _ = Command::new("kill")
+            .args(["-TERM", pid.trim()])
+            .stderr(Stdio::null())
+            .status();
+    }
+}
