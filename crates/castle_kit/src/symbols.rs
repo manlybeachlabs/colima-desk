@@ -227,7 +227,7 @@ fn tint(mask: &SymbolBitmap, colour: Srgba) -> SymbolBitmap {
     let channel = |v: f32| (v.clamp(0.0, 1.0) * a * 255.0).round();
     let (b, g, r) = (channel(colour[2]), channel(colour[1]), channel(colour[0]));
     let mut bgra = Vec::with_capacity(mask.bgra.len());
-    for px in mask.bgra.chunks_exact(4) {
+    for px in mask.bgra.as_chunks::<4>().0 {
         let coverage = f32::from(px[3]) / 255.0;
         bgra.extend_from_slice(&[
             (b * coverage).round() as u8,

@@ -147,7 +147,7 @@ fn draw_in_pool(d: &Draw, side: isize) -> Option<Bitmap> {
         let mut bgra = Vec::with_capacity(width * width * 4);
         for row in 0..width {
             let line = std::slice::from_raw_parts(data.offset(row as isize * stride), width * 4);
-            for px in line.chunks_exact(4) {
+            for px in line.as_chunks::<4>().0 {
                 bgra.extend_from_slice(&[px[2], px[1], px[0], px[3]]);
             }
         }

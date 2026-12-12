@@ -22,6 +22,10 @@ PAIRS = [
     ("containers-toolbar-rows", "containers.list", "busy-20", (1040, 680), "containers", "list", (0, 0, 1040, 680), {}),
     ("detail-pane", "containers.selected", "busy-20", (1040, 680), "containers", "selected", (0, 0, 1040, 680), {}),
     ("sheet", "containers.new-filled", "busy-20", (480, 760), "containers", "new-filled", None, {}),
+    ("machines", "machines.list", "busy-20", (872, 628), "machines", "list", None, {}),
+    ("monitor", "monitor.selected", "busy-20", (1040, 680), "monitor", "selected", None, {}),
+    ("images", "images.list-selected", "busy-20", (1040, 680), "images", "list-selected", None, {}),
+    ("pods", "kubernetes.pod-selected", "k8s-on", (1040, 680), "pods", "pod-selected", None, {}),
     ("menubar-menu", "menubar.list", "busy-20", (400, 380), "containers", None, None, {"COLIMA_DESK_SHOOT_PANEL": "1"}),
 ]
 
