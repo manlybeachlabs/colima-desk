@@ -108,7 +108,7 @@ fn main() {
         castle_kit::gpui_base::init(app);
         app.set_global(Theme::new(Appearance::Light));
     });
-    let mut open = |first_page: bool| {
+    let open = |cx: &mut HeadlessAppContext, first_page: bool| {
         let scroll = ScrollHandle::new();
         let handle = scroll.clone();
         let window = cx
@@ -134,7 +134,7 @@ fn main() {
         t.elapsed().as_secs_f64() * 1000.0
     };
 
-    let (page, _) = open(true);
+    let (page, _) = open(&mut cx, true);
     let cold = draw(&mut cx, page);
     let warm: Vec<f64> = (0..20).map(|_| draw(&mut cx, page)).collect();
     println!(
@@ -144,7 +144,7 @@ fn main() {
         warm.iter().cloned().fold(0.0, f64::max)
     );
 
-    let (any, scroll) = open(false);
+    let (any, scroll) = open(&mut cx, false);
     let first = draw(&mut cx, any);
     for _ in 0..5 {
         draw(&mut cx, any);
