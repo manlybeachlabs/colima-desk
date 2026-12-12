@@ -104,6 +104,59 @@ pub fn engine_for(
     Ok((State::seeded(machine, content, &file), file.failing))
 }
 
+/// A fake engine served on a unix socket inside this process (what `fake-dockerd` serves, with no process of its own): for the tests of
+/// the live clients, which then speak real HTTP to it. Dropping it stops its streams and removes the socket.
+pub struct Served {
+    socket: PathBuf,
+    engine: Arc<Engine>,
+}
+
+impl Served {
+    pub fn socket(&self) -> &std::path::Path {
+        &self.socket
+    }
+}
+
+impl Drop for Served {
+    fn drop(&mut self) {
+        self.engine.stop_streams();
+        let _ = std::fs::remove_file(&self.socket);
+    }
+}
+
+/// Serves the engine of `profile` of a world (`engine_for`) on `socket`.
+pub fn serve_in_process(
+    world: &str,
+    profile: &str,
+    socket: &std::path::Path,
+) -> Result<Served, String> {
+    let (st, failing) = engine_for(world, profile, None, None, None)?;
+    let engine = Arc::new(Engine {
+        state: Mutex::new(st),
+        cv: Condvar::new(),
+        failing,
+        fail_name: None,
+        state_path: None,
+        tick: Duration::from_millis(500),
+    });
+    let e = engine.clone();
+    http::serve(
+        socket,
+        vec![
+            ("Api-Version".to_string(), json::API_VERSION.to_string()),
+            ("Ostype".to_string(), "linux".to_string()),
+        ],
+        None,
+        Arc::new(Activity::new()),
+        move |req, conn| handler::handle(&e, req, conn),
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(Served {
+        socket: socket.to_path_buf(),
+        engine,
+    })
+}
+
 pub fn main() -> i32 {
     let args = Args {
         list: std::env::args().skip(1).collect(),

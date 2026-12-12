@@ -46,6 +46,29 @@ pub struct RemoteEntry {
     pub content: EngineContent,
 }
 
+/// How Docker Desktop stands in a world (the Migrate sheet's source): not installed (the default: no `docker_desktop` at all), installed
+/// but not running, or running with what it has.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DesktopStatus {
+    #[default]
+    NotInstalled,
+    NotRunning,
+    Running,
+}
+
+/// The fake Docker Desktop of a world: what it has (images, volumes, containers, as the Migrate plan reads them) and the names it cannot
+/// give (the first copy of one of them fails, as when Docker Desktop stops during it; a second try works).
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct DesktopFile {
+    #[serde(default)]
+    pub status: DesktopStatus,
+    #[serde(flatten)]
+    pub inventory: MigrationInventory,
+    #[serde(default)]
+    pub fail: Vec<String>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct WorldFile {
     pub name: String,
@@ -80,4 +103,7 @@ pub struct WorldFile {
     /// `colima_version`, `lima`, `qemu`, `docker_cli`); every fact left out has [`ProbeFacts`]'s default (a healthy Ubuntu 24.04).
     #[serde(default)]
     pub probe: ProbeFacts,
+    /// Docker Desktop on this computer, for File > Migrate from Docker Desktop… (the Mac worlds `migrate*`).
+    #[serde(default)]
+    pub docker_desktop: DesktopFile,
 }

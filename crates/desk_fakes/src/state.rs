@@ -1,6 +1,6 @@
 //! The mutable state of a fake world and the rules to find things in it.
 
-use crate::world_file::{EngineContent, WorldFile};
+use crate::world_file::{DesktopFile, EngineContent, WorldFile};
 use async_channel::Sender;
 use chrono::Duration as ChronoDuration;
 use desk_model::*;
@@ -61,6 +61,8 @@ pub struct Inner {
     pub next_local_port: u16,
     pub activity: Vec<ActivityEntry>,
     pub process_ticks: u64,
+    /// The fake Docker Desktop (Migrate from Docker Desktop).
+    pub desktop: DesktopFile,
 }
 
 /// The kube context name of a Colima profile.
@@ -190,6 +192,7 @@ impl Inner {
             next_local_port: 18080,
             activity: vec![],
             process_ticks: 0,
+            desktop: file.docker_desktop,
         }
     }
 

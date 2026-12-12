@@ -639,6 +639,51 @@ impl HttpClient {
         .await
     }
 
+    /// Sends a request whose body is another engine's answer, piped as it comes (`docker save` into `docker load`, a volume's tar into
+    /// another volume): HTTP/1.1 chunked transfer, so nothing is held whole in memory or written to a file. `progress(sent)` gets the bytes
+    /// sent so far. Then reads the answer (up to `answer_timeout`: the engine unpacks before it answers). When the engine answers early and
+    /// closes (a refused upload), its answer is returned instead of a broken pipe. Dropping the future closes both connections.
+    pub async fn upload_stream(
+        &self,
+        request: &HttpRequest,
+        body: &mut BodyStream,
+        answer_timeout: Duration,
+        progress: &mut (dyn FnMut(i64) + Send),
+    ) -> DeskResult<HttpResponse> {
+        let mut request = request.clone();
+        request.body = None;
+        request.headers.add("Transfer-Encoding", "chunked");
+        let stream = self.transport.connect().await?;
+        let _guard = CloseOnDrop::new(stream.clone());
+        self.within(
+            self.request_timeout,
+            &stream,
+            stream.send(&request.encoded()),
+        )
+        .await?;
+        let mut sent: i64 = 0;
+        progress(0);
+        while let Some(piece) = body.next().await? {
+            let mut framed = format!("{:x}\r\n", piece.len()).into_bytes();
+            framed.extend_from_slice(&piece);
+            framed.extend_from_slice(b"\r\n");
+            if stream.send(&framed).await.is_err() {
+                // The engine closed on us: its answer says why.
+                break;
+            }
+            sent += piece.len() as i64;
+            progress(sent);
+        }
+        // The last chunk; a failure here is the same closed engine.
+        let _ = stream.send(b"0\r\n\r\n").await;
+        self.within(
+            answer_timeout,
+            &stream,
+            read_response(&stream, &request.method),
+        )
+        .await
+    }
+
     /// Sends a request and returns once the head arrived; the body streams afterwards.
     pub async fn stream(&self, request: &HttpRequest) -> DeskResult<StreamingResponse> {
         let stream = self.transport.connect().await?;
@@ -893,6 +938,24 @@ impl DockerEngine {
         let bytes =
             serde_json::to_vec(body).map_err(|e| errors::invalid_response(&e.to_string()))?;
         self.send("POST", suffix, Some(bytes), allowed, None).await
+    }
+
+    /// Sends the body of `body` (another engine's answer) as the request body, chunked, with `progress(sent)`. The answer is returned
+    /// unchecked: the caller maps its status in its own words.
+    pub async fn upload_stream(
+        &self,
+        method: &str,
+        suffix: &str,
+        content_type: &str,
+        body: &mut BodyStream,
+        answer_timeout: Duration,
+        progress: &mut (dyn FnMut(i64) + Send),
+    ) -> DeskResult<HttpResponse> {
+        let request = HttpRequest::new(method, self.path(suffix).await?)
+            .with_header("Content-Type", content_type);
+        self.http
+            .upload_stream(&request, body, answer_timeout, progress)
+            .await
     }
 
     /// Opens a streaming request; an error status is read and returned as an error.

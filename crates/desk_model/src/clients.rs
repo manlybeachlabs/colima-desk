@@ -318,6 +318,43 @@ pub trait Connections: Send + Sync {
     async fn activity(&self, limit: usize) -> DeskResult<Vec<ActivityEntry>>;
 }
 
+/// File > Migrate from Docker Desktop… (D-042): finds Docker Desktop through its Docker context, reads what it has, and copies one item at a
+/// time into a Colima machine. Docker Desktop is only read; nothing there is changed or deleted. A client with no Docker Desktop (the
+/// Linux build, a world that has none) finds none.
+///
+/// Next consumer: the Migrate sheet and its background job (`desk_state::migrate`).
+#[async_trait]
+pub trait Migration: Send + Sync {
+    /// Docker Desktop's context and whether its socket answers.
+    async fn find(&self) -> DockerDesktopStatus {
+        DockerDesktopStatus::NotInstalled
+    }
+    /// What Docker Desktop has (images with their tags, volumes with sizes, containers with their settings).
+    async fn inventory(&self, _socket: &str) -> DeskResult<MigrationInventory> {
+        Err(DeskError::not_built_yet())
+    }
+    /// The names the Colima machine has already.
+    async fn target_names(&self, _machine: &str) -> DeskResult<MigrationTargetNames> {
+        Err(DeskError::not_built_yet())
+    }
+    /// Copies one item from Docker Desktop's socket into the machine; the stream says the bytes moved so far and ends when the item is on
+    /// the machine (an error is the last item). Dropping the stream stops the copy.
+    async fn copy(
+        &self,
+        _socket: &str,
+        _machine: &str,
+        _item: &MigrationItem,
+    ) -> DeskResult<EventStream<MigrationProgress>> {
+        Err(DeskError::not_built_yet())
+    }
+}
+
+/// A client that finds no Docker Desktop (the command line, the Linux build).
+pub struct NoMigration;
+
+#[async_trait]
+impl Migration for NoMigration {}
+
 /// The queue of long operations, over every target.
 ///
 /// Next consumer: the operations popover of the shell and the Machines page.
@@ -391,4 +428,6 @@ pub struct DeskClients {
     pub system: Arc<dyn System>,
     /// Install Colima (probe, plan, run a step); a stub until the install job lands.
     pub install: Arc<dyn Install>,
+    /// Migrate from Docker Desktop (the Mac only; elsewhere it finds no Docker Desktop).
+    pub migration: Arc<dyn Migration>,
 }

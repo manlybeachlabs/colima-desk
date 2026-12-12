@@ -19,6 +19,7 @@
 
 use crate::containers::NewForm;
 use crate::images::fmt;
+use crate::migrate::{words as migrate_words, MigrationRequest, MigrationRun};
 use crate::store::{Spawn, Store, Subscription};
 use crate::testing::ManualExecutor;
 use crate::{Deps, Effect};
@@ -46,17 +47,29 @@ pub enum JobPage {
     Machines,
     /// "Run on N connections" (the fleet row above the Connections table; the page has no sidebar item, so no count there).
     Connections,
+    /// File > Migrate from Docker Desktop…: the copy fills Containers, Images and Volumes, so its row is the window's own (under the
+    /// toolbar, whatever page is on show) and the three pages read their lists again when it ends.
+    Migrate,
 }
 
 impl JobPage {
-    pub const ALL: [JobPage; 6] = [
+    pub const ALL: [JobPage; 7] = [
         JobPage::Containers,
         JobPage::Images,
         JobPage::Volumes,
         JobPage::Networks,
         JobPage::Machines,
         JobPage::Connections,
+        JobPage::Migrate,
     ];
+
+    /// Whether the page's lists change when a migration ends (the copy makes images, volumes, containers and their networks).
+    pub fn sees_migration(self) -> bool {
+        matches!(
+            self,
+            JobPage::Containers | JobPage::Images | JobPage::Volumes | JobPage::Networks
+        )
+    }
 }
 
 pub type JobId = u64;
@@ -101,6 +114,11 @@ pub enum JobKind {
     Fleet {
         request: Box<FleetRequest>,
     },
+    /// File > Migrate from Docker Desktop…: the copy, item by item (`crate::migrate`). Cancel stops it after the item under way; Retry
+    /// copies the failed items only; Details opens the sheet on its steps and its result.
+    Migrate {
+        request: Box<MigrationRequest>,
+    },
 }
 
 impl JobKind {
@@ -112,6 +130,7 @@ impl JobKind {
             JobKind::NewNetwork { .. } => JobPage::Networks,
             JobKind::CreateMachine { .. } | JobKind::EditMachine { .. } => JobPage::Machines,
             JobKind::Fleet { .. } => JobPage::Connections,
+            JobKind::Migrate { .. } => JobPage::Migrate,
         }
     }
 
@@ -140,6 +159,7 @@ impl JobKind {
                 [one] => format!("{} on {}", request.op.title(), one.name),
                 many => format!("{} on {} connections", request.op.title(), many.len()),
             },
+            JobKind::Migrate { .. } => migrate_words::ROW_TITLE.to_string(),
         }
     }
 
@@ -154,6 +174,7 @@ impl JobKind {
             JobKind::CreateMachine { config, .. } => format!("Creating {}…", config.name),
             JobKind::EditMachine { config } => format!("Applying {}…", config.name),
             JobKind::Fleet { request } => format!("0 of {} done", request.targets.len()),
+            JobKind::Migrate { request } => migrate_words::copying_title(&request.machine),
         }
     }
 
@@ -167,12 +188,16 @@ impl JobKind {
                 | JobKind::ImportVolume { .. }
                 | JobKind::CreateMachine { .. }
                 | JobKind::Fleet { .. }
+                | JobKind::Migrate { .. }
         )
     }
 
     /// Whether a failed row offers Edit… (the sheet with what was typed): a pull of a name, a new container, a new volume or network.
     pub fn editable(&self) -> bool {
-        !matches!(self, JobKind::ImportImage { .. } | JobKind::Fleet { .. })
+        !matches!(
+            self,
+            JobKind::ImportImage { .. } | JobKind::Fleet { .. } | JobKind::Migrate { .. }
+        )
     }
 }
 
@@ -211,6 +236,8 @@ pub struct Job {
     pub leftover: bool,
     /// A fleet run: where each target stands, in the order of the request (empty for every other kind).
     pub fleet: Vec<(TargetId, TargetState)>,
+    /// A migration: where the copy stands and how each item ended (none for every other kind).
+    pub migration: Option<MigrationRun>,
     /// Pull progress by layer: (bytes so far, bytes in all).
     layers: BTreeMap<String, (i64, i64)>,
 }
@@ -364,6 +391,10 @@ pub enum JobsAction {
     Fleet(JobId, FleetEvent),
     /// A fleet run ended with the final state of every target.
     FleetDone(JobId, Vec<(TargetId, TargetState)>),
+    /// A migration: the bytes of the item under way.
+    MigrationBytes(JobId, i64),
+    /// A migration: the item under way ended; the next one starts, or the copy is over.
+    MigrationItemDone(JobId, Result<(), DeskError>),
 }
 
 #[derive(Hash, PartialEq, Eq, Debug)]
@@ -391,6 +422,10 @@ pub fn jobs_reducer(state: &mut JobsState, action: JobsAction) -> Effect<JobsAct
                 JobKind::Fleet { request } => waiting(request),
                 _ => vec![],
             };
+            let migration = match &kind {
+                JobKind::Migrate { request } => Some(MigrationRun::new(request)),
+                _ => None,
+            };
             let job = Job {
                 id,
                 words: kind.first_words(),
@@ -403,8 +438,14 @@ pub fn jobs_reducer(state: &mut JobsState, action: JobsAction) -> Effect<JobsAct
                 elapsed: 0,
                 leftover: false,
                 fleet,
+                migration,
                 layers: BTreeMap::new(),
             };
+            let mut job = job;
+            if let Some(run) = &job.migration {
+                job.words = run.running_words();
+                job.fraction = Some(run.fraction());
+            }
             let effect = Effect::merge([work(&job), clock_of(&job)]);
             state.jobs.push(job);
             effect
@@ -435,6 +476,13 @@ pub fn jobs_reducer(state: &mut JobsState, action: JobsAction) -> Effect<JobsAct
                 // A partly made machine is deleted before the create starts again.
                 *delete_first = job.leftover;
             }
+            if let Some(run) = &mut job.migration {
+                // Only the failed items copy again; the ones copied stay copied.
+                run.retry_failed();
+                job.words = run.running_words();
+                job.fraction = Some(run.fraction());
+                return Effect::merge([work(job), clock_of(job)]);
+            }
             job.words = if job.created.is_some() {
                 "Starting…".into()
             } else {
@@ -447,6 +495,12 @@ pub fn jobs_reducer(state: &mut JobsState, action: JobsAction) -> Effect<JobsAct
                 return Effect::none();
             };
             if !state.jobs[at].is_running() {
+                return Effect::none();
+            }
+            if let Some(run) = &mut state.jobs[at].migration {
+                // The item under way finishes (a half-copied image or volume would be worse than a whole one); the rest are listed.
+                run.request_cancel();
+                state.jobs[at].words = run.running_words();
                 return Effect::none();
             }
             if matches!(state.jobs[at].kind, JobKind::Fleet { .. }) {
@@ -496,6 +550,50 @@ pub fn jobs_reducer(state: &mut JobsState, action: JobsAction) -> Effect<JobsAct
             }
             // The row stays until the person dismisses it: it carries Details.
             Effect::none()
+        }
+        A::MigrationBytes(id, bytes) => {
+            if let Some(job) = state.job_mut(id).filter(|j| j.is_running()) {
+                if let Some(run) = &mut job.migration {
+                    run.progress(bytes);
+                    job.words = run.running_words();
+                    job.fraction = Some(run.fraction());
+                }
+            }
+            Effect::none()
+        }
+        A::MigrationItemDone(id, result) => {
+            let Some(job) = state.job_mut(id).filter(|j| j.is_running()) else {
+                return Effect::none();
+            };
+            let Some(run) = &mut job.migration else {
+                return Effect::none();
+            };
+            run.item_finished(result);
+            job.fraction = Some(run.fraction());
+            if !run.is_finished() {
+                job.words = run.running_words();
+                return work(job);
+            }
+            // The copy is over: green when every item arrived or the person stopped it, red when an item failed (Details says which,
+            // Retry copies those again).
+            let words = run.result_words();
+            job.phase = if run.failed_count() > 0 {
+                JobPhase::Failed(format!("{words} Details shows what failed."))
+            } else {
+                JobPhase::Done(words)
+            };
+            let leaves = job.is_done();
+            if leaves {
+                Effect::merge([
+                    Effect::cancel(Clock(id)),
+                    Effect::run_with("job row leaves", move |deps, send| async move {
+                        deps.clock.sleep(DONE_FOR * 3).await;
+                        send.send(A::Dismiss(id));
+                    }),
+                ])
+            } else {
+                Effect::none()
+            }
         }
         A::Leftover(id) => {
             if let Some(job) = state.job_mut(id) {
@@ -663,6 +761,9 @@ fn work(job: &Job) -> Effect<JobsAction> {
     let target = job.target.clone();
     let kind = job.kind.clone();
     let created = job.created.clone();
+    if let (JobKind::Migrate { .. }, Some(run)) = (&job.kind, &job.migration) {
+        return migrate_item(id, run);
+    }
     Effect::run_with("background job", move |deps, send| async move {
         match kind {
             JobKind::NewContainer { form, start } => {
@@ -837,6 +938,8 @@ fn work(job: &Job) -> Effect<JobsAction> {
                     Err(e) => send.send(A::Failed(id, e)),
                 }
             }
+            // A migration copies one item per effect (`migrate_item`); the reducer starts the next when one ends.
+            JobKind::Migrate { .. } => {}
             JobKind::Fleet { request } => {
                 let events = send.clone();
                 let results = desk_core::fleet::run(
@@ -854,6 +957,37 @@ fn work(job: &Job) -> Effect<JobsAction> {
                 send.send(A::FleetDone(id, results));
             }
         }
+    })
+    .cancellable(Work(id), true)
+}
+
+/// The item under way of a migration: the bytes move, then the item is on the machine (or says why not). The copy is stopped by dropping
+/// its stream, which Cancel never does: it waits for the item to end.
+fn migrate_item(id: JobId, run: &MigrationRun) -> Effect<JobsAction> {
+    let Some(item) = run.current().cloned() else {
+        return Effect::none();
+    };
+    let (socket, machine) = (run.socket.clone(), run.machine.clone());
+    Effect::run_with("migrate item", move |deps, send| async move {
+        let rx = match deps.clients.migration.copy(&socket, &machine, &item).await {
+            Ok(rx) => rx,
+            Err(e) => {
+                send.send(JobsAction::MigrationItemDone(id, Err(e)));
+                return;
+            }
+        };
+        while let Ok(event) = rx.recv().await {
+            match event {
+                Ok(desk_model::MigrationProgress::Bytes(bytes)) => {
+                    send.send(JobsAction::MigrationBytes(id, bytes))
+                }
+                Err(e) => {
+                    send.send(JobsAction::MigrationItemDone(id, Err(e)));
+                    return;
+                }
+            }
+        }
+        send.send(JobsAction::MigrationItemDone(id, Ok(())));
     })
     .cancellable(Work(id), true)
 }
@@ -1011,7 +1145,14 @@ pub fn finished_ids(state: &JobsState, page: JobPage) -> Vec<JobId> {
     state
         .jobs
         .iter()
-        .filter(|j| j.page() == page && j.is_done())
+        .filter(|j| {
+            (j.page() == page && j.is_done())
+                // A migration that ended (done, or failed with some items copied) changes the lists of the pages it fills.
+                || (j.page() == JobPage::Migrate
+                    && page.sees_migration()
+                    && !j.is_running()
+                    && j.migration.as_ref().is_some_and(|m| m.copied_count() > 0))
+        })
         .map(|j| j.id)
         .collect()
 }

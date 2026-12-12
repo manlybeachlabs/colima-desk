@@ -32,6 +32,7 @@ pub mod jobs;
 pub mod kube;
 pub mod machines;
 pub mod menubar;
+pub mod migrate;
 pub mod monitor;
 pub mod networks;
 pub mod permissions;
