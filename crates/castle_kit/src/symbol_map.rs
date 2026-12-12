@@ -230,6 +230,7 @@ mod tests {
     const NO_SYMBOL: &[&str] = &[
         "bot",
         "loader",
+        "microscope",
         "rocket",
         "slash",
         "split",
