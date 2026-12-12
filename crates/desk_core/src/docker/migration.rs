@@ -755,7 +755,7 @@ impl Migration for LiveMigration {
         let Some(socket) = self.desktop_socket() else {
             return DockerDesktopStatus::NotInstalled;
         };
-        if answers(&*Self::engine(&socket)).await {
+        if answers(&Self::engine(&socket)).await {
             DockerDesktopStatus::Running { socket }
         } else {
             DockerDesktopStatus::NotRunning { socket }
@@ -763,7 +763,7 @@ impl Migration for LiveMigration {
     }
 
     async fn inventory(&self, socket: &str) -> DeskResult<MigrationInventory> {
-        inventory(&*Self::engine(socket)).await
+        inventory(&Self::engine(socket)).await
     }
 
     async fn target_names(&self, machine: &str) -> DeskResult<MigrationTargetNames> {

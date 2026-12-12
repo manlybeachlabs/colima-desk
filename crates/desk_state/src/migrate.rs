@@ -881,7 +881,7 @@ mod tests {
             status,
             runtime,
             ..World::load("busy-20")
-                .and_then(|w| Ok(block_on(w.clients().machines.list()).unwrap().remove(0)))
+                .map(|w| block_on(w.clients().machines.list()).unwrap().remove(0))
                 .unwrap()
         };
         let machines = vec![
@@ -1289,6 +1289,6 @@ mod tests {
             words::result_line(7, 7),
             "7 items copied. They are on the Containers, Images and Volumes pages."
         );
-        assert_eq!(words::result_line(1, 1).starts_with("1 item copied."), true);
+        assert!(words::result_line(1, 1).starts_with("1 item copied."));
     }
 }
