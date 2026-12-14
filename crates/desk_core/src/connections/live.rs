@@ -173,7 +173,8 @@ impl desk_model::Connections for LiveConnections {
                     },
                     connection,
                     engine_version: None,
-                    kube_version: None,
+                    // A machine with Kubernetes on: the window shows Pods and Services for it (ia-S19).
+                    kube_version: m.kubernetes.then(|| "k3s".to_string()),
                     containers: None,
                     pods: None,
                     last_seen: running.then(Utc::now),

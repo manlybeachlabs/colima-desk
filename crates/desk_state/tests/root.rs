@@ -281,7 +281,8 @@ fn case_skel_15_the_window_starts_on_the_target_it_was_given_without_a_toast() {
     assert_eq!(store.state().start_target, None, "chosen once");
     store.skip_in_flight();
 
-    // A target that is not in the list (a connection removed since the last run) is not chosen: the first choice stays.
+    // A target that is not in the list (a connection removed since the last run) is not chosen, and no other connection is either: the
+    // window is that connection's (ia-S06) and its pages say it is gone (ia-S11).
     let mut store = TcaStore::with_reducer(
         RootState::default().starting_on(Some(TargetId::new("docker/ssh://gone@nowhere"))),
         root_reducer(),
@@ -290,7 +291,27 @@ fn case_skel_15_the_window_starts_on_the_target_it_was_given_without_a_toast() {
     store.exhaustivity(Exhaustivity::Off);
     store.send(RootAction::OnAppear, |_| {});
     store.skip_received();
-    assert_eq!(store.state().shell.target_id(), Some(colima()));
+    assert_eq!(store.state().shell.target_id(), None);
+    let why = store.state().shell.no_target().expect("the pages say why");
+    assert!(why
+        .error()
+        .unwrap()
+        .message
+        .contains("no longer in your connections"));
+    // A machine is Colima's window, on that machine.
+    let mut store = TcaStore::with_reducer(
+        RootState::default().starting_on(Some(TargetId::colima("work"))),
+        root_reducer(),
+        deps("remote"),
+    );
+    store.exhaustivity(Exhaustivity::Off);
+    store.send(RootAction::OnAppear, |_| {});
+    store.skip_received();
+    assert_eq!(
+        store.state().shell.target_id(),
+        Some(TargetId::colima("work"))
+    );
+    assert_eq!(store.state().shell.toast, None);
     store.skip_in_flight();
 }
 

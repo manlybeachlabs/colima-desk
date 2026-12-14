@@ -1,17 +1,17 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
-//! The window shell's state: the page on show, the sidebar, the connection switcher and the engine picker, and the toast. Spec:
-//! `docs/spec-shell.md` and `docs/spec-targets.md`. Cases: `docs/test-cases-shell.md` (`CASE-SHELL-6x`, `7x`, `8x`) and
-//! `docs/test-cases-targets.md`.
+//! The window shell's state: the page on show, the sidebar, the window's connection and its machine picker, and the toast. Spec:
+//! `docs/spec-connections-ia.md` (the connection model, ia-S01 to S25), `docs/spec-shell.md` and `docs/spec-targets.md`. Cases:
+//! `docs/test-cases-connections-ia.md`, `docs/test-cases-shell.md` and `docs/test-cases-targets.md`.
 //!
-//! Two levels (design O1). A *connection* is where the app looks: this computer (every Colima machine and local engine), an SSH or TLS
-//! host, a cluster; the switcher at the top of the sidebar chooses it ([`ConnId`], [`ShellState::switcher_list`]). The *target* is what
-//! the pages read (`ShellState::target`): a connection's engine. On a host or cluster it is the connection itself; on this computer it
-//! is one machine or engine, which the engine picker in the page subtitle chooses.
+//! Two levels (round R06). A *connection* is what a window shows, set when it opens and never changed by the window ([`ConnId`],
+//! [`ShellState::conn`]): Colima on this computer (every Colima machine), one local engine (Docker Desktop, OrbStack, Podman), an SSH or
+//! TLS host, or a cluster. The *target* is what the pages read (`ShellState::target`): on Colima the machine the machine picker chose; on
+//! any other connection the connection itself.
 //!
 //! The chosen target lives here and nowhere else: every page reads `ShellState::target`, and the view builds a page again when it
-//! changes (`PageEnv::target`). Every sidebar row opens its page. A page the chosen target cannot show opens with a full-page notice
-//! that says why and offers the way out ([`PageNotice`]); the target does not change when a page is opened, and neither does the page
-//! when the target changes (shell-S78).
+//! changes (`PageEnv::target`). The sidebar shows the rows that fit the connection ([`ShellState::page_fits`]); a page opened by a key
+//! that the target cannot show opens with a full-page notice that says why ([`PageNotice`]). The target does not change when a page is
+//! opened, and neither does the page when the machine changes (shell-S78).
 
 use crate::deps::NavigationRequest;
 use crate::{case_path, Effect, PresentationAction, Presents, Reduce, Reducer, ReducerExt, Shared};
@@ -221,7 +221,7 @@ impl NoticeAction {
     }
 }
 
-/// How a notice names this computer's own engine (the switcher's local row, design O1).
+/// How a notice names this computer's own engine (a local engine's connection, ia-S02).
 pub const THIS_COMPUTER: &str = "This computer";
 
 /// The notice a page shows in place of its body when the chosen target cannot show it. Same screen as the no-target ones
@@ -504,20 +504,71 @@ fn docker_popover_reducer() -> impl Reducer<State = DockerPopoverState, Action =
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
-// The connection switcher (shell-S75 to S82)
+// The window's connection (docs/spec-connections-ia.md, ia-S01 to ia-S11)
 // ---------------------------------------------------------------------------------------------------------------------------------
 
-/// What the switcher chooses: this computer (whichever of its engines the engine picker has), or one host or cluster.
+/// A connection: "Colima on this computer" (every Colima machine of this computer, with their k3s and their Docker contexts), or one
+/// local engine, host or cluster (ia-S01 to S05). A window shows exactly one ([`ShellState::conn`]).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ConnId {
     Computer,
     Target(TargetId),
 }
 
+impl ConnId {
+    /// The connection of a target from its id alone (ia-S05): a Colima machine, a Docker socket of a Colima machine and the k3s
+    /// context of a machine (`kube/colima`, `kube/colima-work`) are Colima on this computer; anything else is its own connection.
+    pub fn of_target(id: &TargetId) -> ConnId {
+        use desk_model::engine_names::{colima_machine_of_context, colima_machine_of_socket};
+        let s = id.as_str();
+        let colima = s.starts_with("colima/")
+            || s.strip_prefix("docker/unix://")
+                .is_some_and(|path| colima_machine_of_socket(path).is_some())
+            || s.strip_prefix("kube/")
+                .is_some_and(|ctx| !ctx.contains('#') && colima_machine_of_context(ctx).is_some());
+        if colima {
+            ConnId::Computer
+        } else {
+            ConnId::Target(id.clone())
+        }
+    }
+
+    /// The word the settings keep the connection by: `colima` for Colima on this computer, else the target's id.
+    pub fn key(&self) -> String {
+        match self {
+            ConnId::Computer => COLIMA_KEY.to_string(),
+            ConnId::Target(id) => id.as_str().to_string(),
+        }
+    }
+
+    pub fn from_key(key: &str) -> ConnId {
+        if key == COLIMA_KEY {
+            ConnId::Computer
+        } else {
+            ConnId::Target(TargetId::new(key))
+        }
+    }
+}
+
+/// How the settings name Colima on this computer ([`ConnId::key`]).
+pub const COLIMA_KEY: &str = "colima";
+
+/// The name of the Colima connection: "Colima on this computer", "Colima on this Mac" on macOS (ia-S01).
+pub fn colima_connection_name(computer_name: &str) -> String {
+    let place = match computer_name {
+        "This Mac" => "this Mac",
+        _ => "this computer",
+    };
+    format!("Colima on {place}")
+}
+
 /// The kind of a connection: its icon and the word before its Docker version.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConnKind {
+    /// Colima on this computer.
     Computer,
+    /// Another engine on this computer: Docker Desktop, OrbStack, Podman, any unix socket (ia-S02).
+    Local,
     Ssh,
     Tls,
     /// A TCP engine without a client certificate.
@@ -526,11 +577,13 @@ pub enum ConnKind {
 }
 
 impl ConnKind {
+    /// The kind a target's own connection has. A Docker socket or k3s context of a Colima machine is part of Colima on this computer,
+    /// which [`ShellState::conn_of`] knows from the list; this reads the kind alone.
     pub fn of(kind: &TargetKind) -> ConnKind {
         match kind {
             TargetKind::Colima { .. } => ConnKind::Computer,
             TargetKind::Docker { endpoint } => match endpoint {
-                desk_model::DockerEndpoint::Unix { .. } => ConnKind::Computer,
+                desk_model::DockerEndpoint::Unix { .. } => ConnKind::Local,
                 desk_model::DockerEndpoint::Ssh { .. } => ConnKind::Ssh,
                 desk_model::DockerEndpoint::Tcp { tls: Some(_), .. } => ConnKind::Tls,
                 desk_model::DockerEndpoint::Tcp { .. } => ConnKind::Tcp,
@@ -539,10 +592,11 @@ impl ConnKind {
         }
     }
 
-    /// The kit icon: a laptop, a server, a padlock for TLS, a cube for a cluster.
+    /// The kit icon: a laptop for Colima, a cube for a local engine, a server, a padlock for TLS, a box for a cluster.
     pub fn glyph(self) -> &'static str {
         match self {
             ConnKind::Computer => "laptop",
+            ConnKind::Local => "package:cube",
             ConnKind::Ssh | ConnKind::Tcp => "server",
             ConnKind::Tls => "lock",
             ConnKind::Cluster => "box",
@@ -551,38 +605,43 @@ impl ConnKind {
 
     fn word(self) -> &'static str {
         match self {
-            ConnKind::Computer => "",
+            ConnKind::Computer | ConnKind::Local => "",
             ConnKind::Ssh => "SSH",
             ConnKind::Tls => "TLS",
             ConnKind::Tcp => "TCP",
             ConnKind::Cluster => "Kubernetes",
         }
     }
+
+    /// On this computer (Colima or a local engine), not remote: the manager's two groups (ia-S28).
+    pub fn is_local(self) -> bool {
+        matches!(self, ConnKind::Computer | ConnKind::Local)
+    }
 }
 
-/// The part of the popover a row sits in.
+/// The group a connection is listed in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SwitcherSection {
     Computer,
+    /// A local engine (ia-S02).
+    Local,
     Favourites,
     Hosts,
     Clusters,
-    Recent,
 }
 
 impl SwitcherSection {
     pub fn title(self) -> &'static str {
         match self {
-            SwitcherSection::Computer => "",
+            SwitcherSection::Computer | SwitcherSection::Local => "This computer",
             SwitcherSection::Favourites => "Favourites",
             SwitcherSection::Hosts => "Hosts",
             SwitcherSection::Clusters => "Clusters",
-            SwitcherSection::Recent => "Recent",
         }
     }
 }
 
-/// One row of the popover, or the button's summary of the chosen connection.
+/// One connection as the window's head and the manager say it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SwitcherRow {
     pub id: ConnId,
@@ -593,115 +652,21 @@ pub struct SwitcherRow {
     pub words: String,
     /// The words are orange.
     pub warn: bool,
-    /// The second line of the button when this connection is chosen ("SSH · Docker 29.1 · 38 ms").
+    /// The second line of the head ("SSH · Docker 29.1 · 38 ms", "Colima · default").
     pub line: String,
     pub address: String,
     pub tags: Vec<String>,
     pub favourite: bool,
-    /// The row's number: Ctrl+Shift+<n> (⌃⌘<n>) chooses it, for the first nine.
-    pub chord: Option<u8>,
     pub section: SwitcherSection,
+    /// This is the connection of the window.
     pub checked: bool,
     /// The connection is a Docker host or cluster that answered "Connecting" (a test is running).
     pub connecting: bool,
 }
 
-/// What Up, Down and Return reach in the popover: a connection, "Show all", or the add-from-the-field row.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Pick {
-    Conn(ConnId),
-    ShowAll,
-    Add(String),
-    /// The foot's "Add Remote Host…" and "Manage Connections…".
-    AddHost,
-    Manage,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum SwitcherLine {
-    Title(String),
-    /// `pick` is the row's place among [`SwitcherList::picks`].
-    Row {
-        row: SwitcherRow,
-        pick: usize,
-    },
-    ShowAll {
-        total: usize,
-        pick: usize,
-    },
-    Add {
-        address: String,
-        pick: usize,
-    },
-    /// A grey line: "Add a host you reach over SSH to manage it here.", "No connection matches".
-    Note(String),
-    /// The foot: "Add Remote Host…" and "Manage Connections…" (a hairline stands before the first).
-    AddHost {
-        pick: usize,
-    },
-    Manage {
-        pick: usize,
-    },
-}
-
-/// The popover's contents for a filter.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct SwitcherList {
-    pub lines: Vec<SwitcherLine>,
-    pub picks: Vec<Pick>,
-}
-
-/// The open popover. Its own fields are the person's view choices: the filter text, the highlighted row, and whether "Show all" was
-/// pressed. The list itself is the shell's ([`ShellState::switcher_list`]).
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct SwitcherState {
-    pub filter: String,
-    /// The highlighted place among the picks; `None` until the person moves: the chosen connection's row.
-    pub highlight: Option<usize>,
-    pub show_all: bool,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum SwitcherAction {
-    FilterChanged(String),
-    Highlight(usize),
-    ShowAllTapped,
-}
-
-fn switcher_reducer() -> impl Reducer<State = SwitcherState, Action = SwitcherAction> {
-    Reduce::new(|s: &mut SwitcherState, a: SwitcherAction| {
-        match a {
-            SwitcherAction::FilterChanged(text) => {
-                s.filter = text;
-                s.highlight = Some(0);
-            }
-            SwitcherAction::Highlight(i) => s.highlight = Some(i),
-            SwitcherAction::ShowAllTapped => {
-                s.show_all = true;
-                s.highlight = None;
-            }
-        }
-        Effect::none()
-    })
-}
-
-/// A key the popover takes while its filter has the keyboard.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SwitcherKey {
-    Up,
-    Down,
-    Home,
-    End,
-    Return,
-}
-
-/// More connections than this fold into Recent (shell-S77).
-pub const SWITCHER_FOLD_ABOVE: usize = 12;
-/// How many rows Recent shows.
-pub const SWITCHER_RECENT: usize = 5;
-/// A connection answered less than this long ago is not tested again when the popover opens (seconds).
+/// A connection answered less than this long ago is not tested again when the manager opens (seconds, ia-S37).
 pub const SWITCHER_FRESH_SECONDS: u64 = 60;
-/// How many connections the popover tests at once.
+/// How many connections are tested at once.
 pub const SWITCHER_TEST_LIMIT: usize = 4;
 
 /// Whether `text` reads as a place to connect to: `host`, `user@host` or `user@host:port`.
@@ -711,7 +676,7 @@ pub fn looks_like_address(text: &str) -> bool {
 }
 
 /// "29.1.0" as "29.1"; "v1.31.2" as "v1.31".
-fn short_version(v: &str) -> String {
+pub fn short_version(v: &str) -> String {
     let mut parts = v.split('.');
     match (parts.next(), parts.next()) {
         (Some(a), Some(b)) => format!("{a}.{b}"),
@@ -728,7 +693,7 @@ fn cluster_version(v: &str) -> String {
     }
 }
 
-fn address_of(kind: &TargetKind) -> String {
+pub fn address_of(kind: &TargetKind) -> String {
     match kind {
         TargetKind::Colima { profile } => format!("colima {profile}"),
         TargetKind::Docker { endpoint } => match endpoint {
@@ -739,7 +704,7 @@ fn address_of(kind: &TargetKind) -> String {
     }
 }
 
-/// The words at a host's or cluster's row and the second line of the button, by state (shell-S76).
+/// The words at a host's or cluster's row and the second line of the head, by state (shell-S76).
 fn remote_words(t: &ConnectionStatus, kind: ConnKind) -> (String, bool, String) {
     use desk_model::Reachability;
     match &t.reachability {
@@ -842,15 +807,13 @@ pub struct ShellState {
     pub add_asks: u32,
     /// The address typed in the switcher's field when "Add <address> as an SSH host…" opened the Add sheet (the sheet fills it in).
     pub add_address: Option<String>,
-    /// The connection switcher's popover (`@Presents`).
-    pub switcher: Presents<SwitcherState>,
-    /// What the switcher calls this computer: "This computer", "This Mac" on macOS (the window sets it).
+    /// The window's connection, set when the window opens; no action changes it (ia-S06). Colima on this computer by default.
+    pub conn: ConnId,
+    /// What the window calls this computer: "This computer", "This Mac" on macOS (the window sets it).
     pub computer_name: &'static str,
-    /// The hosts and clusters chosen in this window, the last first (the popover's Recent section).
-    pub recent: Vec<TargetId>,
-    /// The engine of this computer chosen last: choosing This computer returns to it.
-    pub last_local: Option<TargetId>,
-    /// When the switcher last tested each host and cluster (it does not test an answer younger than a minute).
+    /// The Colima machine picked last in this window: a reload keeps it while it exists (ia-S16).
+    pub last_machine: Option<TargetId>,
+    /// When each host and cluster was last tested (Test Again).
     pub tested_at: Vec<(TargetId, SystemTime)>,
 }
 
@@ -861,7 +824,7 @@ impl Default for ShellState {
 }
 
 impl ShellState {
-    /// A shell state over the target the app shares.
+    /// A shell state over the target the app shares, for Colima on this computer.
     pub fn new(target: Shared<Option<TargetId>>) -> Self {
         Self {
             page: ShellPage::Containers,
@@ -882,73 +845,196 @@ impl ShellState {
             pending_target: None,
             add_asks: 0,
             add_address: None,
-            switcher: Presents::none(),
+            conn: ConnId::Computer,
             computer_name: "This computer",
-            recent: vec![],
-            last_local: None,
+            last_machine: None,
             tested_at: vec![],
         }
     }
 
-    // --- the connection switcher -------------------------------------------------------------------------------------------
-
-    /// The engines of this computer: the Colima machines and the local Docker sockets.
-    /// A Docker context that is a Colima machine (its endpoint is the machine's socket, or it is the machine's own context `colima` /
-    /// `colima-<name>`) is that machine, listed once as the machine (settings-S51, S52).
-    pub fn is_machine_alias(&self, t: &ConnectionStatus) -> bool {
-        let TargetKind::Docker {
-            endpoint: desk_model::DockerEndpoint::Unix { path },
-        } = &t.connection.kind
-        else {
-            return false;
-        };
-        use desk_model::engine_names::{colima_machine_of_context, colima_machine_of_socket};
-        let Some(machine) = colima_machine_of_socket(path)
-            .or_else(|| colima_machine_of_context(&t.connection.name))
-        else {
-            return false;
-        };
-        self.targets.iter().any(
-            |m| matches!(&m.connection.kind, TargetKind::Colima { profile } if *profile == machine),
-        )
+    /// The same state locked to `conn` (ia-S06): the window that opens for a connection.
+    pub fn locked_to(mut self, conn: ConnId) -> Self {
+        self.conn = conn;
+        self
     }
 
+    // --- the window's connection (ia-S01 to ia-S11) ----------------------------------------------------------------------------
+
+    /// A Docker context that is a Colima machine (its endpoint is the machine's socket, or it is the machine's own context `colima` /
+    /// `colima-<name>`) is that machine (settings-S51, S52; ia-S01).
+    pub fn is_machine_alias(&self, t: &ConnectionStatus) -> bool {
+        self.machine_of_alias(t).is_some()
+    }
+
+    /// The machine a Docker context or a k3s context stands for, when it is one of the listed Colima machines (ia-S01).
+    fn machine_of_alias(&self, t: &ConnectionStatus) -> Option<String> {
+        use desk_model::engine_names::{colima_machine_of_context, colima_machine_of_socket};
+        let machine = match &t.connection.kind {
+            TargetKind::Docker {
+                endpoint: desk_model::DockerEndpoint::Unix { path },
+            } => colima_machine_of_socket(path)
+                .or_else(|| colima_machine_of_context(&t.connection.name))?,
+            TargetKind::Kube {
+                kubeconfig,
+                context,
+                ..
+            } if kubeconfig == desk_model::DEFAULT_KUBECONFIG => {
+                colima_machine_of_context(context)?
+            }
+            _ => return None,
+        };
+        self.targets
+            .iter()
+            .any(|m| matches!(&m.connection.kind, TargetKind::Colima { profile } if *profile == machine))
+            .then_some(machine)
+    }
+
+    /// The Colima machines of this computer: what the machine picker lists (ia-S13).
     pub fn computer_engines(&self) -> impl Iterator<Item = &ConnectionStatus> {
+        self.targets
+            .iter()
+            .filter(|t| matches!(t.connection.kind, TargetKind::Colima { .. }))
+    }
+
+    /// The other engines of this computer (Docker Desktop, OrbStack, Podman, a unix socket): each a connection of its own (ia-S02).
+    pub fn local_engines(&self) -> impl Iterator<Item = &ConnectionStatus> {
         self.targets.iter().filter(|t| {
-            ConnKind::of(&t.connection.kind) == ConnKind::Computer && !self.is_machine_alias(t)
+            ConnKind::of(&t.connection.kind) == ConnKind::Local && !self.is_machine_alias(t)
         })
     }
 
+    /// The connection a target belongs to (ia-S05), with what the list knows (an alias of a machine is the machine's).
     pub fn conn_of(&self, id: &TargetId) -> ConnId {
         match self.targets.iter().find(|t| &t.connection.id() == id) {
-            Some(t) if ConnKind::of(&t.connection.kind) != ConnKind::Computer => {
-                ConnId::Target(id.clone())
-            }
-            _ => ConnId::Computer,
+            Some(t) if ConnKind::of(&t.connection.kind) == ConnKind::Computer => ConnId::Computer,
+            Some(t) if self.machine_of_alias(t).is_some() => ConnId::Computer,
+            Some(_) => ConnId::Target(id.clone()),
+            None => ConnId::of_target(id),
         }
     }
 
-    /// The connection the window shows: this computer while no target is chosen (loading, nothing installed).
+    /// The target a pick of `id` shows in this window: the machine itself for its Docker or k3s context, `None` for a target of
+    /// another connection (ia-S06).
+    fn target_in_window(&self, id: &TargetId) -> Option<TargetId> {
+        if self.conn_of(id) != self.conn {
+            return None;
+        }
+        let t = self.targets.iter().find(|t| &t.connection.id() == id)?;
+        Some(match self.machine_of_alias(t) {
+            Some(machine) => TargetId::colima(&machine),
+            None => id.clone(),
+        })
+    }
+
+    /// The connection the window shows: the one it opened on, always (ia-S06).
     pub fn current_conn(&self) -> ConnId {
-        match self.target.get() {
-            Some(id) => self.conn_of(&id),
-            None => ConnId::Computer,
+        self.conn.clone()
+    }
+
+    /// The kind of the window's connection (a connection not in the list yet reads by its id: a cluster `kube/…`, else a host).
+    pub fn conn_kind(&self) -> ConnKind {
+        match &self.conn {
+            ConnId::Computer => ConnKind::Computer,
+            ConnId::Target(id) => match self.targets.iter().find(|t| &t.connection.id() == id) {
+                Some(t) => ConnKind::of(&t.connection.kind),
+                None if id.as_str().starts_with("kube/") => ConnKind::Cluster,
+                None if id.as_str().starts_with("docker/unix://") => ConnKind::Local,
+                None => ConnKind::Ssh,
+            },
         }
     }
 
-    /// The engine of this computer the window goes to: the one it left (while it still exists), else the rule of [`first_choice`].
+    /// The machine the Colima window goes to: the one picked last (while it still exists), else the rule of [`first_choice`].
     pub fn computer_choice(&self) -> Option<TargetId> {
-        let local: Vec<ConnectionStatus> = self.computer_engines().cloned().collect();
-        self.last_local
+        let machines: Vec<ConnectionStatus> = self.computer_engines().cloned().collect();
+        self.last_machine
             .clone()
-            .filter(|id| local.iter().any(|t| &t.connection.id() == id))
-            .or_else(|| first_choice(&local))
+            .filter(|id| machines.iter().any(|t| &t.connection.id() == id))
+            .or_else(|| first_choice(&machines))
     }
 
-    /// The engine that stands for this computer in the button and the row: the chosen one when this computer is on show.
+    /// The target the window opens on (ia-S16): Colima picks a machine; any other connection is its own target, when it is listed.
+    pub fn window_choice(&self) -> Option<TargetId> {
+        match &self.conn {
+            ConnId::Computer => self.computer_choice(),
+            ConnId::Target(id) => self
+                .targets
+                .iter()
+                .any(|t| &t.connection.id() == id)
+                .then(|| id.clone()),
+        }
+    }
+
+    /// The name of the window's connection: "Colima on this computer", or the connection's own name (ia-S08, ia-S09).
+    pub fn conn_name(&self) -> String {
+        match &self.conn {
+            ConnId::Computer => colima_connection_name(self.computer_name),
+            ConnId::Target(id) => self
+                .targets
+                .iter()
+                .find(|t| &t.connection.id() == id)
+                .map(|t| match ConnKind::of(&t.connection.kind) {
+                    ConnKind::Local => engine_name(t),
+                    _ => t.connection.name.clone(),
+                })
+                .unwrap_or_else(|| crate::containers::target_name_of(id)),
+        }
+    }
+
+    /// The window's title: "<connection> — <page>", the connection alone on the first run (ia-S08).
+    pub fn window_title(&self) -> String {
+        let name = self.conn_name();
+        match self.page {
+            ShellPage::FirstRun => name,
+            page => format!("{name} — {}", page.title()),
+        }
+    }
+
+    /// Whether a Colima machine runs Kubernetes: its status has a Kubernetes version, or its k3s context is listed (ia-S19).
+    pub fn machine_has_kubernetes(&self, id: &TargetId) -> bool {
+        let Some(t) = self.targets.iter().find(|t| &t.connection.id() == id) else {
+            return false;
+        };
+        let TargetKind::Colima { profile } = &t.connection.kind else {
+            return false;
+        };
+        t.kube_version.is_some()
+            || self.targets.iter().any(|k| {
+                matches!(&k.connection.kind, TargetKind::Kube { .. })
+                    && self.machine_of_alias(k).as_deref() == Some(profile.as_str())
+            })
+    }
+
+    /// Whether the window's connection has this page, so the sidebar draws its row (ia-S18 to S23). The page on show keeps its row
+    /// (ia-S24); Settings and About are in every window; Connections and the first run have no row.
+    pub fn page_fits(&self, page: ShellPage) -> bool {
+        if page == self.page && !matches!(page, ShellPage::Connections | ShellPage::FirstRun) {
+            return true;
+        }
+        use ShellPage as P;
+        let docker = matches!(page, P::Containers | P::Volumes | P::Images | P::Networks);
+        match page {
+            P::Settings | P::About => true,
+            P::Connections | P::FirstRun => false,
+            _ => match self.conn_kind() {
+                ConnKind::Computer => match page {
+                    P::Pods | P::Services => self
+                        .target
+                        .get()
+                        .is_some_and(|id| self.machine_has_kubernetes(&id)),
+                    _ => true,
+                },
+                ConnKind::Local => docker || matches!(page, P::Monitor | P::Commands),
+                ConnKind::Ssh | ConnKind::Tls | ConnKind::Tcp => docker || page == P::Monitor,
+                ConnKind::Cluster => matches!(page, P::Pods | P::Services),
+            },
+        }
+    }
+
+    /// The engine that stands for Colima in the head: the machine on show.
     fn computer_shown(&self) -> Option<&ConnectionStatus> {
-        if self.current_conn() == ConnId::Computer {
-            if let Some(t) = self.selected() {
+        if let Some(t) = self.selected() {
+            if matches!(t.connection.kind, TargetKind::Colima { .. }) {
                 return Some(t);
             }
         }
@@ -966,48 +1052,39 @@ impl ShellState {
                     "Connecting…".to_string(),
                     false,
                 ),
-                _ => (
-                    DotTone::Gray,
-                    String::new(),
-                    "No Docker or Colima".to_string(),
-                    true,
-                ),
+                _ => {
+                    let failed = match &self.load {
+                        TargetsLoad::Failed(e) => Some(e.code),
+                        _ => None,
+                    };
+                    let line = match &self.colima_check {
+                        _ if failed == Some(ErrorCode::ColimaNotInstalled) => {
+                            "Colima is not installed"
+                        }
+                        Some(Some(e)) if e.code == ErrorCode::ColimaNotInstalled => {
+                            "Colima is not installed"
+                        }
+                        Some(None) => "No machine yet",
+                        _ => "No Colima machine",
+                    };
+                    (DotTone::Gray, String::new(), line.to_string(), true)
+                }
             },
             Some(t) => {
-                // The engine the window is on, named as the switcher's line names it: "Colima" for a machine, else "kiri", "OrbStack"
-                // (settings-S65); never "Colima" while the window is on another engine.
-                let words = if matches!(t.connection.kind, TargetKind::Colima { .. }) {
-                    "Colima".to_string()
-                } else {
-                    engine_name(t)
+                let TargetKind::Colima { profile } = &t.connection.kind else {
+                    unreachable!("computer_shown is a Colima machine")
                 };
-                let down = !t.reachability.is_reachable()
-                    && !matches!(t.reachability, desk_model::Reachability::Connecting);
-                let line = match &t.connection.kind {
-                    TargetKind::Colima { profile } => format!("Colima · {profile}"),
-                    // No Docker answers: the row never claims one does (fr2 F3). It says the real target, or that nothing runs.
-                    _ if down
-                        && !self
-                            .computer_engines()
-                            .any(|e| e.reachability.is_reachable()) =>
-                    {
-                        "Nothing running".to_string()
-                    }
-                    // The engine by its name (settings-S51: "kiri", "OrbStack"), with its state word; never the word "Docker" for
-                    // an engine that has a name of its own (settings-S50, S65).
-                    _ if down => format!(
-                        "{} · Not running",
-                        crate::containers::target_name_of(&t.connection.id())
-                    ),
-                    _ => crate::containers::target_name_of(&t.connection.id()),
+                let line = match engine_state_words(t).as_str() {
+                    "Running" => format!("Colima · {profile}"),
+                    words => format!("Colima · {profile} · {words}"),
                 };
-                (dot_of(t), words, line, false)
+                (dot_of(t), "Colima".to_string(), line, false)
             }
         };
         SwitcherRow {
             id: ConnId::Computer,
             kind: ConnKind::Computer,
-            name: self.computer_name.to_string(),
+            name: colima_connection_name(self.computer_name),
             dot,
             words,
             warn,
@@ -1015,15 +1092,57 @@ impl ShellState {
             address: self.computer_name.to_lowercase(),
             tags: vec![],
             favourite: false,
-            chord: None,
             section: SwitcherSection::Computer,
-            checked: self.current_conn() == ConnId::Computer,
+            checked: self.conn == ConnId::Computer,
             connecting: false,
+        }
+    }
+
+    /// A local engine's row: named by what it is ("OrbStack", "Docker Desktop"), its state in words, its socket (ia-S02).
+    fn local_row(&self, t: &ConnectionStatus) -> SwitcherRow {
+        use desk_model::Reachability;
+        let (words, warn) = match &t.reachability {
+            Reachability::Reachable { .. } => ("Running".to_string(), false),
+            Reachability::Connecting => ("Starting".to_string(), false),
+            Reachability::Unreachable { .. } => ("Not running".to_string(), true),
+        };
+        let path = match &t.connection.kind {
+            TargetKind::Docker {
+                endpoint: desk_model::DockerEndpoint::Unix { path },
+            } => path.clone(),
+            _ => String::new(),
+        };
+        let docker = t
+            .engine_version
+            .as_deref()
+            .map(|v| format!("Docker {}", short_version(v)));
+        let line = match (&t.reachability, docker) {
+            (Reachability::Reachable { .. }, Some(d)) => d,
+            (Reachability::Reachable { .. }, None) => "Running".to_string(),
+            _ => words.clone(),
+        };
+        SwitcherRow {
+            id: ConnId::Target(t.connection.id()),
+            kind: ConnKind::Local,
+            name: engine_name(t),
+            dot: dot_of(t),
+            words,
+            warn,
+            line,
+            address: path,
+            tags: t.connection.tags.clone(),
+            favourite: t.connection.favourite,
+            section: SwitcherSection::Local,
+            checked: self.conn == ConnId::Target(t.connection.id()),
+            connecting: matches!(t.reachability, Reachability::Connecting),
         }
     }
 
     fn target_row(&self, t: &ConnectionStatus) -> SwitcherRow {
         let kind = ConnKind::of(&t.connection.kind);
+        if kind == ConnKind::Local {
+            return self.local_row(t);
+        }
         let (words, warn, line) = remote_words(t, kind);
         let dot = match dot_of(t) {
             DotTone::Accent => DotTone::Gray,
@@ -1040,23 +1159,28 @@ impl ShellState {
             address: address_of(&t.connection.kind),
             tags: t.connection.tags.clone(),
             favourite: t.connection.favourite,
-            chord: None,
             section: match kind {
                 _ if t.connection.favourite => SwitcherSection::Favourites,
                 ConnKind::Cluster => SwitcherSection::Clusters,
                 _ => SwitcherSection::Hosts,
             },
-            checked: self.current_conn() == ConnId::Target(t.connection.id()),
+            checked: self.conn == ConnId::Target(t.connection.id()),
             connecting: matches!(t.reachability, desk_model::Reachability::Connecting),
         }
     }
 
-    /// Every connection in the order of the popover: This computer, favourites, hosts, clusters (each by name), without the numbers.
-    fn rows_in_order(&self) -> Vec<SwitcherRow> {
+    /// Every connection of the list (ia-S01 to S05): Colima on this computer, the local engines by name, then the favourites, hosts and
+    /// clusters (each by name). A machine's Docker context and its k3s context are not rows: they are the machine's.
+    pub fn all_connections(&self) -> Vec<SwitcherRow> {
+        let mut locals: Vec<SwitcherRow> =
+            self.local_engines().map(|t| self.local_row(t)).collect();
+        locals.sort_by_key(|r| r.name.to_lowercase());
         let mut others: Vec<SwitcherRow> = self
             .targets
             .iter()
-            .filter(|t| ConnKind::of(&t.connection.kind) != ConnKind::Computer)
+            .filter(|t| {
+                !ConnKind::of(&t.connection.kind).is_local() && self.machine_of_alias(t).is_none()
+            })
             .map(|t| self.target_row(t))
             .collect();
         let rank = |s: SwitcherSection| match s {
@@ -1066,142 +1190,37 @@ impl ShellState {
         };
         others.sort_by_key(|r| (rank(r.section), r.name.to_lowercase()));
         let mut rows = vec![self.computer_row()];
+        rows.extend(locals);
         rows.extend(others);
         rows
     }
 
-    /// The rows the popover shows with no filter: all of them, or with more than [`SWITCHER_FOLD_ABOVE`] connections the computer, the
-    /// favourites and Recent.
-    fn default_rows(&self, rows: Vec<SwitcherRow>, show_all: bool) -> Vec<SwitcherRow> {
-        let others = rows.len().saturating_sub(1);
-        if show_all || others <= SWITCHER_FOLD_ABOVE {
-            return rows;
-        }
-        let mut kept = vec![];
-        let mut rest = vec![];
-        for r in rows {
-            match r.section {
-                SwitcherSection::Computer | SwitcherSection::Favourites => kept.push(r),
-                _ => rest.push(r),
-            }
-        }
-        let mut recent: Vec<SwitcherRow> = vec![];
-        for id in &self.recent {
-            if let Some(i) = rest.iter().position(|r| r.id == ConnId::Target(id.clone())) {
-                recent.push(rest.remove(i));
-            }
-            if recent.len() == SWITCHER_RECENT {
-                break;
-            }
-        }
-        while recent.len() < SWITCHER_RECENT && !rest.is_empty() {
-            recent.push(rest.remove(0));
-        }
-        for mut r in recent {
-            r.section = SwitcherSection::Recent;
-            kept.push(r);
-        }
-        kept
-    }
-
-    /// Every connection that has a number, in order: the chords' list.
-    pub fn numbered(&self) -> Vec<ConnId> {
-        self.default_rows(self.rows_in_order(), false)
-            .into_iter()
-            .take(9)
-            .map(|r| r.id)
-            .collect()
-    }
-
-    /// The popover's contents for `filter` (shell-S77).
-    pub fn switcher_list(&self, filter: &str, show_all: bool) -> SwitcherList {
-        let numbered = self.numbered();
-        let number = |id: &ConnId| numbered.iter().position(|n| n == id).map(|i| i as u8 + 1);
-        let all = self.rows_in_order();
-        let total = all.len().saturating_sub(1);
-        let needle = filter.trim().to_lowercase();
-        let filtering = !needle.is_empty();
-        let rows: Vec<SwitcherRow> = if filtering {
-            all.into_iter()
-                .filter(|r| {
-                    r.name.to_lowercase().contains(&needle)
-                        || r.address.to_lowercase().contains(&needle)
-                        || r.tags.iter().any(|t| t.to_lowercase().contains(&needle))
-                })
-                .collect()
-        } else {
-            self.default_rows(all, show_all)
-        };
-        let matched_others = rows.iter().filter(|r| r.id != ConnId::Computer).count();
-        let mut list = SwitcherList::default();
-        let mut section = None;
-        let mut titled = false;
-        for mut row in rows {
-            row.chord = number(&row.id);
-            if section != Some(row.section) {
-                section = Some(row.section);
-                if row.section != SwitcherSection::Computer {
-                    let mut title = row.section.title().to_string();
-                    if filtering && !titled {
-                        title.push_str(&format!(" · {matched_others} of {total}"));
-                    }
-                    titled = true;
-                    list.lines.push(SwitcherLine::Title(title));
-                }
-            }
-            list.picks.push(Pick::Conn(row.id.clone()));
-            list.lines.push(SwitcherLine::Row {
-                pick: list.picks.len() - 1,
-                row,
-            });
-        }
-        if filtering && matched_others == 0 {
-            if looks_like_address(filter) {
-                list.lines
-                    .push(SwitcherLine::Title("No host matches".into()));
-                list.picks.push(Pick::Add(filter.trim().to_string()));
-                list.lines.push(SwitcherLine::Add {
-                    address: filter.trim().to_string(),
-                    pick: list.picks.len() - 1,
-                });
-            } else if list.picks.is_empty() {
-                list.lines
-                    .push(SwitcherLine::Note("No connection matches".into()));
-            }
-        }
-        if !filtering && !show_all && total > SWITCHER_FOLD_ABOVE {
-            list.picks.push(Pick::ShowAll);
-            list.lines.push(SwitcherLine::ShowAll {
-                total,
-                pick: list.picks.len() - 1,
-            });
-        }
-        if !filtering && total == 0 {
-            list.lines.push(SwitcherLine::Note(
-                "Add a host you reach over SSH to manage it here.".into(),
-            ));
-        }
-        list.picks.push(Pick::AddHost);
-        list.lines.push(SwitcherLine::AddHost {
-            pick: list.picks.len() - 1,
-        });
-        list.picks.push(Pick::Manage);
-        list.lines.push(SwitcherLine::Manage {
-            pick: list.picks.len() - 1,
-        });
-        list
-    }
-
-    /// The button's summary of the chosen connection (name, second line, dot, kind).
+    /// The window's head: its connection's name, second line and dot (ia-S09).
     pub fn current_row(&self) -> SwitcherRow {
-        let mut row = match self.current_conn() {
+        let mut row = match &self.conn {
             ConnId::Computer => self.computer_row(),
-            ConnId::Target(id) => self
-                .targets
-                .iter()
-                .find(|t| t.connection.id() == id)
-                .map(|t| self.target_row(t))
-                .unwrap_or_else(|| self.computer_row()),
+            ConnId::Target(id) => match self.targets.iter().find(|t| &t.connection.id() == id) {
+                Some(t) => self.target_row(t),
+                None => SwitcherRow {
+                    id: self.conn.clone(),
+                    kind: self.conn_kind(),
+                    name: self.conn_name(),
+                    dot: DotTone::Gray,
+                    words: String::new(),
+                    warn: !matches!(self.load, TargetsLoad::Loading),
+                    line: if matches!(self.load, TargetsLoad::Loading) {
+                        "Connecting…".into()
+                    } else {
+                        "Not in your connections".into()
+                    },
+                    address: id.as_str().to_string(),
+                    tags: vec![],
+                    favourite: false,
+                    section: SwitcherSection::Hosts,
+                    checked: true,
+                    connecting: false,
+                },
+            },
         };
         row.checked = true;
         if let TargetsLoad::Failed(_) = &self.load {
@@ -1212,21 +1231,6 @@ impl ShellState {
             }
         }
         row
-    }
-
-    /// The popover's highlighted place among `list.picks`.
-    pub fn switcher_highlight(&self, list: &SwitcherList) -> usize {
-        let last = list.picks.len().saturating_sub(1);
-        match self.switcher.as_ref().and_then(|s| s.highlight) {
-            Some(i) => i.min(last),
-            None => {
-                let current = self.current_conn();
-                list.picks
-                    .iter()
-                    .position(|p| matches!(p, Pick::Conn(c) if *c == current))
-                    .unwrap_or(0)
-            }
-        }
     }
 
     /// The notice a host or cluster that does not answer gives every page that needs its engine (shell-S71).
@@ -1242,7 +1246,7 @@ impl ShellState {
             return None;
         }
         let t = self.selected()?;
-        if ConnKind::of(&t.connection.kind) == ConnKind::Computer {
+        if ConnKind::of(&t.connection.kind).is_local() {
             return None;
         }
         let desk_model::Reachability::Unreachable { error, .. } = &t.reachability else {
@@ -1293,6 +1297,16 @@ impl ShellState {
     pub fn no_target(&self) -> Option<NoTarget> {
         if self.target.get().is_some() {
             return None;
+        }
+        // A window of a connection that is not listed (removed since, ia-S11): its pages say it is gone, never "no Colima".
+        if let (ConnId::Target(_), TargetsLoad::Loaded) = (&self.conn, &self.load) {
+            return Some(NoTarget::MachinesFailed(
+                DeskError::new(
+                    ErrorCode::InvalidInput,
+                    format!("{} is no longer in your connections", self.conn_name()),
+                )
+                .with_recovery("Open the Connection Manager to add it again"),
+            ));
         }
         Some(match &self.load {
             TargetsLoad::Loading => NoTarget::Loading,
@@ -1466,6 +1480,14 @@ pub enum ShellDelegate {
         page: ShellPage,
         target: Option<TargetId>,
     },
+    /// Open the Connection Manager (Switch Host…, the switcher chords, ia-S10).
+    OpenManager,
+    /// Open the window of another connection, or bring it to the front (ia-S07), on `page` when one is named: the window itself never
+    /// changes connection.
+    OpenConnection {
+        conn: ConnId,
+        page: Option<ShellPage>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1493,19 +1515,11 @@ pub enum ShellAction {
     Picker(PresentationAction<PickerAction>),
     DockerChipTapped,
     DockerPopover(PresentationAction<DockerPopoverAction>),
-    /// Open the connection switcher (a notice's "Switch Host…", Ctrl+Shift+O): its popover opens with the keyboard in its filter, and
-    /// every connection whose answer is older than a minute is tested.
+    /// "Switch Host…" on a notice, Ctrl+Shift+O, Ctrl+Shift+K: the Connection Manager opens (ia-S10). The window stays as it is.
     OpenSwitcher,
-    /// A press on the switcher's button: the popover opens or closes.
-    SwitcherTapped,
-    Switcher(PresentationAction<SwitcherAction>),
-    /// Up, Down, Home, End or Return while the popover's filter has the keyboard.
-    SwitcherKey(SwitcherKey),
-    /// Choose a connection (a row, Return, a chord): every page is built again on it and the page stays (shell-S78).
+    /// Choose a connection: the window's own one goes back to its machine; another one opens in its own window (ia-S06, ia-S07).
     Choose(ConnId),
-    /// Ctrl+Shift+<n> (⌃⌘<n>): the n-th connection of the popover's list, from anywhere in the window.
-    ChooseNumber(u8),
-    /// The switcher starts testing these connections: they read "Connecting…" until they answer.
+    /// These connections are being tested: they read "Connecting…" until they answer.
     ConnectionsTesting(Vec<TargetId>),
     /// A test of a host or cluster finished.
     ConnectionTested {
@@ -1563,11 +1577,6 @@ pub fn reducer() -> impl Reducer<State = ShellState, Action = ShellAction> {
             |s| &mut s.docker_popover,
             case_path!(ShellAction::DockerPopover),
             docker_popover_reducer(),
-        )
-        .presents(
-            |s| &mut s.switcher,
-            case_path!(ShellAction::Switcher),
-            switcher_reducer(),
         )
 }
 
@@ -1711,13 +1720,17 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
             ])
         }
         ShellAction::Loaded(Ok(targets)) => {
-            // A host or cluster chosen and gone since (removed on the Connections page): back to this computer, and say so (shell-S70).
-            let removed = state.target.get().and_then(|id| {
-                let was = state.targets.iter().find(|t| t.connection.id() == id)?;
-                let gone = !targets.iter().any(|t| t.connection.id() == id);
-                (gone && ConnKind::of(&was.connection.kind) != ConnKind::Computer)
-                    .then(|| was.connection.name.clone())
-            });
+            // The window's own connection removed since (on the Connections page): the window stays on it, its pages say it is gone,
+            // and a toast says so; it never switches to another connection (ia-S11).
+            let removed = match &state.conn {
+                ConnId::Target(id) => state
+                    .targets
+                    .iter()
+                    .find(|t| &t.connection.id() == id)
+                    .filter(|_| !targets.iter().any(|t| &t.connection.id() == id))
+                    .map(|t| t.connection.name.clone()),
+                ConnId::Computer => None,
+            };
             state.load = TargetsLoad::Loaded;
             state.targets = targets;
             state
@@ -1725,14 +1738,18 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
                 .retain(|(id, _)| state.targets.iter().any(|t| &t.connection.id() == id));
             if let Some(name) = removed {
                 state.target.set(None);
-                let back = state.computer_choice();
-                state.target.set(back);
                 state.badges = Badges::default();
-                let line = format!("{name} was removed. Showing {}.", state.computer_name);
-                return Effect::merge([toast(state, line), load_badges(state)]);
+                let line = format!("{name} was removed from your connections.");
+                return Effect::merge([toast(state, line), Effect::cancel(CancelID::Badges)]);
             }
-            if state.selected().is_none() {
-                state.target.set(first_choice(&state.targets));
+            // A target that left the list (a machine deleted), or none yet: the window's own choice (ia-S16).
+            if state.selected().is_none()
+                || state
+                    .target
+                    .get()
+                    .is_some_and(|id| state.target_in_window(&id).is_none())
+            {
+                state.target.set(state.window_choice());
             }
             if let Some(id) = state.pending_target.take() {
                 if state.targets.iter().any(|t| t.connection.id() == id) {
@@ -1760,7 +1777,6 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
         ShellAction::StartOn(id) => select(state, id, false),
         ShellAction::ShowPage(page) => {
             state.picker.dismiss();
-            state.switcher.dismiss();
             // Every page opens (shell-S60, S71): one the chosen target cannot show opens with its notice, and the target stays.
             show_page(state, page);
             Effect::none()
@@ -1779,6 +1795,17 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
             // also took the room of "This Mac ·" in the subtitle of Containers).
             let leaving_first_run = state.page == ShellPage::FirstRun
                 && page_of_request(&request).is_some_and(|p| p != ShellPage::FirstRun);
+            // A jump to a target of another connection (the first run's "Use kiri", a host's Use on the Connections page) opens that
+            // connection's window; this one stays as it is (ia-S06, ia-S07).
+            if let Some(id) = &request.target {
+                let conn = state.conn_of(id);
+                if conn != state.conn {
+                    return Effect::send(ShellAction::Delegate(ShellDelegate::OpenConnection {
+                        conn,
+                        page: page_of_request(&request),
+                    }));
+                }
+            }
             let effect = match request.target.clone() {
                 Some(id) if matches!(state.load, TargetsLoad::Loading) => {
                     state.pending_target = Some(id);
@@ -1819,7 +1846,6 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
             } else if !matches!(state.load, TargetsLoad::Loading) {
                 // An empty or failed list opens too: it says why and offers New Machine or Try Again (shell-S10, S11, S12).
                 state.docker_popover.dismiss();
-                state.switcher.dismiss();
                 state.picker.present(PickerState::default());
             }
             Effect::none()
@@ -1829,7 +1855,6 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
                 state.docker_popover.dismiss();
             } else if state.docker_chip() != DockerChip::Hidden {
                 state.picker.dismiss();
-                state.switcher.dismiss();
                 state.docker_popover.present(DockerPopoverState::default());
             }
             Effect::none()
@@ -1884,7 +1909,11 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
             }))
         }
         ShellAction::ExplainNoTarget => {
-            if !matches!(state.load, TargetsLoad::Loaded) || state.target.get().is_some() {
+            // Only Colima's window asks Colima why it has no machine; another connection is its own target (ia-S11).
+            if !matches!(state.load, TargetsLoad::Loaded)
+                || state.target.get().is_some()
+                || state.conn != ConnId::Computer
+            {
                 return Effect::none();
             }
             Effect::run_with("why no target", |deps, send| async move {
@@ -1901,21 +1930,10 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
             state.toast = None;
             Effect::none()
         }
-        ShellAction::OpenSwitcher => open_switcher(state),
-        ShellAction::SwitcherTapped => {
-            if state.switcher.is_presented() {
-                state.switcher.dismiss();
-                Effect::none()
-            } else {
-                open_switcher(state)
-            }
+        ShellAction::OpenSwitcher => {
+            Effect::send(ShellAction::Delegate(ShellDelegate::OpenManager))
         }
-        ShellAction::SwitcherKey(key) => switcher_key(state, key),
         ShellAction::Choose(conn) => choose(state, conn),
-        ShellAction::ChooseNumber(n) => match state.numbered().get(n as usize - 1).cloned() {
-            Some(conn) => choose(state, conn),
-            None => Effect::none(),
-        },
         ShellAction::ConnectionsTesting(ids) => {
             for t in state.targets.iter_mut() {
                 if ids.contains(&t.connection.id()) {
@@ -1959,12 +1977,10 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
             None => Effect::none(),
         },
         ShellAction::ManageConnections => {
-            state.switcher.dismiss();
             show_page(state, ShellPage::Connections);
             Effect::none()
         }
         ShellAction::AddRemoteHost(address) => {
-            state.switcher.dismiss();
             show_page(state, ShellPage::Connections);
             state.add_asks += 1;
             state.open_add = Some(state.add_asks);
@@ -1976,10 +1992,9 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
             Effect::none()
         }
         // Presented actions the shell has nothing more to do for, and the window's own delegate.
-        ShellAction::Picker(_)
-        | ShellAction::DockerPopover(_)
-        | ShellAction::Switcher(_)
-        | ShellAction::Delegate(_) => Effect::none(),
+        ShellAction::Picker(_) | ShellAction::DockerPopover(_) | ShellAction::Delegate(_) => {
+            Effect::none()
+        }
     }
 }
 
@@ -2032,12 +2047,15 @@ fn page_of_request(request: &NavigationRequest) -> Option<ShellPage> {
 
 fn select(state: &mut ShellState, id: TargetId, announce: bool) -> Effect<ShellAction> {
     state.picker.dismiss();
-    state.switcher.dismiss();
-    let Some((name, kind)) = state
+    // Only a target of the window's own connection is shown here (ia-S06): a machine's Docker or k3s context is the machine.
+    let Some(id) = state.target_in_window(&id) else {
+        return Effect::none();
+    };
+    let Some(name) = state
         .targets
         .iter()
         .find(|t| t.connection.id() == id)
-        .map(|t| (t.connection.name.clone(), ConnKind::of(&t.connection.kind)))
+        .map(|t| t.connection.name.clone())
     else {
         return Effect::none();
     };
@@ -2045,11 +2063,8 @@ fn select(state: &mut ShellState, id: TargetId, announce: bool) -> Effect<ShellA
     state.target.set(Some(id.clone()));
     // The page stays (shell-S78): one the new target cannot show opens with its notice, and a window that starts on a page and a target
     // (`--page machines --target prod-1`) keeps the page the same way.
-    if kind == ConnKind::Computer {
-        state.last_local = Some(id);
-    } else {
-        state.recent.retain(|r| r != &id);
-        state.recent.insert(0, id);
+    if state.conn == ConnId::Computer {
+        state.last_machine = Some(id);
     }
     if !changed {
         return Effect::none();
@@ -2062,50 +2077,22 @@ fn select(state: &mut ShellState, id: TargetId, announce: bool) -> Effect<ShellA
     Effect::merge([toast(state, format!("Showing {name}")), badges])
 }
 
-/// Choose a connection from the switcher: a host or cluster is its own target; this computer is the engine the window left
-/// (shell-S78). Choosing the one on show says nothing.
+/// Choose a connection: the window's own one goes back to the machine it showed (nothing is said when nothing changes); another one
+/// is the app's to open in a window of its own, and this window stays as it is (ia-S06, ia-S07).
 fn choose(state: &mut ShellState, conn: ConnId) -> Effect<ShellAction> {
-    state.switcher.dismiss();
-    if state.current_conn() == conn && state.target.get().is_some() {
+    if conn != state.conn {
+        return Effect::send(ShellAction::Delegate(ShellDelegate::OpenConnection {
+            conn,
+            page: None,
+        }));
+    }
+    if state.target.get().is_some() {
         return Effect::none();
     }
-    match conn {
-        ConnId::Target(id) => select(state, id, true),
-        ConnId::Computer => match state.computer_choice() {
-            Some(id) => {
-                let effect = select(state, id, true);
-                // `select` says the engine's own name; the person chose this computer.
-                if state.toast.is_some() {
-                    state.toast = Some(format!("Showing {}", state.computer_name));
-                }
-                effect
-            }
-            None => {
-                // Nothing runs here: the pages say why (Colima not installed, no machine), asked again.
-                state.target.set(None);
-                state.colima_check = None;
-                state.badges = Badges::default();
-                let line = format!("Showing {}", state.computer_name);
-                Effect::merge([
-                    toast(state, line),
-                    Effect::send(ShellAction::ExplainNoTarget),
-                ])
-            }
-        },
+    match state.window_choice() {
+        Some(id) => select(state, id, true),
+        None => Effect::none(),
     }
-}
-
-fn open_switcher(state: &mut ShellState) -> Effect<ShellAction> {
-    state.picker.dismiss();
-    state.docker_popover.dismiss();
-    state.switcher.present(SwitcherState::default());
-    let candidates: Vec<desk_model::Connection> = state
-        .targets
-        .iter()
-        .filter(|t| ConnKind::of(&t.connection.kind) != ConnKind::Computer)
-        .map(|t| t.connection.clone())
-        .collect();
-    test_connections(candidates, state.tested_at.clone())
 }
 
 /// Tests the hosts and clusters whose last answer is older than a minute (`checked` says when each answered), four at a time. A single
@@ -2114,6 +2101,27 @@ fn test_connections(
     candidates: Vec<desk_model::Connection>,
     checked: Vec<(TargetId, SystemTime)>,
 ) -> Effect<ShellAction> {
+    test_connections_with(
+        candidates,
+        checked,
+        ShellAction::ConnectionsTesting,
+        |id, at, result| ShellAction::ConnectionTested {
+            id,
+            at,
+            result: Box::new(result),
+        },
+    )
+    .cancellable(CancelID::Tests, true)
+}
+
+/// The same test, for any feature: `testing` names the connections that start, `tested` brings each answer (the manager uses it too,
+/// ia-S37). The caller makes it cancellable.
+pub(crate) fn test_connections_with<A: Send + 'static>(
+    candidates: Vec<desk_model::Connection>,
+    checked: Vec<(TargetId, SystemTime)>,
+    testing: fn(Vec<TargetId>) -> A,
+    tested: fn(TargetId, SystemTime, Result<desk_model::TestReport, DeskError>) -> A,
+) -> Effect<A> {
     let force = checked.is_empty() && candidates.len() == 1;
     Effect::run_with("test connections", move |deps, send| async move {
         let now = deps.date.now();
@@ -2132,9 +2140,7 @@ fn test_connections(
         if stale.is_empty() {
             return;
         }
-        send.send(ShellAction::ConnectionsTesting(
-            stale.iter().map(|c| c.id()).collect(),
-        ));
+        send.send(testing(stale.iter().map(|c| c.id()).collect()));
         for chunk in stale.chunks(SWITCHER_TEST_LIMIT) {
             let futures: Vec<_> = chunk
                 .iter()
@@ -2145,15 +2151,10 @@ fn test_connections(
                 })
                 .collect();
             for (id, result) in join_all(futures).await {
-                send.send(ShellAction::ConnectionTested {
-                    id,
-                    at: deps.date.now(),
-                    result: Box::new(result),
-                });
+                send.send(tested(id, deps.date.now(), result));
             }
         }
     })
-    .cancellable(CancelID::Tests, true)
 }
 
 /// Polls every future until all are done; the answers come back in the order given.
@@ -2179,42 +2180,6 @@ async fn join_all<T>(
     })
     .await;
     done.into_iter().flatten().collect()
-}
-
-/// Up, Down, Home, End and Return in the popover.
-fn switcher_key(state: &mut ShellState, key: SwitcherKey) -> Effect<ShellAction> {
-    let Some(open) = state.switcher.as_ref() else {
-        return Effect::none();
-    };
-    let list = state.switcher_list(&open.filter, open.show_all);
-    if list.picks.is_empty() {
-        return Effect::none();
-    }
-    let at = state.switcher_highlight(&list);
-    let last = list.picks.len() - 1;
-    let to = |state: &mut ShellState, i: usize| {
-        if let Some(s) = state.switcher.as_mut() {
-            s.highlight = Some(i);
-        }
-    };
-    match key {
-        SwitcherKey::Up => to(state, at.saturating_sub(1)),
-        SwitcherKey::Down => to(state, (at + 1).min(last)),
-        SwitcherKey::Home => to(state, 0),
-        SwitcherKey::End => to(state, last),
-        SwitcherKey::Return => {
-            return match list.picks[at].clone() {
-                Pick::Conn(c) => choose(state, c),
-                Pick::Add(address) => Effect::send(ShellAction::AddRemoteHost(Some(address))),
-                Pick::ShowAll => Effect::send(ShellAction::Switcher(
-                    PresentationAction::Presented(SwitcherAction::ShowAllTapped),
-                )),
-                Pick::AddHost => Effect::send(ShellAction::AddRemoteHost(None)),
-                Pick::Manage => Effect::send(ShellAction::ManageConnections),
-            };
-        }
-    }
-    Effect::none()
 }
 
 /// The target the window opens on: the Colima machine `default` when it answers, else the first target that answers; when none

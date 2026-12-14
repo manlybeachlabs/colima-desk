@@ -52,6 +52,13 @@ pub struct DeskSettings {
     pub first_run_done: bool,
     pub start_default_machine_on_open: bool,
     pub quit_with_machines_running: QuitMachines,
+    /// The Connection Manager opens when the app starts (its checkbox, ia-S26, ia-S38).
+    #[serde(default = "yes")]
+    pub show_manager_on_start: bool,
+    /// The connection opened last (`colima`, or a target id): the start opens it when the manager is not shown (ia-S38).
+    pub last_connection: Option<String>,
+    /// The local engines the person added as connections, by target id; the others are only suggested (ia-S32, ia-S33).
+    pub added_engines: Vec<String>,
 }
 
 impl Default for DeskSettings {
@@ -69,6 +76,9 @@ impl Default for DeskSettings {
             first_run_done: false,
             start_default_machine_on_open: yes(),
             quit_with_machines_running: QuitMachines::Ask,
+            show_manager_on_start: yes(),
+            last_connection: None,
+            added_engines: vec![],
         }
     }
 }

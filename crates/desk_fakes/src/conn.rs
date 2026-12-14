@@ -23,7 +23,16 @@ fn status_of(i: &Inner, n: &Node) -> ConnectionStatus {
         } else {
             None
         },
-        kube_version: if kube { n.kube_version.clone() } else { None },
+        // A Colima machine with Kubernetes on says so with a version: the window shows Pods and Services for it (ia-S19).
+        kube_version: match &n.machine {
+            _ if kube => n.kube_version.clone(),
+            Some((m, _)) if m.kubernetes => Some(
+                n.kube_version
+                    .clone()
+                    .unwrap_or_else(|| "v1.31.4+k3s1".into()),
+            ),
+            _ => None,
+        },
         containers: (up && !kube).then_some(n.content.containers.len() as u32),
         pods: (up && kube).then_some(n.content.pods.len() as u32),
         last_seen: if up { Some(i.now) } else { n.last_seen },

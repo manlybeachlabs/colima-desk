@@ -1683,6 +1683,7 @@ dependencies = [
  "desk_fakes",
  "desk_model",
  "futures-lite",
+ "serde_json",
 ]
 
 [[package]]

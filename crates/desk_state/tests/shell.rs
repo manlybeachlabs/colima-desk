@@ -146,6 +146,30 @@ fn opened(world: &str) -> (Store, DeskClients) {
     (store, clients)
 }
 
+/// The window of `conn` on `world`, its list read (ia-S06: a window per connection).
+fn opened_on(world: &str, conn: ConnId) -> (Store, DeskClients) {
+    let clients = clients(world);
+    let deps = Deps::test()
+        .with_clients(clients.clone())
+        .with_test_clock()
+        .with_navigator(Default::default());
+    let mut root = RootState::default();
+    root.shell = root.shell.locked_to(conn);
+    let mut store = Store(TcaStore::with_reducer(root, root_reducer(), deps));
+    store.exhaustivity(Exhaustivity::Off);
+    store.send(ShellAction::Load, |_| {});
+    store.skip_received();
+    (store, clients)
+}
+
+fn host() -> (Store, DeskClients) {
+    opened_on("remote", ConnId::Target(ssh()))
+}
+
+fn work() -> TargetId {
+    TargetId::colima("work")
+}
+
 fn ssh() -> TargetId {
     TargetId::new("docker/ssh://deploy@prod-1")
 }
@@ -239,29 +263,30 @@ fn case_shell_63_switching_the_chip_changes_the_target_every_page_reads() {
         s.picker = Presents::some(PickerState::default())
     });
     store.send(
-        ShellAction::Picker(PresentationAction::Presented(PickerAction::Picked(ssh()))),
+        ShellAction::Picker(PresentationAction::Presented(PickerAction::Picked(work()))),
         |_| {},
     );
     store.receive(
         ShellAction::Picker(PresentationAction::Presented(PickerAction::Delegate(
-            PickerDelegate::Picked(ssh()),
+            PickerDelegate::Picked(work()),
         ))),
         |s| {
             s.picker = Presents::none();
-            s.target.set(Some(ssh()));
-            s.recent = vec![ssh()];
+            s.target.set(Some(work()));
+            s.last_machine = Some(work());
             s.badges = Badges::default();
-            s.toast = Some("Showing prod-1".into());
+            s.toast = Some("Showing work".into());
         },
     );
-    assert_eq!(page_view.get(), Some(ssh()));
-    assert_eq!(store.state().selected_name(), Some("prod-1"));
+    assert_eq!(page_view.get(), Some(work()));
+    assert_eq!(store.state().selected_name(), Some("work"));
     let b = expected_badges(&clients, store.state());
     store.receive(ShellAction::BadgesLoaded(b), |s| s.badges = b);
     // The toast goes by the clock.
     store.advance(Duration::from_secs(shell::TOAST_SECONDS));
     store.receive(ShellAction::DismissToast, |s| s.toast = None);
-    // The same choice again changes nothing and says nothing new.
+    // The same choice again changes nothing and says nothing new; a target of another connection is not this window's (ia-S06).
+    store.send(ShellAction::SelectTarget(work()), |_| {});
     store.send(ShellAction::SelectTarget(ssh()), |_| {});
     // An id that is not a target is ignored.
     store.send(
@@ -273,16 +298,25 @@ fn case_shell_63_switching_the_chip_changes_the_target_every_page_reads() {
 
 #[test]
 fn case_shell_63_the_page_stays_when_the_connection_changes() {
-    // shell-S78: the page that was open stays, whatever the new connection is; one it cannot show opens with its notice.
+    // shell-S78, with a window per connection (ia-S12): the page that was open stays whatever machine is picked.
     let (mut store, _) = opened("remote");
     store.exhaustivity(Exhaustivity::Off);
-    store.send(ShellAction::Choose(ConnId::Target(kind_cluster())), |_| {});
+    store.send(ShellAction::SelectTarget(work()), |_| {});
     assert_eq!(store.state().page, ShellPage::Containers);
-    assert!(store.state().notice().is_some(), "a cluster has no Docker");
-    store.send(ShellAction::ShowPage(ShellPage::Pods), |_| {});
-    store.send(ShellAction::Choose(ConnId::Target(ssh())), |_| {});
-    assert_eq!(store.state().page, ShellPage::Pods);
-    assert!(store.state().notice().is_some(), "a host has no Kubernetes");
+    store.send(ShellAction::ShowPage(ShellPage::Images), |_| {});
+    store.send(
+        ShellAction::SelectTarget(TargetId::colima("default")),
+        |_| {},
+    );
+    assert_eq!(store.state().page, ShellPage::Images);
+    // A cluster's window on a Docker page opens with its notice (shell-S71).
+    let (mut cluster, _) = opened_on("remote", ConnId::Target(kind_cluster()));
+    cluster.send(ShellAction::ShowPage(ShellPage::Containers), |_| {});
+    assert_eq!(cluster.state().page, ShellPage::Containers);
+    assert!(
+        cluster.state().notice().is_some(),
+        "a cluster has no Docker"
+    );
 }
 
 #[test]
@@ -340,13 +374,16 @@ fn case_shell_64_loading_failing_and_empty_target_lists_have_a_state() {
 
 #[test]
 fn case_shell_65_choosing_a_connection_names_it_and_choosing_it_again_says_nothing() {
+    // With a window per connection the choice inside the window is the machine (ia-S12); another connection opens its own window
+    // (ia-S07, case_ia_05).
     let (mut store, _) = opened("remote");
     store.exhaustivity(Exhaustivity::Off);
-    store.send(ShellAction::Choose(ConnId::Target(ssh())), |_| {});
-    assert_eq!(store.state().target_id(), Some(ssh()));
-    assert_eq!(store.state().toast.as_deref(), Some("Showing prod-1"));
+    store.send(ShellAction::SelectTarget(work()), |_| {});
+    assert_eq!(store.state().target_id(), Some(work()));
+    assert_eq!(store.state().toast.as_deref(), Some("Showing work"));
     store.send(ShellAction::DismissToast, |_| {});
-    store.send(ShellAction::Choose(ConnId::Target(ssh())), |_| {});
+    store.send(ShellAction::SelectTarget(work()), |_| {});
+    store.send(ShellAction::Choose(ConnId::Computer), |_| {});
     assert_eq!(
         store.state().toast,
         None,
@@ -360,8 +397,7 @@ fn case_shell_66_the_sidebar_folds_and_comes_back_and_no_row_is_dimmed() {
     store.send(ShellAction::ToggleSidebar, |s| s.sidebar_open = false);
     store.send(ShellAction::ToggleSidebar, |s| s.sidebar_open = true);
     assert!(store.state().page_notice(ShellPage::Containers).is_none());
-    store.exhaustivity(Exhaustivity::Off);
-    store.send(ShellAction::SelectTarget(ssh()), |_| {});
+    let (store, _) = host();
     let s = store.state();
     // A host has no machine life cycle and no cluster: the pages open and say so (shell-S71); the others have nothing to say.
     assert!(s.page_notice(ShellPage::Machines).is_some());
@@ -372,11 +408,11 @@ fn case_shell_66_the_sidebar_folds_and_comes_back_and_no_row_is_dimmed() {
 #[test]
 fn case_shell_67_a_toast_goes_after_its_time_and_a_new_one_replaces_it() {
     let (mut store, clients) = opened("remote");
-    store.send(ShellAction::SelectTarget(ssh()), |s| {
-        s.target.set(Some(ssh()));
-        s.recent = vec![ssh()];
+    store.send(ShellAction::SelectTarget(work()), |s| {
+        s.target.set(Some(work()));
+        s.last_machine = Some(work());
         s.badges = Badges::default();
-        s.toast = Some("Showing prod-1".into());
+        s.toast = Some("Showing work".into());
     });
     // A second choice before the first toast is over: its timer is cancelled, the new line stays its full time.
     store.advance(Duration::from_secs(2));
@@ -386,7 +422,7 @@ fn case_shell_67_a_toast_goes_after_its_time_and_a_new_one_replaces_it() {
         ShellAction::SelectTarget(TargetId::colima("default")),
         |s| {
             s.target.set(Some(TargetId::colima("default")));
-            s.last_local = Some(TargetId::colima("default"));
+            s.last_machine = Some(TargetId::colima("default"));
             s.toast = Some("Showing default".into());
         },
     );
@@ -442,10 +478,21 @@ fn case_shell_16_a_page_jump_through_the_navigator_shows_the_page_and_the_target
     store.exhaustivity(Exhaustivity::Off);
     store.send(ShellAction::Load, |_| {});
     store.skip_received();
-    let request = NavigationRequest::page(Page::Images).with_target(ssh());
+    let request = NavigationRequest::page(Page::Images).with_target(work());
     store.send(ShellAction::Navigate(request), |_| {});
     assert_eq!(store.state().page, ShellPage::Images);
-    assert_eq!(store.state().target_id(), Some(ssh()));
+    assert_eq!(store.state().target_id(), Some(work()));
+    // A target of another connection asks the app for that connection's window, on that page (ia-S07).
+    let request = NavigationRequest::page(Page::Volumes).with_target(ssh());
+    store.send(ShellAction::Navigate(request), |_| {});
+    store.receive(
+        ShellAction::Delegate(ShellDelegate::OpenConnection {
+            conn: ConnId::Target(ssh()),
+            page: Some(ShellPage::Volumes),
+        }),
+        |_| {},
+    );
+    assert_eq!(store.state().page, ShellPage::Images);
     // Kubernetes lands on Services for `services/…`, any other request on Pods (Swift CASE_SHELL_17).
     store.send(
         ShellAction::Navigate(
@@ -629,10 +676,10 @@ fn case_tgt_01_the_window_opens_on_default_when_it_answers_else_the_first_that_d
 fn case_tgt_02_a_target_chosen_before_stays_chosen_when_the_list_loads_again() {
     let (mut store, _) = opened("remote");
     store.exhaustivity(Exhaustivity::Off);
-    store.send(ShellAction::SelectTarget(ssh()), |_| {});
+    store.send(ShellAction::SelectTarget(work()), |_| {});
     store.send(ShellAction::Load, |_| {});
     store.skip_received();
-    assert_eq!(store.state().target_id(), Some(ssh()));
+    assert_eq!(store.state().target_id(), Some(work()));
 }
 
 #[test]
@@ -736,19 +783,24 @@ fn case_shell_91_a_connection_added_on_the_connections_page_reaches_the_sidebar_
             .any(|t| t.connection.id() == host.id()),
         "a row in the chip's SSH hosts"
     );
-    // And it can be chosen as the target.
+    // And it can be opened, in a window of its own (ia-S07).
     store.exhaustivity(Exhaustivity::Off);
     store.send(ShellAction::Choose(ConnId::Target(host.id())), |_| {});
-    assert_eq!(store.state().target_id(), Some(host.id()));
+    store.receive(
+        ShellAction::Delegate(ShellDelegate::OpenConnection {
+            conn: ConnId::Target(host.id()),
+            page: None,
+        }),
+        |_| {},
+    );
+    assert_eq!(store.state().target_id(), Some(TargetId::colima("default")));
     store.skip_received();
 }
 
 #[test]
-fn case_shell_91_a_connection_removed_gives_the_window_back_to_this_computer() {
-    let (mut store, clients) = opened("remote");
-    store.exhaustivity(Exhaustivity::Off);
-    store.send(ShellAction::SelectTarget(ssh()), |_| {});
-    store.skip_received();
+fn case_shell_91_a_connection_removed_keeps_its_window_and_says_so() {
+    // ia-S11 (replaces "gives the window back to This computer"): the window stays the connection's, its pages say it is gone.
+    let (mut store, clients) = host();
     assert_eq!(store.state().target_id(), Some(ssh()));
     block_on(clients.connections.remove(&ssh())).unwrap();
     store.send(
@@ -760,14 +812,11 @@ fn case_shell_91_a_connection_removed_gives_the_window_back_to_this_computer() {
         .state()
         .connection_rows()
         .any(|t| t.connection.id() == ssh()));
-    assert_eq!(
-        store.state().target_id(),
-        Some(TargetId::colima("default")),
-        "This computer, never the first that answers"
-    );
+    assert_eq!(store.state().target_id(), None, "never another connection");
+    assert_eq!(store.state().conn, ConnId::Target(ssh()));
     assert_eq!(
         store.state().toast.as_deref(),
-        Some("prod-1 was removed. Showing This computer.")
+        Some("prod-1 was removed from your connections.")
     );
 }
 
@@ -775,10 +824,7 @@ fn case_shell_91_a_connection_removed_gives_the_window_back_to_this_computer() {
 fn case_shell_92_every_page_opens_and_one_the_target_cannot_show_opens_with_its_notice() {
     // O4: Machines on an SSH host. The page opens, the target stays (it never switches behind the person's back), and the notice says
     // why and what to do. Nothing is dimmed and no toast is shown: the pages say it themselves.
-    let (mut store, _) = opened("remote");
-    store.exhaustivity(Exhaustivity::Off);
-    store.send(ShellAction::SelectTarget(ssh()), |_| {});
-    store.skip_received();
+    let (mut store, _) = host();
     let notice = store
         .state()
         .page_notice(ShellPage::Machines)
@@ -804,7 +850,7 @@ fn case_shell_92_every_page_opens_and_one_the_target_cannot_show_opens_with_its_
         toast,
         "no toast of its own: the page says it"
     );
-    store.skip_in_flight(); // the toast of the choice of prod-1 above
+    store.skip_in_flight();
 }
 
 /// O4: what each page says on each kind of target; a Colima machine's Pods and Services are not notices (they open and offer
@@ -812,13 +858,10 @@ fn case_shell_92_every_page_opens_and_one_the_target_cannot_show_opens_with_its_
 #[test]
 fn case_shell_92_the_notice_of_each_page_on_each_kind_of_target() {
     use shell::{NoticeAction as A, NoticeReason as R};
-    let (mut store, _) = opened("remote");
-    store.exhaustivity(Exhaustivity::Off);
     let notice = |store: &Store, page| store.state().page_notice(page);
 
     // An SSH host: no Colima, no Kubernetes; the Docker pages and the rest are its own.
-    store.send(ShellAction::SelectTarget(ssh()), |_| {});
-    store.skip_received();
+    let (store, _) = host();
     for page in [ShellPage::Machines, ShellPage::Commands] {
         let n = notice(&store, page).unwrap();
         assert_eq!(
@@ -851,8 +894,7 @@ fn case_shell_92_the_notice_of_each_page_on_each_kind_of_target() {
     }
 
     // A cluster has no Docker engine and no Colima; its own pages are Pods and Services.
-    store.send(ShellAction::SelectTarget(kind_cluster()), |_| {});
-    store.skip_received();
+    let (store, _) = opened_on("remote", ConnId::Target(kind_cluster()));
     let n = notice(&store, ShellPage::Containers).unwrap();
     assert_eq!(n.reason, R::NoDockerEngine);
     assert_eq!(n.title(), "This cluster has no Docker engine");
@@ -877,6 +919,8 @@ fn case_shell_92_the_notice_of_each_page_on_each_kind_of_target() {
     assert!(notice(&store, ShellPage::Services).is_none());
 
     // A Colima machine shows every page, Pods and Services included.
+    let (mut store, _) = opened("remote");
+    store.exhaustivity(Exhaustivity::Off);
     let machine = store
         .state()
         .in_group(TargetGroup::Machine)
@@ -893,10 +937,7 @@ fn case_shell_92_the_notice_of_each_page_on_each_kind_of_target() {
 
 #[test]
 fn case_shell_92_a_jump_from_the_tray_or_a_menu_opens_the_page_the_same_way() {
-    let (mut store, _) = opened("remote");
-    store.exhaustivity(Exhaustivity::Off);
-    store.send(ShellAction::SelectTarget(ssh()), |_| {});
-    store.skip_received();
+    let (mut store, _) = host();
     store.send(ShellAction::Open(ShellPage::Machines), |_| {});
     assert_eq!(store.state().page, ShellPage::Machines);
     assert_eq!(store.state().target_id(), Some(ssh()));

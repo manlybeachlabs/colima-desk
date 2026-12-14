@@ -193,8 +193,11 @@ impl RootState {
         }
     }
 
-    /// A root that starts on this target (`--target`).
+    /// A root that starts on this target (`--target`): the window is that target's connection's (ia-S06).
     pub fn starting_on(mut self, target: Option<TargetId>) -> Self {
+        if let Some(id) = &target {
+            self.shell.conn = shell::ConnId::of_target(id);
+        }
         self.start_target = target;
         self
     }
