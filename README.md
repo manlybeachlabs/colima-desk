@@ -1,8 +1,6 @@
 <!-- For editors: every claim here comes from docs/spec-*.md or the code; change the spec first, then this page. The pictures in
-     docs/images are window-only captures of the debug app on the in-memory fake world (busy-20), taken with an Accessibility flow's
-     `snap:` step (Scripts/ui/axlib.py) at 1280x800, light and dark; never of a real machine (the newer ones come from
-     Scripts/ui/flows/readme-pictures-light.yaml and readme-pictures-dark.yaml). Scripts/gate.sh --checks checks the links and the brand
-     rules. This page is for people who have never heard of the app: developer material lives in docs/development.md and CONTRIBUTING.md.
+     docs/images are window-only captures of the app on the in-memory fake world (busy-20) at 1280x800, light and dark; never of a
+     real machine. Scripts/gate.sh --checks checks the links and the brand rules. This page is for people who have never heard of the app: developer material lives in docs/development.md and CONTRIBUTING.md.
      The sections "What is Colima?" and "Replace Docker Desktop or OrbStack" also state facts about Colima, Docker Desktop and OrbStack:
      each comes from that project's own pages, linked in the text, as read in December 2026. Recheck those pages before changing them. -->
 

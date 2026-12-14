@@ -62,106 +62,100 @@ Every change of docker's context the app makes or sees is one line in `~/Library
 
 ## Architecture
 
-Swift 6, SwiftPM only (no Xcode project), [The Composable Architecture](https://github.com/pointfreeco/swift-composable-architecture) 1.x
-for every page, [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) for the terminals,
-[swift-argument-parser](https://github.com/apple/swift-argument-parser) for the internal `cdesk` tool and [Sparkle](https://github.com/sparkle-project/Sparkle)
-for updates. Every target is declared once in [Package.swift](../Package.swift).
+Rust only, one Cargo workspace for macOS and Linux: [GPUI](https://www.gpui.rs/) draws every window (its crates are vendored in
+`third_party/`), [alacritty_terminal](https://github.com/alacritty/alacritty) and `portable-pty` run the terminals and
+[Velopack](https://velopack.io/) does the updates. Every crate lives in `crates/` or `apps/` and is picked up by the globs in
+`Cargo.toml`; which crate may depend on which is a table in `Scripts/check-crate-layers.py`.
 
 ```
-ColimaDesk (the app, links Sparkle)     cdesk (internal, DeskCLIMain → DeskCLI)      CastleUIRender (renders every surface to PNG)
-  ├─ Feature*      one TCA feature per page: Shell, Containers, Machines, Images, Volumes, Networks, Kubernetes,
-  │                Monitor, Commands, Settings, FirstRun, MenuBar, About, Migrate
-  │                  → DeskKit, CastleDesign, DeskTerminal, DeskFiles
-  ├─ DeskBackend   store per machine, poller, Docker events, operation queue, live clients   → DeskKit, DeskEngine
-  │    └─ DeskEngine   adapters: colima CLI, Docker Engine API over unix sockets, kubectl,
-  │                    docker and kube contexts, settings, host                                → DeskKit
-  ├─ DeskFakes     the in-memory fake world (previews, snapshots, --backend fake)            → DeskKit
-  └─ DeskKit       domain models, client interfaces, ports, DeskError, navigation            → TCA only
+colima_desk (the app: flags, composition root)      cdesk (internal command line)      deskd (the agent on a remote host)
+  ├─ desk_ui         the screens, one module per page                   → desk_state, castle_kit, castle_tokens, desk_model
+  │    └─ castle_kit, castle_tokens   components on GPUI; colours, type, spacing and motion as plain data
+  ├─ desk_state      one state struct and one action enum per page, one-way data flow, no GPUI   → desk_model, desk_core
+  ├─ desk_core       the live engine: Docker over unix sockets, SSH and TLS, kubectl, Colima, the backend store,
+  │                  connections, the agent client                       → desk_model, desk_proto
+  ├─ desk_fakes      the fake world behind every client trait, loaded from fixtures/worlds/*.json   → desk_model
+  ├─ desk_platform   tray, start at login, notifications, links, secrets: the only crate with cfg(target_os)
+  ├─ desk_update     the update feed and Velopack (the Mac .app and the Linux AppImage)
+  ├─ desk_proto      the JSON-RPC protocol between the app and deskd over SSH stdio
+  └─ desk_model      domain types and client traits, no GPUI, no I/O
+castle_render (pictures of any page with no window)      castle_xrun (runs a UI scenario against the app by test id)
 ```
 
-- **DeskKit** holds the domain and one `@DependencyClient` per backend area (machines, containers, images, volumes, networks, Kubernetes,
-  contexts, stats, files, migration, updates, …). Errors that cross a client are a `DeskError` with a code, a message and a recovery hint.
-- **DeskEngine** has plain async adapters and no TCA: the `colima` CLI and its output parser, a Docker Engine API client over the machine's
-  unix socket (it asks the engine's version once and uses the newest API both sides know, at most 1.44), log demultiplexing, exec sessions,
-  docker and kube contexts read and switched without the docker CLI, and `kubectl` with the machine's context and `KUBECONFIG`.
-- **DeskBackend** keeps a store per machine fresh with a poller and Docker's event stream, runs one operation at a time per machine (machines
-  side by side) with progress and cancel, and implements the live clients. The app and `cdesk` share it.
-- **`cdesk`** is an internal command line for development and tests on the same backend, without a window. `swift build` builds it into
-  `.build/debug/cdesk`; the end-to-end flows (`Scripts/e2e/flows`, `Scripts/gate.sh --cli`) run it on the fakes. It is not shipped in the
-  app; its commands are listed in [docs/cdesk.md](cdesk.md).
-- **Two backends.** `--backend live` runs the backend over the real tools (or over the fake binaries in a private env); `--backend fake
-  --scenario <name>` swaps every client for **DeskFakes**, an in-memory world (`busy-20`, `compose-3`, `k8s-on`, `empty`, `no-colima`,
-  `error`, `two-running`, `busy-200`, …) that previews, reducer tests, the snapshot renderer and demos use. Without the flag, the released app
-  (bundle id `cx.castle.colima-desk.app`) is live and any other build is fake. The app root (`Sources/ColimaDesk/Root.swift`) is the only
-  place that chooses.
-- **The rules are checked, not just written down.** [Scripts/check-layering.py](../Scripts/check-layering.py) fails when a target depends on or
-  imports anything its rule does not allow (the features never see DeskEngine, and no shipping executable links a fake), and
-  [Scripts/check-tca-targets.py](../Scripts/check-tca-targets.py) keeps TCA out of CastleDesign, DeskEngine, DeskTerminal, DeskCLI and the fakes
-  and keeps TCA on its 1.x line. Reducers are pure; every effect goes through a client. Read [docs/tca-conventions.md](tca-conventions.md).
-- **CastleDesign** is the design system (pure SwiftUI): components, forms, windows and navigation from the Castle GUI framework
-  ([docs/design-system.md](design-system.md)).
+- **desk_model** holds the domain and one client trait per backend area (machines, containers, images, volumes, networks, Kubernetes,
+  contexts, stats, files, …). **desk_core** implements them over the real tools; **desk_fakes** implements them over a fake world.
+- **desk_state** is the state layer: pure reducers, effects only through the clients (the pattern is in
+  [docs/state-conventions.md](state-conventions.md)). **desk_ui** draws it with the components of **castle_kit**
+  ([docs/design-system.md](design-system.md) has the look; [docs/rust-page-contract.md](rust-page-contract.md) how a page is built).
+- **`cdesk`** is an internal command line for development and tests on the same engine, without a window. `cargo build -p cdesk` builds
+  it; the end-to-end flows (`Scripts/e2e/flows`, `Scripts/gate.sh --cli`) run it on the fakes. It is not shipped; its commands are listed
+  in [docs/cdesk.md](cdesk.md).
+- **Two backends.** `--backend live` (the default) runs over your engines; `--backend fake --world <name>` swaps every client for
+  **desk_fakes** (`busy-20`, `compose-3`, `k8s-on`, `empty`, `no-colima`, `error`, `two-running`, `busy-200`, `remote`, …), which the
+  tests, the picture tool and demos use. The app root (`apps/colima_desk`) is the only place that chooses.
+- **The rules are checked, not just written down.** `Scripts/check-crate-layers.py` fails on a crate arrow its table does not allow, on
+  GPUI outside the UI crates and on `cfg(target_os)` outside desk_platform.
 - **Specs first.** Behaviour lives in `docs/spec-*.md` as Gherkin scenarios, with their cases in `docs/test-cases-*.md`; each test name
   carries its case id, and the gate checks it. Good places to start: [the backend](spec-backend.md),
   [the docker target](spec-docker-target.md) and [the main window](spec-shell.md).
 
 ```
-Sources/   CastleDesign, DeskKit, DeskEngine, DeskBackend, DeskFakes, DeskCLI, DeskTerminal, DeskFiles, Feature*, ColimaDesk,
-           CastleUIRender, FakeColimaMain, FakeDockerdMain, FakeKubectlMain, FakeDockerEngine
-Tests/     one test target per source target
-Scripts/   gate.sh, build-app.sh, check-*.py, fake/ (private fake envs), real/ (private real envs), ui/ (Accessibility flows),
-           e2e/ (cdesk flows), render/ and sheet/ (picture review)
-docs/      spec-*.md, test-cases-*.md, tca-conventions.md, design-system.md, m4r-runbook.md
+crates/       desk_* and castle_* libraries
+apps/         colima_desk (the app), cdesk, deskd
+fixtures/     the fake worlds and golden engine answers
+packaging/    Linux desktop file, AppStream metadata, icons, the Mac icon
+Scripts/      gate.sh, rs-fast.sh, check-*.py, package-linux.sh, package-mac.sh, fake/ (private fake envs), real/ (private real envs),
+              e2e/ (cdesk flows), ui/rs-flows/ (UI scenarios), sheet/ (picture review)
+third_party/  the vendored GPUI crates
+docs/         spec-*.md, test-cases-*.md, state-conventions.md, design-system.md, release-linux.md, m4r-runbook.md
 ```
 
 ## Build and test
 
-You need macOS 26 and Xcode 27 (the package uses Swift tools 6.2). Nothing below touches your own Colima, Docker or Kubernetes.
+You need Rust (`rustup`; `rust-toolchain.toml` picks the version). On Linux also GPUI's build packages, on Ubuntu:
+`libxkbcommon-dev libwayland-dev libx11-xcb-dev libxcb1-dev libfontconfig-dev libvulkan-dev pkg-config`. On a Mac, the Xcode command
+line tools. Nothing below touches your own Colima, Docker or Kubernetes.
 
 ```bash
-swift build --scratch-path .build
+cargo build -p colima_desk
 ```
 
 ```bash
-swift test --scratch-path .build
+cargo run -p colima_desk -- --backend fake --world busy-20
 ```
 
 ```bash
-Scripts/build-app.sh --debug
+Scripts/rs-fast.sh desk_state
 ```
 
-```bash
-.build/debug/ColimaDesk --backend fake --scenario busy-20
-```
-
-`swift build` makes the app, the internal `cdesk` tool, the renderer and the three fakes; `Scripts/build-app.sh --debug` makes
-`.build/app/Colima Desk.app`, ad hoc signed, with Sparkle embedded and only the app's own executable in `Contents/MacOS` (it fails if
-`cdesk` lands there). It gives the app the test bundle id `cx.castle.colima-desk.test`, the only one smoke, live and real runs launch, so
-nothing lands in the real preferences domain; `--release --release-id` builds the app for people with `cx.castle.colima-desk.app`. The last command runs the app on the in-memory world with 20 containers in motion, no Colima needed.
+The second command runs the app on the in-memory world with 20 containers in motion, no Colima needed. `Scripts/rs-fast.sh <crate>`
+runs one crate's tests. `Scripts/package-linux.sh` makes the `.deb`, `.rpm` and AppImage ([docs/release-linux.md](release-linux.md));
+`Scripts/package-mac.sh` makes `dist/mac/Colima Desk.app`, ad hoc signed.
 
 ### The gate
 
-`Scripts/gate.sh` is what every branch passes before it is merged. It ends with `GATE OK`.
+`Scripts/gate.sh` is what every branch passes before it is merged, on Linux and on macOS. It ends with `GATE OK`.
 
 | Command | What it runs |
 |---|---|
-| `Scripts/gate.sh --checks` | Seconds, no build: layering, TCA targets, case ids in test names, doc links, brand and privacy, "only Colima named" in the app's shown text, third-party notices up to date, the script tests and the runner tests (`cdesk` flows, review sheet, the real-env refusals). Ends with `CHECKS OK`. |
-| `Scripts/gate.sh` | The checks, `swift build`, `swift test`, the environment-gated integration tests inside a private fake env (a skip there fails the gate), and the renderer's planted-defect proof. |
-| `Scripts/gate.sh --cli` | Also every `cdesk` flow (`Scripts/e2e/flows`) on the fakes; fails when a fake daemon is left running. |
-| `Scripts/gate.sh --ui` | Also the Accessibility runner proof, the debug app built with the test id, the skeleton UI flow, and the `cdesk` flows. |
-| `Scripts/gate.sh --live` | Also every UI flow on the **live** backend over the fake binaries, each on its own scenario (`Scripts/ui/live-all.sh`). |
-| `Scripts/gate.sh --sheet` | Also renders every surface, light and dark, with `CastleUIRender` into a review sheet (`tmp/sheet/index.html`). |
-| `Scripts/gate.sh --real` | Off by default and never part of `--checks`: every UI flow on the **real** `colima`, `docker` and `kubectl` in a private home. |
+| `Scripts/gate.sh --checks` | Seconds, no build: crate layering, case ids in Rust test names, the case tables name real tests, doc links, brand and privacy, the script tests. Ends with `CHECKS OK`. |
+| `Scripts/gate.sh` | `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test --workspace`, `cargo deny check licenses bans`, then the checks. |
+| `Scripts/gate.sh --cli` | Also every `cdesk` flow (`Scripts/e2e/flows`) on the Rust fakes; fails when a fake daemon is left running. |
 
-Every mode ends with a preferences guard: a run that leaves a new or changed `colima-desk` file in `~/Library/Preferences` fails the gate.
+`--rust` is accepted and does the same as no flag. On Linux the UI tests need a display and a session bus:
+`COLIMA_DESK_REQUIRE_DISPLAY=1 COLIMA_DESK_REQUIRE_DBUS=1 dbus-run-session -- xvfb-run -a -s "-screen 0 2560x1600x24" Scripts/gate.sh`.
 
 ### Fakes and private homes
 
-- **`fake-colima`, `fake-dockerd` and `fake-kubectl`** are executables of this package. `fake-dockerd` serves a fake Docker Engine on a
-  unix socket; `fake-colima` also answers as `docker`, `limactl`, `krunkit` and `brew`, so first run, Install with Homebrew, the engine check
-  and failures at a given step can all be tested. Knobs such as `FAKE_COLIMA_SPEED=real`, `FAKE_COLIMA_FAIL=start:<message>` or
-  `FAKE_DOCKER_DESKTOP=1` (a second fake engine for the migration) and `FAKE_EXTRA_CONTEXTS=kiri:running,arcbox,orbstack` (more Docker contexts, as on a computer with several engines; `:running` answers) are listed at the top of `Scripts/fake/env.sh`. The worlds `engines-kiri` (one runs) and `engines-stopped` (nothing runs), each with a `-linux` twin, are made by `fixtures/worlds/gen_engine_worlds.py`.
+- **`fake-colima`, `fake-dockerd` and `fake-kubectl`** are binaries of `desk_fakes` (`cargo build -p desk_fakes`). `fake-dockerd` serves
+  a fake Docker Engine on a unix socket; `fake-colima` also answers as `docker`, `limactl`, `krunkit` and `brew`, so first run, Install
+  with Homebrew, the engine check and failures at a given step can all be tested. Knobs such as `FAKE_COLIMA_SPEED=real`,
+  `FAKE_COLIMA_FAIL=start:<message>` or `FAKE_DOCKER_DESKTOP=1` (a second fake engine for the migration) and
+  `FAKE_EXTRA_CONTEXTS=kiri:running,arcbox,orbstack` (more Docker contexts, as on a computer with several engines; `:running` answers) are
+  listed at the top of `Scripts/fake/env.sh`. The worlds `engines-kiri` (one runs) and `engines-stopped` (nothing runs), each with a
+  `-linux` twin, are made by `fixtures/worlds/gen_engine_worlds.py`.
 - **Private homes.** `source Scripts/fake/env.sh <id> <scenario>` makes `/tmp/dk-<id>` with its own Colima home, `DOCKER_CONFIG`,
-  `KUBECONFIG`, tools folder and settings plist, and puts the fakes first on `PATH`; `Scripts/fake/down.sh <id>` stops only that home's
+  `KUBECONFIG`, tools folder and settings, and puts the fakes first on `PATH`; `Scripts/fake/down.sh <id>` stops only that home's
   processes and removes it. The app, `cdesk` and the tests then never see your `~/.colima`, `~/.docker` or `~/.kube`, and Docker Hub answers
   come from a small built-in catalogue.
 
@@ -170,60 +164,29 @@ source Scripts/fake/env.sh m1 busy-20
 ```
 
 ```bash
-.build/debug/cdesk machines list
-```
-
-```bash
-Scripts/ui/smoke.py --backend live --only machines
+cargo run -p cdesk -- machines list
 ```
 
 ```bash
 Scripts/fake/down.sh m1
 ```
 
-### UI flows, Accessibility only
+### UI scenarios and pictures
 
-The UI tests drive the built app through the macOS Accessibility API only (press, value, selection and menu items by title, through
-`Scripts/ui/axdriver.swift`): no synthetic mouse or key events, so they never move your pointer and can run while you work. A flow is a
-short YAML file in `Scripts/ui/flows` with steps such as `press`, `expect`, `expect_value`, `menu`, `status_menu`, `expect_frame`,
-`fake_colima` and `snap` (the full list is at the top of `Scripts/ui/axlib.py`). Your terminal needs the Accessibility permission once.
-
-```bash
-Scripts/ui/smoke.py --only containers
-```
-
-```bash
-Scripts/ui/live-all.sh
-```
-
-```bash
-Scripts/ui/smoke.py --live-plan
-```
-
-The first runs flows on the in-memory world, the second every flow on the live backend over the fakes (one private env per scenario, or
-its own env for a flow that changes the world), and the third prints which scenario and env each flow uses.
+`castle_xrun` drives the running app by test id (`.test_id(..)` on an element) through a test driver socket: no synthetic mouse or key
+events. A scenario is a JSON file in `Scripts/ui/rs-flows/`; `castle_render` draws any page in any fake world and appearance to a PNG with
+no window. The commands are in [docs/rust-page-contract.md](rust-page-contract.md).
 
 ### On a real Colima
 
-`Scripts/real` runs the same flows against the real tools in `/tmp/dk-real-<id>`, with its own `COLIMA_HOME`, `LIMA_HOME`,
-`DOCKER_CONFIG`, `KUBECONFIG`, `HOME` and one profile `cdesk-m4r-<id>`. It refuses the profile `default`, a profile that already exists and
-your own `~/.docker`, records your docker `currentContext` and the time of `~/.kube/config` before the run, and `Scripts/real/down.sh` fails
-when either changed. The runbook is [docs/m4r-runbook.md](m4r-runbook.md).
-
-```bash
-Scripts/ui/live-all.sh --real --only containers-list
-```
-
-### Pictures for the README
-
-The README's pictures are window-only captures of the debug app on the in-memory world `busy-20` at 1280x800, taken by an Accessibility
-flow's `snap:` step, never of a real machine. `Scripts/build-app.sh --debug`, then
-`DESK_SNAP_DIR=tmp/snaps Scripts/ui/smoke.py --flow readme-pictures-light` (and `readme-pictures-dark`) writes them; copy the ones the README
-uses into `docs/images` and keep each under about 400 KB.
+`Scripts/real` makes a private real environment in `/tmp/dk-real-<id>`, with its own `COLIMA_HOME`, `LIMA_HOME`, `DOCKER_CONFIG`,
+`KUBECONFIG`, `HOME` and one profile `cdesk-m4r-<id>`. It refuses the profile `default`, a profile that already exists and your own
+`~/.docker`, records your docker `currentContext` and the time of `~/.kube/config` before the run, and `Scripts/real/down.sh` fails when
+either changed. `Scripts/e2e/cli-flow.sh <flow> --real` runs a `cdesk` flow there. The runbook is [docs/m4r-runbook.md](m4r-runbook.md).
 
 ## Credits
 
-Colima Desk builds on [Colima](https://github.com/abiosoft/colima) and [Lima](https://github.com/lima-vm/lima), and uses The Composable
-Architecture and Point-Free's libraries, SwiftTerm, swift-argument-parser, swift-collections and Sparkle. Parts of the Colima client, the
-Docker client and the machine lifecycle are adapted from MIT-licensed code. Every package, licence and adapted file is listed in
-[THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md); `python3 Scripts/notices.py` keeps it up to date.
+Colima Desk builds on [Colima](https://github.com/abiosoft/colima) and [Lima](https://github.com/lima-vm/lima), and draws its windows with
+GPUI. Parts of the Colima client are adapted from MIT-licensed code. Adapted code is listed in
+[THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md) (`python3 Scripts/notices.py` keeps it up to date); the licences of the Rust crates are
+checked by `cargo deny check licenses` against `deny.toml`.

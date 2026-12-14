@@ -13,13 +13,13 @@ the owner's own `default` Colima profile may exist. That profile, `~/.docker` an
 - `Scripts/real/seed.sh <id> <scenario>` builds the world of `busy-20`, `compose-3`, `k8s-on`, `empty`, `all-stopped` with real commands. The comment at the top of the file lists what the fakes have and the real machine cannot (`no-colima`, `error`, injected failures and timings): those flows are SKIP on `--real`.
 - `Scripts/real/down.sh <id>` stops and deletes only that profile, checks no process of the private home is left, compares the owner's docker `currentContext` and `~/.kube/config` mtime with what `env.sh` recorded, and removes the home. It is idempotent.
 
-The proof that none of this touches anything else without running a real tool: `python3 -I Scripts/real/tests/test_real.py` (also run by `Scripts/gate.sh --checks`).
+The proof that none of this touches anything else without running a real tool: `python3 -I Scripts/real/tests/test_real.py` (on the Mac that runs M4r; it is not part of the gate).
 
 ## Order
 
 1. Check by hand that nothing of a previous run is left: `ls -d /tmp/dk-real-*` (should say no such file) and `pgrep -fl /tmp/dk-real-` (nothing).
-2. One scenario first, one flow: `Scripts/build-app.sh --debug`, then `Scripts/ui/live-all.sh --real --only containers-list` (or a `cdesk` flow: `Scripts/e2e/cli-flow.sh <flow> --real`). Read the seed log `tmp/ui/live-all-seed-m4r1.log` and the flow log `tmp/ui/live-all-<flow>.log`.
-3. Then all: `Scripts/gate.sh --real` (the same as `Scripts/ui/live-all.sh --real`; it is never part of `--checks` or a plain gate run). It ends with a line per flow (PASS, FAIL, SKIP) and `LIVE OK` or `LIVE FAILED`.
+2. One scenario first, one flow: `cargo build -p cdesk`, then a `cdesk` flow: `Scripts/e2e/cli-flow.sh <flow> --real`. Read the flow log in `tmp/e2e/`.
+3. Then the other flows, one per command, the same way. None of this is part of `Scripts/gate.sh`.
 4. After the run: `Scripts/real/down.sh m4r1`, `m4r2`, ... is already done by the runner; check again with step 1 and check the owner's `colima list` shows only the owner's own profiles (this is the one place a real `colima` may be run by a person, read-only).
 
 ## How long
@@ -39,7 +39,7 @@ Nothing runs in the background, but a VM can survive a killed script. Per id tha
 
 ## What the real runs taught the runner (phase M4r)
 
-- One VM per scenario: `live-all.sh --real` seeds the scenario's machine once (ids `m4rbusy`, `m4rcomp`, `m4rk8s`, `m4rempty`, `m4rstop`) and resets its world between flows
+- One VM per scenario: the UI runner of 0.2.x seeded the scenario's machine once (ids `m4rbusy`, `m4rcomp`, `m4rk8s`, `m4rempty`, `m4rstop`) and reset its world between flows
   with `seed.sh <id> <scenario> --reset`. `LIVE_REAL_KEEP=1` leaves it up at the end, so several short commands (`--scenario <s> --only <prefixes>`) share it;
   `Scripts/real/down.sh <id>` after the last one, and `Scripts/real/down.sh --cache` removes the shared VM image cache (`/tmp/dk-real-cache`).
 - The seed builds the fake's world by name (shop, blog, metrics, the loose containers, the volumes, `shop_default`, the k8s-on workloads) from one pulled image,

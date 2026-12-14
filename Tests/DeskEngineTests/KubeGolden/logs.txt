@@ -1,3 +1,0 @@
-2026-12-05T08:00:01.123456789Z listening on :80
-2026-12-05T08:00:02Z GET / 200
-no timestamp line

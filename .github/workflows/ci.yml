@@ -4,8 +4,8 @@ on:
   pull_request:
 jobs:
   gate:
-    # macos-26 runs the macOS 26 SDK this package needs; switch to macos-latest if the label is not offered.
-    # The default run is the Swift gate and then the Rust part (fmt, clippy, tests, cargo deny, crate layering, case ids).
+    # The gate on macOS: fmt, clippy, tests, cargo deny, crate layering, case ids (the same Scripts/gate.sh as on Linux).
+    # macos-26 runs the macOS 26 SDK; switch to macos-latest if the label is not offered.
     runs-on: macos-26
     timeout-minutes: 90
     steps:
@@ -23,7 +23,7 @@ jobs:
       - name: Gate
         run: Scripts/gate.sh
   gate-linux:
-    # The Rust gate on Linux: Scripts/gate.sh --rust (no Swift here). The packages are GPUI's Linux build dependencies.
+    # The gate on Linux. The packages are GPUI's Linux build dependencies.
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -42,5 +42,5 @@ jobs:
             target
           key: cargo-linux-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}
           restore-keys: cargo-linux-
-      - name: Gate (Rust)
-        run: Scripts/gate.sh --rust
+      - name: Gate
+        run: Scripts/gate.sh

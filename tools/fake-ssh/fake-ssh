@@ -8,7 +8,7 @@
 #   <name>            any other golden text of fixtures/golden/ssh/<name>.txt (changed-key, refused, timeout, ...).
 #
 # In mode ok, the engine is the first of:
-#   FAKE_SSH_ENGINE   a shell command whose stdin and stdout are the stream (for example the Swift package's `fake-dockerd --stdio`).
+#   FAKE_SSH_ENGINE   a shell command whose stdin and stdout are the stream (for example a fake Docker engine that serves its API on stdio).
 #   FAKE_SSH_SOCKET   a unix socket path of a running fake engine (the stream is bridged with `nc -U`).
 #   (neither)         the remote command is run as given by ssh, locally: use only with a harmless command.
 #

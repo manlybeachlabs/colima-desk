@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds, with real commands against the private machine only, the world the fake scenario of the same name gives (Sources/DeskFakes/World*.swift).
+# Builds, with real commands against the private machine only, the world the fake scenario of the same name gives (fixtures/worlds/<scenario>.json, read by desk_fakes).
 #   Scripts/real/seed.sh <id> <scenario> [--reset]   # scenarios: busy-20 compose-3 k8s-on empty all-stopped (exit 3 + "UNREPRODUCIBLE": no-colima error)
 #   --reset: the machine exists already (a flow before changed its world): start it when it is not running, remove every container, volume,
 #            own network and image, then build the world again. live-all.sh --real uses it between the flows of one scenario (one VM per scenario).
