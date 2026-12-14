@@ -111,8 +111,11 @@ pub fn build(
 fn kube_config(env: &AppEnv) -> KubeConfig {
     let mut config = KubeConfig::from_process();
     config.env = env.vars.clone();
-    // The PATH is the one the app was started with (a test gives the fake tools there); the app does not ask a login shell for more.
-    config.login_shell_path = false;
+    // An app opened from the Finder or a desktop launcher starts with a short PATH (`/usr/bin:/bin`): kubectl in /opt/homebrew/bin and the
+    // sign-in plugins a kubeconfig calls (`kubectl oidc-login` from ~/.krew/bin, gke-gcloud-auth-plugin, aws) were not found, and the
+    // owner's cluster said "kubectl is not installed" (2026-12-14). kubectl and its plugins now get the login shell's PATH and the usual
+    // folders after the PATH the app was started with, which still wins (a test's fake kubectl is found first).
+    config.login_shell_path = true;
     config.kubectl = find_in_path(env, "kubectl");
     config
 }
@@ -145,4 +148,25 @@ pub(crate) fn ssh_endpoint(connection: &Connection) -> Option<SshEndpoint> {
 
 pub(crate) fn dialer(endpoint: SshEndpoint, options: desk_core::ssh::SshOptions) -> SshDialer {
     SshDialer::new(endpoint, options)
+}
+
+#[cfg(test)]
+mod kube_path_tests {
+    use super::*;
+
+    #[test]
+    fn case_wire_94_kubectl_and_its_sign_in_plugins_get_the_login_shell_path() {
+        let env = AppEnv::from_vars(
+            [("HOME", "/h"), ("PATH", "/usr/bin:/bin")]
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+        )
+        .unwrap();
+        let config = kube_config(&env);
+        assert!(
+            config.login_shell_path,
+            "a Finder launch has a short PATH: kubectl must look further"
+        );
+    }
 }
