@@ -18,15 +18,18 @@
   },
   {
    "expectText": {
-    "id": "shell.switcher",
+    "id": "shell.connection",
     "contains": "prod-1"
    }
   },
   {
-   "note": "O4: on an SSH host every row opens; a page the host cannot show opens with a notice, and the target stays prod-1"
+   "note": "O4 with ia-S18: an SSH host's sidebar has the Docker rows and Activity Monitor; the other pages open by their chords with a notice, and the window stays prod-1's"
   },
   {
-   "press": "sidebar.machines"
+   "expectAbsent": "sidebar.machines"
+  },
+  {
+   "key": "cmd+7"
   },
   {
    "waitFor": "machines.notice.no-colima"
@@ -47,16 +50,16 @@
    }
   },
   {
-   "expectText": {
-    "id": "shell.switcher",
-    "contains": "prod-1"
-   }
-  },
-  {
    "waitFor": "install.check-again"
   },
   {
-   "press": "sidebar.commands"
+   "press": "sidebar.containers"
+  },
+  {
+   "waitFor": "page.containers"
+  },
+  {
+   "key": "cmd+9"
   },
   {
    "waitFor": "commands.notice.ssh-host"
@@ -78,18 +81,12 @@
   },
   {
    "expectText": {
-    "id": "shell.switcher",
-    "contains": "prod-1"
-   }
-  },
-  {
-   "expectText": {
     "id": "commands.notice.secondary",
     "text": "Copy Commands"
    }
   },
   {
-   "press": "sidebar.pods"
+   "key": "cmd+5"
   },
   {
    "waitFor": "pods.notice.no-kubernetes"
@@ -110,13 +107,7 @@
    }
   },
   {
-   "expectText": {
-    "id": "shell.switcher",
-    "contains": "prod-1"
-   }
-  },
-  {
-   "press": "sidebar.services"
+   "key": "cmd+6"
   },
   {
    "waitFor": "services.notice.no-kubernetes"
@@ -132,18 +123,9 @@
   },
   {
    "expectText": {
-    "id": "services.notice.primary",
-    "text": "Install Colima on prod-1…"
-   }
-  },
-  {
-   "expectText": {
-    "id": "shell.switcher",
+    "id": "shell.connection",
     "contains": "prod-1"
    }
-  },
-  {
-   "note": "the chords open them the same way (Ctrl+7 is Machines, Ctrl+1 Containers)"
   },
   {
    "key": "cmd+1"
@@ -164,37 +146,43 @@
    "expectAbsent": "toolbar.actions"
   },
   {
-   "note": "O2: on Machines the switcher opens the list of connections and the page stays (the install page has no Switch host button)"
+   "note": "a cluster's window: the Docker pages say it has no Docker, with Show Pods"
   },
   {
-   "press": "shell.switcher"
+   "key": "cmd+shift+k"
   },
   {
-   "waitFor": "shell.switcher-menu"
+   "waitFor": "manager.search"
   },
   {
-   "waitFor": "shell.switcher.kind-dev"
+   "press": "manager.search"
   },
   {
-   "expectPage": "machines"
+   "key": [
+    "ctrl+a",
+    "backspace"
+   ]
   },
   {
-   "note": "choosing a cluster while on Machines: the notice is for the cluster now (a cluster has no Colima either)"
+   "type": "kind-dev"
   },
   {
-   "press": "shell.switcher.kind-dev"
+   "waitFor": "manager.row.kind-dev"
   },
   {
-   "expectAbsent": "shell.switcher-menu"
+   "key": "enter"
+  },
+  {
+   "waitFor": "shell.connection"
   },
   {
    "expectText": {
-    "id": "shell.switcher",
+    "id": "shell.connection",
     "contains": "kind-dev"
    }
   },
   {
-   "press": "sidebar.images"
+   "key": "cmd+3"
   },
   {
    "waitFor": "images.notice.no-docker"
@@ -215,43 +203,43 @@
    }
   },
   {
-   "press": "sidebar.networks"
+   "key": "cmd+4"
   },
   {
    "waitFor": "networks.notice.no-docker"
   },
   {
-   "press": "sidebar.monitor"
-  },
-  {
-   "waitFor": "monitor.notice.no-docker"
-  },
-  {
-   "press": "sidebar.containers"
+   "key": "cmd+1"
   },
   {
    "waitFor": "containers.notice.no-docker"
   },
   {
-   "expectText": {
-    "id": "shell.switcher",
-    "contains": "kind-dev"
-   }
+   "note": "ia-S38: Switch Host… opens the Connection Manager; Colima's row opens its window on the real Containers page"
   },
   {
    "press": "containers.notice.secondary"
   },
   {
-   "waitFor": "shell.switcher-menu"
+   "waitFor": "manager.search"
   },
   {
-   "press": "shell.switcher.computer"
+   "press": "manager.search"
   },
   {
-   "expectAbsent": "shell.switcher-menu"
+   "key": [
+    "ctrl+a",
+    "backspace"
+   ]
   },
   {
-   "note": "a Colima machine brings the real Containers page at once"
+   "type": "colima"
+  },
+  {
+   "waitFor": "manager.row.colima"
+  },
+  {
+   "key": "enter"
   },
   {
    "waitFor": "containers-list"

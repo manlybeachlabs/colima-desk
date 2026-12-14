@@ -15,31 +15,19 @@
    }
   },
   {
-   "waitFor": "shell.switcher"
+   "waitFor": "shell.connection"
   },
   {
    "expectText": {
-    "id": "shell.switcher",
-    "contains": "This "
+    "id": "shell.connection",
+    "contains": "Colima on this "
    }
   },
   {
-   "key": "ctrl+shift+o"
+   "note": "ia-S38 on Linux: Ctrl+Shift+2 changes nothing (no chord per connection); Ctrl+3 is still Images"
   },
   {
-   "waitFor": "shell.switcher-menu"
-  },
-  {
-   "expectFocused": "shell.switcher-filter"
-  },
-  {
-   "key": "escape"
-  },
-  {
-   "expectAbsent": "shell.switcher-menu"
-  },
-  {
-   "key": "ctrl+3"
+   "key": "cmd+3"
   },
   {
    "expectPage": "images"
@@ -49,36 +37,30 @@
   },
   {
    "expectText": {
-    "id": "shell.switcher",
-    "contains": "prod-1"
+    "id": "shell.connection",
+    "contains": "Colima on this "
    }
   },
   {
    "expectPage": "images"
   },
   {
-   "key": "ctrl+shift+1"
-  },
-  {
-   "expectText": {
-    "id": "shell.switcher",
-    "contains": "This "
-   }
-  },
-  {
-   "key": "ctrl+shift+9"
-  },
-  {
-   "expectText": {
-    "id": "shell.switcher",
-    "contains": "This "
-   }
-  },
-  {
-   "key": "ctrl+1"
+   "key": "cmd+1"
   },
   {
    "expectPage": "containers"
+  },
+  {
+   "note": "Connection Manager is Cmd+Shift+1 (Ctrl+Shift+1 elsewhere)"
+  },
+  {
+   "key": "ctrl+shift+1"
+  },
+  {
+   "waitFor": "manager.search"
+  },
+  {
+   "waitFor": "manager.show-on-start"
   },
   {
    "quit": {}

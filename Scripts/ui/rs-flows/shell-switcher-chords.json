@@ -14,34 +14,16 @@
    }
   },
   {
-   "waitFor": "shell.switcher"
+   "waitFor": "shell.connection"
   },
   {
    "expectText": {
-    "id": "shell.switcher",
-    "contains": "This "
+    "id": "shell.connection",
+    "contains": "Colima on this "
    }
   },
   {
-   "note": "shell-S78: the chord that opens the switcher (Cmd+Shift+O; Ctrl+Shift+O elsewhere) puts the keyboard in the filter"
-  },
-  {
-   "key": "cmd+shift+o"
-  },
-  {
-   "waitFor": "shell.switcher-menu"
-  },
-  {
-   "expectFocused": "shell.switcher-filter"
-  },
-  {
-   "key": "escape"
-  },
-  {
-   "expectAbsent": "shell.switcher-menu"
-  },
-  {
-   "note": "the chord of a number chooses that connection without the popover (Ctrl+Cmd+n on the Mac; Ctrl+Shift+n elsewhere: see shell-switcher-chords-linux); 1 is This computer, 2 the first favourite; the page stays"
+   "note": "ia-S38: the connection chords by number are gone (a window is one connection); Cmd+3 is still Images and Ctrl+Cmd+2 changes nothing"
   },
   {
    "key": "cmd+3"
@@ -54,78 +36,30 @@
   },
   {
    "expectText": {
-    "id": "shell.switcher",
-    "contains": "prod-1"
-   }
-  },
-  {
-   "expectAbsent": "shell.switcher-menu"
-  },
-  {
-   "expectPage": "images"
-  },
-  {
-   "expectText": {
-    "id": "shell.toast",
-    "text": "Showing prod-1"
-   }
-  },
-  {
-   "key": "ctrl+cmd+1"
-  },
-  {
-   "expectText": {
-    "id": "shell.switcher",
-    "contains": "This "
+    "id": "shell.connection",
+    "contains": "Colima on this "
    }
   },
   {
    "expectPage": "images"
-  },
-  {
-   "note": "a number past the list does nothing"
-  },
-  {
-   "key": "ctrl+cmd+9"
-  },
-  {
-   "expectText": {
-    "id": "shell.switcher",
-    "contains": "This "
-   }
-  },
-  {
-   "expectAbsent": "shell.switcher-menu"
-  },
-  {
-   "note": "the chord of a number also works while the popover is open"
-  },
-  {
-   "key": "cmd+shift+o"
-  },
-  {
-   "waitFor": "shell.switcher-menu"
-  },
-  {
-   "key": "ctrl+cmd+2"
-  },
-  {
-   "expectAbsent": "shell.switcher-menu"
-  },
-  {
-   "expectText": {
-    "id": "shell.switcher",
-    "contains": "prod-1"
-   }
-  },
-  {
-   "note": "Cmd+2 is still the Images page and Cmd+Shift+2 is not taken"
   },
   {
    "key": "cmd+1"
   },
   {
    "expectPage": "containers"
+  },
+  {
+   "note": "Connection Manager is Cmd+Shift+1 (Ctrl+Shift+1 elsewhere)"
+  },
+  {
+   "key": "cmd+shift+1"
+  },
+  {
+   "waitFor": "manager.search"
+  },
+  {
+   "waitFor": "manager.show-on-start"
   },
   {
    "quit": {}

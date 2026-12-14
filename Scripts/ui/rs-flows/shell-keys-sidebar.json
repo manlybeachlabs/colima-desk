@@ -16,7 +16,7 @@
    "waitFor": "sidebar.containers"
   },
   {
-   "note": "the switcher button is a Tab stop too, beside the toggle (before it on Linux, after it on the Mac)"
+   "note": "the head is no Tab stop (ia-S09); the toggle is"
   },
   {
    "tabTo": "shell.toggle"
@@ -142,7 +142,7 @@
    "expectPage": "containers"
   },
   {
-   "note": "the sidebar has no Connections row: the switcher's Manage Connections… and the Connections chord open the page"
+   "note": "the sidebar has no Connections row: the Connections chord opens the page; Pods and Services by their chords open on a machine without Kubernetes too"
   },
   {
    "tabTo": "sidebar.about"

@@ -381,7 +381,14 @@ impl Ctl {
         let bounds = self
             .next_bounds
             .take()
-            .unwrap_or_else(|| Bounds::centered(None, size(px(w as f32), px(h as f32)), cx));
+            .unwrap_or_else(|| {
+                // Each further window steps down and right from the centred one, as new windows cascade on the Mac.
+                let step = px(28.0 * self.mains.borrow().len() as f32);
+                let mut b = Bounds::centered(None, size(px(w as f32), px(h as f32)), cx);
+                b.origin.x += step;
+                b.origin.y += step;
+                b
+            });
         let options = desk_ui::main_window_options(bounds, &first_title(first));
         match cx.open_window(options, move |window, cx| {
             crate::frame_log::start_from_env(window);

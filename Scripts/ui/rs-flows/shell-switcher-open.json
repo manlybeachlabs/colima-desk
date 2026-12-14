@@ -14,148 +14,88 @@
    }
   },
   {
-   "waitFor": "shell.switcher"
+   "waitFor": "shell.connection"
   },
   {
-   "note": "shell-S75/S76: the button names the connection and how it is; shut at first"
-  },
-  {
-   "expectText": {
-    "id": "shell.switcher",
-    "contains": "This "
-   }
+   "note": "ia-S09 (was shell-S75/S76): the head names the connection and how it is; it is no button, no popover opens"
   },
   {
    "expectText": {
-    "id": "shell.switcher",
-    "contains": "·"
+    "id": "shell.connection",
+    "contains": "Colima on this "
    }
+  },
+  {
+   "expectAbsent": "shell.switcher"
   },
   {
    "expectAbsent": "shell.switcher-menu"
   },
   {
-   "note": "shell-S77: Tab reaches the button, Enter opens the popover with the filter focused and a row per connection"
+   "tabTo": "sidebar.containers"
   },
   {
-   "tabTo": "shell.switcher"
+   "expectNotFocused": "shell.connection"
   },
   {
-   "expectFocused": "shell.switcher"
+   "note": "ia-S38 (was shell-S77): Open Connection (Cmd+Shift+K; Ctrl+Shift+K elsewhere) opens the Connection Manager with its search"
   },
   {
-   "key": "enter"
+   "key": "cmd+shift+k"
   },
   {
-   "waitFor": "shell.switcher-menu"
+   "waitFor": "manager.search"
   },
   {
-   "expectFocused": "shell.switcher-filter"
+   "waitFor": "manager.row.colima"
   },
   {
-   "waitFor": "shell.switcher.computer"
+   "waitFor": "manager.row.prod-1"
   },
   {
-   "waitFor": "shell.switcher.prod-1"
+   "waitFor": "manager.row.gke-prod"
   },
   {
-   "waitFor": "shell.switcher.gke-prod"
-  },
-  {
-   "waitFor": "shell.switcher.add-host"
-  },
-  {
-   "waitFor": "shell.switcher.manage"
-  },
-  {
-   "expectText": {
-    "id": "shell.switcher-highlight",
-    "contains": "This "
-   }
-  },
-  {
-   "note": "the arrows move the highlight while the keyboard stays in the filter; Return chooses; the page stays"
+   "note": "Down then Return opens prod-1 in its own window; the page is its Containers"
   },
   {
    "key": "down"
   },
   {
-   "expectText": {
-    "id": "shell.switcher-highlight",
-    "contains": "prod-1"
-   }
-  },
-  {
-   "expectFocused": "shell.switcher-filter"
-  },
-  {
    "key": "enter"
   },
   {
-   "expectAbsent": "shell.switcher-menu"
+   "waitFor": "shell.connection"
   },
   {
    "expectText": {
-    "id": "shell.switcher",
+    "id": "shell.connection",
     "contains": "prod-1"
-   }
-  },
-  {
-   "expectText": {
-    "id": "shell.toast",
-    "text": "Showing prod-1"
    }
   },
   {
    "expectPage": "containers"
   },
   {
-   "note": "Escape shuts it and gives the keyboard back to the button"
+   "note": "the search narrows the rows"
   },
   {
-   "key": "enter"
+   "key": "cmd+shift+k"
   },
   {
-   "waitFor": "shell.switcher-menu"
+   "waitFor": "manager.search"
   },
   {
-   "key": "escape"
-  },
-  {
-   "expectAbsent": "shell.switcher-menu"
-  },
-  {
-   "expectFocused": "shell.switcher"
-  },
-  {
-   "note": "a click opens it too; typing narrows the list"
-  },
-  {
-   "press": "shell.switcher"
-  },
-  {
-   "waitFor": "shell.switcher-menu"
+   "press": "manager.search"
   },
   {
    "type": "build"
   },
   {
-   "waitFor": "shell.switcher.build-box"
+   "waitFor": "manager.row.build-box"
   },
   {
-   "expectAbsent": "shell.switcher.gke-prod"
-  },
-  {
-   "expectText": {
-    "id": "shell.switcher-highlight",
-    "contains": "build-box"
-   }
-  },
-  {
-   "key": "escape"
-  },
-  {
-   "expectAbsent": "shell.switcher-menu"
+   "expectAbsent": "manager.row.gke-prod"
   },
   {
    "quit": {}

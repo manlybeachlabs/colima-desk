@@ -9,34 +9,51 @@
   {
    "launch": {
     "world": "remote",
-    "page": "containers",
     "appearance": "light"
    }
   },
   {
-   "waitFor": "shell.switcher"
+   "note": "ia-S31 (was shell-S77): the launch with no page opens the Connection Manager; a word that matches nothing says so"
   },
   {
-   "note": "shell-S77: an address typed in the filter is offered as a new SSH host; Return opens Connections on the Add sheet"
+   "waitFor": "manager.search"
   },
   {
-   "key": "cmd+shift+o"
+   "press": "manager.search"
   },
   {
-   "waitFor": "shell.switcher-menu"
+   "type": "no such thing"
+  },
+  {
+   "waitFor": "manager.no-match"
+  },
+  {
+   "expectAbsent": "manager.add-address"
+  },
+  {
+   "key": [
+    "ctrl+a",
+    "backspace"
+   ]
+  },
+  {
+   "waitFor": "manager.row.prod-1"
+  },
+  {
+   "note": "an address typed in the search is offered as a new SSH host; Return opens the Add connection sheet with it"
   },
   {
    "type": "deploy@203.0.113.7"
   },
   {
-   "waitFor": "shell.switcher.add"
+   "waitFor": "manager.add-address"
   },
   {
-   "expectAbsent": "shell.switcher.prod-1"
+   "expectAbsent": "manager.row.prod-1"
   },
   {
    "expectText": {
-    "id": "shell.switcher.add",
+    "id": "manager.add-address",
     "contains": "deploy@203.0.113.7"
    }
   },
@@ -44,58 +61,16 @@
    "key": "enter"
   },
   {
-   "expectPage": "connections"
-  },
-  {
    "waitFor": "connections.sheet.add"
   },
   {
-   "expectAbsent": "shell.switcher-menu"
-  },
-  {
    "key": "escape"
   },
   {
-   "note": "a word that is no address and matches nothing says so, and offers nothing"
+   "expectAbsent": "connections.sheet.add"
   },
   {
-   "key": "cmd+shift+o"
-  },
-  {
-   "waitFor": "shell.switcher-menu"
-  },
-  {
-   "type": "no such thing"
-  },
-  {
-   "expectText": {
-    "id": "shell.switcher.note",
-    "text": "No connection matches"
-   }
-  },
-  {
-   "expectAbsent": "shell.switcher.add"
-  },
-  {
-   "key": "escape"
-  },
-  {
-   "note": "Add Remote Host… and Manage Connections… are the foot of the list"
-  },
-  {
-   "press": "shell.switcher"
-  },
-  {
-   "waitFor": "shell.switcher.manage"
-  },
-  {
-   "press": "shell.switcher.manage"
-  },
-  {
-   "expectPage": "connections"
-  },
-  {
-   "expectAbsent": "shell.switcher-menu"
+   "waitFor": "manager.search"
   },
   {
    "quit": {}

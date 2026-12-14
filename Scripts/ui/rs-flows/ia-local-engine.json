@@ -1,0 +1,64 @@
+{
+ "name": "ia-local-engine",
+ "tags": [
+  "ia",
+  "manager",
+  "engines"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "desktop-only",
+    "appearance": "light"
+   }
+  },
+  {
+   "note": "ia-S02, S19: Docker Desktop is a connection of its own; added, it opens in its own window with the Docker rows and no Colima machine picker"
+  },
+  {
+   "waitFor": "manager.found.docker-desktop.add"
+  },
+  {
+   "press": "manager.found.docker-desktop.add"
+  },
+  {
+   "waitFor": "manager.row.docker-desktop"
+  },
+  {
+   "press": "manager.row.docker-desktop"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "shell.connection"
+  },
+  {
+   "expectText": {
+    "id": "shell.connection",
+    "contains": "Docker Desktop"
+   }
+  },
+  {
+   "expectPage": "containers"
+  },
+  {
+   "waitFor": "sidebar.images"
+  },
+  {
+   "waitFor": "sidebar.monitor"
+  },
+  {
+   "expectAbsent": "sidebar.machines"
+  },
+  {
+   "expectAbsent": "sidebar.pods"
+  },
+  {
+   "expectAbsent": "toolbar.engine"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

@@ -6,7 +6,8 @@
  "steps": [
   {
    "launch": {
-    "world": "busy-20"
+    "world": "busy-20",
+    "page": "containers"
    }
   },
   {

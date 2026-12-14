@@ -14,22 +14,13 @@
    }
   },
   {
-   "waitFor": "shell.switcher"
+   "waitFor": "shell.connection"
   },
   {
-   "note": "shell-S82: whatever the connection, every sidebar row opens its page: a notice where the connection cannot show it, never a refusal"
+   "note": "shell-S82 with ia-S18: every row a window shows opens its page; the rows are the ones that fit the window's connection"
   },
   {
-   "press": "shell.switcher"
-  },
-  {
-   "waitFor": "shell.switcher-menu"
-  },
-  {
-   "press": "shell.switcher.prod-1"
-  },
-  {
-   "expectAbsent": "shell.switcher-menu"
+   "note": "Colima's window"
   },
   {
    "press": "sidebar.containers"
@@ -56,18 +47,6 @@
    "expectPage": "networks"
   },
   {
-   "press": "sidebar.pods"
-  },
-  {
-   "expectPage": "pods"
-  },
-  {
-   "press": "sidebar.services"
-  },
-  {
-   "expectPage": "services"
-  },
-  {
    "press": "sidebar.machines"
   },
   {
@@ -86,16 +65,40 @@
    "expectPage": "monitor"
   },
   {
-   "press": "shell.switcher"
+   "note": "prod-1's window (an SSH host): the Docker rows and Activity Monitor"
   },
   {
-   "waitFor": "shell.switcher-menu"
+   "key": "cmd+shift+k"
   },
   {
-   "press": "shell.switcher.gke-prod"
+   "waitFor": "manager.search"
   },
   {
-   "expectAbsent": "shell.switcher-menu"
+   "press": "manager.search"
+  },
+  {
+   "key": [
+    "ctrl+a",
+    "backspace"
+   ]
+  },
+  {
+   "type": "prod-1"
+  },
+  {
+   "waitFor": "manager.row.prod-1"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "shell.connection"
+  },
+  {
+   "expectText": {
+    "id": "shell.connection",
+    "contains": "prod-1"
+   }
   },
   {
    "press": "sidebar.containers"
@@ -122,6 +125,54 @@
    "expectPage": "networks"
   },
   {
+   "press": "sidebar.monitor"
+  },
+  {
+   "expectPage": "monitor"
+  },
+  {
+   "expectAbsent": "sidebar.machines"
+  },
+  {
+   "expectAbsent": "sidebar.pods"
+  },
+  {
+   "note": "kind-dev's window (a cluster): Pods and Services"
+  },
+  {
+   "key": "cmd+shift+k"
+  },
+  {
+   "waitFor": "manager.search"
+  },
+  {
+   "press": "manager.search"
+  },
+  {
+   "key": [
+    "ctrl+a",
+    "backspace"
+   ]
+  },
+  {
+   "type": "kind-dev"
+  },
+  {
+   "waitFor": "manager.row.kind-dev"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "shell.connection"
+  },
+  {
+   "expectText": {
+    "id": "shell.connection",
+    "contains": "kind-dev"
+   }
+  },
+  {
    "press": "sidebar.pods"
   },
   {
@@ -134,34 +185,43 @@
    "expectPage": "services"
   },
   {
-   "press": "sidebar.machines"
+   "expectAbsent": "sidebar.containers"
   },
   {
-   "expectPage": "machines"
+   "note": "staging-2's window (a host that does not answer): its rows open with the notice"
   },
   {
-   "press": "sidebar.commands"
+   "key": "cmd+shift+k"
   },
   {
-   "expectPage": "commands"
+   "waitFor": "manager.search"
   },
   {
-   "press": "sidebar.monitor"
+   "press": "manager.search"
   },
   {
-   "expectPage": "monitor"
+   "key": [
+    "ctrl+a",
+    "backspace"
+   ]
   },
   {
-   "press": "shell.switcher"
+   "type": "staging-2"
   },
   {
-   "waitFor": "shell.switcher-menu"
+   "waitFor": "manager.row.staging-2"
   },
   {
-   "press": "shell.switcher.staging-2"
+   "key": "enter"
   },
   {
-   "expectAbsent": "shell.switcher-menu"
+   "waitFor": "shell.connection"
+  },
+  {
+   "expectText": {
+    "id": "shell.connection",
+    "contains": "staging-2"
+   }
   },
   {
    "press": "sidebar.containers"
@@ -188,100 +248,13 @@
    "expectPage": "networks"
   },
   {
-   "press": "sidebar.pods"
-  },
-  {
-   "expectPage": "pods"
-  },
-  {
-   "press": "sidebar.services"
-  },
-  {
-   "expectPage": "services"
-  },
-  {
-   "press": "sidebar.machines"
-  },
-  {
-   "expectPage": "machines"
-  },
-  {
-   "press": "sidebar.commands"
-  },
-  {
-   "expectPage": "commands"
-  },
-  {
    "press": "sidebar.monitor"
   },
   {
    "expectPage": "monitor"
   },
   {
-   "press": "shell.switcher"
-  },
-  {
-   "waitFor": "shell.switcher-menu"
-  },
-  {
-   "press": "shell.switcher.computer"
-  },
-  {
-   "expectAbsent": "shell.switcher-menu"
-  },
-  {
-   "press": "sidebar.containers"
-  },
-  {
-   "expectPage": "containers"
-  },
-  {
-   "press": "sidebar.images"
-  },
-  {
-   "expectPage": "images"
-  },
-  {
-   "press": "sidebar.volumes"
-  },
-  {
-   "expectPage": "volumes"
-  },
-  {
-   "press": "sidebar.networks"
-  },
-  {
-   "expectPage": "networks"
-  },
-  {
-   "press": "sidebar.pods"
-  },
-  {
-   "expectPage": "pods"
-  },
-  {
-   "press": "sidebar.services"
-  },
-  {
-   "expectPage": "services"
-  },
-  {
-   "press": "sidebar.machines"
-  },
-  {
-   "expectPage": "machines"
-  },
-  {
-   "press": "sidebar.commands"
-  },
-  {
-   "expectPage": "commands"
-  },
-  {
-   "press": "sidebar.monitor"
-  },
-  {
-   "expectPage": "monitor"
+   "waitFor": "monitor.notice.unreachable"
   },
   {
    "quit": {}

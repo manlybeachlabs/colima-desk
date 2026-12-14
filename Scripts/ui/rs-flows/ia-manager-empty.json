@@ -1,0 +1,51 @@
+{
+ "name": "ia-manager-empty",
+ "tags": [
+  "ia",
+  "manager"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "desktop-only",
+    "appearance": "light"
+   }
+  },
+  {
+   "note": "ia-S33 to S35: no connection yet; the empty state has the three actions as cards and the engine found on this computer"
+  },
+  {
+   "waitFor": "manager.empty"
+  },
+  {
+   "waitFor": "manager.card.colima"
+  },
+  {
+   "waitFor": "manager.card.local"
+  },
+  {
+   "waitFor": "manager.card.remote"
+  },
+  {
+   "waitFor": "manager.found.docker-desktop"
+  },
+  {
+   "expectAbsent": "manager.group.computer"
+  },
+  {
+   "press": "manager.found.docker-desktop.add"
+  },
+  {
+   "waitFor": "manager.row.docker-desktop"
+  },
+  {
+   "expectAbsent": "manager.empty"
+  },
+  {
+   "expectAbsent": "manager.found.docker-desktop"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

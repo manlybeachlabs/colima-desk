@@ -49,6 +49,9 @@ pub struct Snapshot {
     pub w: f64,
     pub h: f64,
     pub scale: f64,
+    /// The window's origin on the screen in points (the window the test socket follows, when the app has several).
+    pub x: f64,
+    pub y: f64,
     pub page: String,
     pub ids: Vec<Entry>,
     /// The ids two elements drew in this frame (empty when every id is unique).
@@ -70,6 +73,8 @@ pub fn parse_snapshot(text: &str) -> Result<Snapshot, String> {
         w: n("w"),
         h: n("h"),
         scale: n("scale").max(1.0),
+        x: n("x"),
+        y: n("y"),
         page: v
             .get("page")
             .and_then(|p| p.as_str())

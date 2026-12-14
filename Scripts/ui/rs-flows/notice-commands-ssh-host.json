@@ -54,7 +54,7 @@
   },
   {
    "expectText": {
-    "id": "shell.switcher",
+    "id": "shell.connection",
     "contains": "prod-1"
    }
   },
@@ -83,37 +83,13 @@
    }
   },
   {
-   "note": "no sidebar row is dimmed: every page opens"
+   "note": "ia-S18: a host has no Kubernetes, so its sidebar has no Pods row (the notice it opens with is the unit case notices_s02)"
   },
   {
-   "press": "sidebar.pods"
+   "expectAbsent": "sidebar.pods"
   },
   {
-   "waitFor": "pods.notice.no-kubernetes"
-  },
-  {
-   "expectText": {
-    "id": "pods.notice.no-kubernetes",
-    "text": "prod-1 has no Kubernetes"
-   }
-  },
-  {
-   "expectText": {
-    "id": "pods.notice.primary",
-    "text": "Install Colima on prod-1…"
-   }
-  },
-  {
-   "expectText": {
-    "id": "pods.notice.secondary",
-    "text": "Switch to a Cluster…"
-   }
-  },
-  {
-   "expectText": {
-    "id": "pods.notice.tertiary",
-    "text": "Add a Cluster…"
-   }
+   "expectAbsent": "sidebar.services"
   },
   {
    "quit": {}

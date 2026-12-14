@@ -1,0 +1,105 @@
+{
+ "name": "ia-manager",
+ "tags": [
+  "ia",
+  "manager"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "remote",
+    "appearance": "light"
+   }
+  },
+  {
+   "note": "ia-S26 to S31: the launch with no page opens the Welcome & Connection Manager window"
+  },
+  {
+   "waitFor": "manager.search"
+  },
+  {
+   "expectPage": ""
+  },
+  {
+   "waitFor": "manager.title"
+  },
+  {
+   "waitFor": "manager.action.colima"
+  },
+  {
+   "waitFor": "manager.action.local"
+  },
+  {
+   "waitFor": "manager.action.remote"
+  },
+  {
+   "expectText": {
+    "id": "manager.show-on-start",
+    "text": "on"
+   }
+  },
+  {
+   "waitFor": "manager.new"
+  },
+  {
+   "waitFor": "manager.group.computer"
+  },
+  {
+   "waitFor": "manager.group.remote"
+  },
+  {
+   "expectText": {
+    "id": "manager.row.colima",
+    "contains": "Colima on this "
+   }
+  },
+  {
+   "waitFor": "manager.row.prod-1"
+  },
+  {
+   "waitFor": "manager.row.gke-prod.sign-in"
+  },
+  {
+   "expectUniqueIds": true
+  },
+  {
+   "note": "+ New opens the Add connection sheet over the window; Escape shuts it"
+  },
+  {
+   "press": "manager.new"
+  },
+  {
+   "waitFor": "connections.sheet.tab.ssh"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectAbsent": "connections.sheet.tab.ssh"
+  },
+  {
+   "note": "Return on Colima's row opens its window"
+  },
+  {
+   "press": "manager.row.colima"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "shell.connection"
+  },
+  {
+   "expectText": {
+    "id": "shell.connection",
+    "contains": "Colima on this "
+   }
+  },
+  {
+   "expectPage": "containers"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

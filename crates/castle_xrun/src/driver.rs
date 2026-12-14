@@ -192,26 +192,59 @@ pub fn screen_point(origin: (f64, f64), scale: f64, point: (f64, f64)) -> (i64, 
 }
 
 impl Xdo {
-    fn window_origin(&self) -> Result<(f64, f64), String> {
+    /// The X window the test socket follows: with several windows (one per connection and the Connection Manager), the one whose place
+    /// and size the snapshot gives; else the newest.
+    fn window(&self, snap: &crate::client::Snapshot) -> Result<(String, (f64, f64)), String> {
         let pid = self.pid.to_string();
         let ids = xdotool(&self.display, &["search", "--onlyvisible", "--pid", &pid])?;
-        let wid = ids
-            .lines()
-            .last()
-            .ok_or("the app has no visible X window yet")?
-            .trim()
-            .to_string();
-        let geometry = xdotool(&self.display, &["getwindowgeometry", "--shell", &wid])?;
-        let get = |k: &str| {
-            geometry
-                .lines()
-                .find_map(|l| l.strip_prefix(k))
-                .and_then(|v| v.parse::<f64>().ok())
-        };
-        Ok((
-            get("X=").ok_or("no X in the window geometry")?,
-            get("Y=").ok_or("no Y in the window geometry")?,
-        ))
+        let mut found = Vec::new();
+        for wid in ids.lines().map(str::trim).filter(|l| !l.is_empty()) {
+            let geometry = xdotool(&self.display, &["getwindowgeometry", "--shell", wid])?;
+            let get = |k: &str| {
+                geometry
+                    .lines()
+                    .find_map(|l| l.strip_prefix(k))
+                    .and_then(|v| v.parse::<f64>().ok())
+                    .unwrap_or(0.0)
+            };
+            found.push((
+                wid.to_string(),
+                get("X="),
+                get("Y="),
+                get("WIDTH="),
+                get("HEIGHT="),
+            ));
+        }
+        let near = |a: f64, b: f64| (a - b).abs() <= 4.0;
+        let s = snap.scale;
+        let chosen = found
+            .iter()
+            .rev()
+            .find(|(_, x, y, w, h)| {
+                near(*x, snap.x * s)
+                    && near(*y, snap.y * s)
+                    && near(*w, snap.w * s)
+                    && near(*h, snap.h * s)
+            })
+            .or_else(|| {
+                found
+                    .iter()
+                    .rev()
+                    .find(|(_, _, _, w, h)| near(*w, snap.w * s) && near(*h, snap.h * s))
+            })
+            .or(found.last())
+            .ok_or("the app has no visible X window yet")?;
+        Ok((chosen.0.clone(), (chosen.1, chosen.2)))
+    }
+
+    /// Gives the followed window the keyboard (there is no window manager on the private display to do it).
+    fn focus(&self, client: &Client) {
+        if let Ok(snap) = client.snapshot() {
+            if let Ok((wid, _)) = self.window(&snap) {
+                let _ = xdotool(&self.display, &["windowraise", &wid]);
+                let _ = xdotool(&self.display, &["windowfocus", &wid]);
+            }
+        }
     }
 }
 
@@ -228,20 +261,25 @@ impl Driver for Xdo {
         if !e.enabled {
             return Err(format!("the element {id} is on screen but disabled"));
         }
-        let (x, y) = screen_point(self.window_origin()?, snap.scale, e.centre());
+        // The windows may overlap (each opens centred): the followed one comes to the top first, so the click lands on it.
+        let (wid, origin) = self.window(&snap)?;
+        let _ = xdotool(&self.display, &["windowraise", &wid]);
+        let (x, y) = screen_point(origin, snap.scale, e.centre());
         let (xs, ys) = (x.to_string(), y.to_string());
         xdotool(&self.display, &["mousemove", &xs, &ys, "click", "1"])?;
         Ok(())
     }
 
-    fn key(&mut self, _client: &Client, chord: &str) -> Result<(), String> {
+    fn key(&mut self, client: &Client, chord: &str) -> Result<(), String> {
         let c =
             xdo_chord(chord).ok_or_else(|| format!("\"{chord}\" is not a key the runner knows"))?;
+        self.focus(client);
         xdotool(&self.display, &["key", &c])?;
         Ok(())
     }
 
-    fn type_text(&mut self, _client: &Client, text: &str) -> Result<(), String> {
+    fn type_text(&mut self, client: &Client, text: &str) -> Result<(), String> {
+        self.focus(client);
         xdotool(&self.display, &["type", "--delay", "20", "--", text])?;
         Ok(())
     }

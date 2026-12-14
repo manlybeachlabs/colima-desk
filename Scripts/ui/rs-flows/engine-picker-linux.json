@@ -14,18 +14,54 @@
    }
   },
   {
-   "note": "The same on a Linux host."
+   "note": "The owner's computer as beta.10 listed it: contexts arcbox, colima (current), kiri (running), orbstack; Colima default stopped. First run opens kiri's own window (ia-S02): kiri is a connection, not a machine of Colima's, so it has no machine picker."
   },
   {
    "expectPage": "containers"
+  },
+  {
+   "waitFor": "shell.connection"
+  },
+  {
+   "expectText": {
+    "id": "shell.connection-name",
+    "text": "kiri"
+   }
+  },
+  {
+   "expectAbsent": "toolbar.engine"
+  },
+  {
+   "note": "Colima's window: its picker lists Colima's machines only (default, stopped); arcbox, kiri and orbstack are connections of their own, found by the Connection Manager"
+  },
+  {
+   "key": "cmd+shift+k"
+  },
+  {
+   "waitFor": "manager.row.colima"
+  },
+  {
+   "press": "manager.row.colima"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "note": "Colima's window is the one first run was on; Containers shows its machine"
+  },
+  {
+   "waitFor": "sidebar.containers"
+  },
+  {
+   "press": "sidebar.containers"
   },
   {
    "waitFor": "toolbar.engine"
   },
   {
    "expectText": {
-    "id": "toolbar.engine",
-    "text": "kiri"
+    "id": "shell.connection",
+    "contains": "Colima on this "
    }
   },
   {
@@ -35,31 +71,19 @@
    "waitFor": "toolbar.engine.menu"
   },
   {
-   "note": "One row per engine, by its name and state word: the machine (Colima default, stopped), arcbox and orbstack (not running), kiri (running). The colima context is the machine, not a row of its own; no row says Not Colima."
-  },
-  {
    "expectText": {
     "id": "toolbar.engine.default",
-    "text": "default \u00b7 Stopped"
+    "text": "default · Stopped"
    }
   },
   {
-   "expectText": {
-    "id": "toolbar.engine.arcbox",
-    "text": "arcbox \u00b7 Not running"
-   }
+   "expectAbsent": "toolbar.engine.kiri"
   },
   {
-   "expectText": {
-    "id": "toolbar.engine.kiri",
-    "text": "kiri \u00b7 Running"
-   }
+   "expectAbsent": "toolbar.engine.arcbox"
   },
   {
-   "expectText": {
-    "id": "toolbar.engine.orbstack",
-    "text": "OrbStack \u00b7 Not running"
-   }
+   "expectAbsent": "toolbar.engine.orbstack"
   },
   {
    "expectAbsent": "toolbar.engine.colima"
@@ -72,21 +96,6 @@
   },
   {
    "expectAbsent": "toolbar.engine.menu"
-  },
-  {
-   "note": "The switcher's row for this computer names the engine the window is on, as its line does (kiri), not Colima."
-  },
-  {
-   "press": "shell.switcher"
-  },
-  {
-   "waitFor": "shell.switcher.computer"
-  },
-  {
-   "expectText": {
-    "id": "shell.switcher.computer",
-    "contains": "\u00b7 kiri"
-   }
   },
   {
    "quit": true

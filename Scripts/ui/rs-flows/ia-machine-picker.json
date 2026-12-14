@@ -1,0 +1,95 @@
+{
+ "name": "ia-machine-picker",
+ "tags": [
+  "ia",
+  "shell",
+  "engines"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "remote",
+    "page": "containers",
+    "appearance": "light"
+   }
+  },
+  {
+   "note": "ia-S06, S12: Colima's window; the toolbar reads the connection, then the machine picker"
+  },
+  {
+   "waitFor": "toolbar.engine"
+  },
+  {
+   "expectText": {
+    "id": "shell.connection",
+    "contains": "Colima on this "
+   }
+  },
+  {
+   "expectText": {
+    "id": "toolbar.engine",
+    "contains": "default"
+   }
+  },
+  {
+   "press": "toolbar.engine"
+  },
+  {
+   "waitFor": "toolbar.engine.menu"
+  },
+  {
+   "waitFor": "toolbar.engine.default"
+  },
+  {
+   "waitFor": "toolbar.engine.work"
+  },
+  {
+   "note": "the picker lists Colima's machines only: no host, no cluster, no other engine"
+  },
+  {
+   "expectAbsent": "toolbar.engine.prod-1"
+  },
+  {
+   "expectAbsent": "toolbar.engine.kind-dev"
+  },
+  {
+   "pictures": {
+    "out": "tmp/snaps-flow",
+    "world": "remote"
+   }
+  },
+  {
+   "note": "choosing a machine changes the machine, never the connection; no other window opens"
+  },
+  {
+   "key": [
+    "down",
+    "enter"
+   ]
+  },
+  {
+   "expectAbsent": "toolbar.engine.menu"
+  },
+  {
+   "expectText": {
+    "id": "toolbar.engine",
+    "contains": "work"
+   }
+  },
+  {
+   "expectText": {
+    "id": "shell.connection",
+    "contains": "Colima on this "
+   }
+  },
+  {
+   "expectPage": "containers"
+  },
+  {
+   "expectAbsent": "manager.search"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

@@ -2,7 +2,7 @@
 //! The test driver's socket (`COLIMA_DESK_TEST_IDS=<unix socket path | tcp://127.0.0.1:port>`). One line in, one line out:
 //!
 //! * `ping` → `pong`
-//! * `snapshot` → `{"window":{"w","h","scale"},"page":"<id>","ids":[{"id","x","y","w","h","enabled","focused","text"}]}` from a fresh frame
+//! * `snapshot` → `{"window":{"w","h","scale","x","y"},"page":"<id>","ids":[{"id","x","y","w","h","enabled","focused","text"}]}` from a fresh frame
 //!   (`duplicates`: the ids two elements drew in that frame; the runner's `expectUniqueIds` fails on any)
 //! * `press <id>` → `ok`, or `error: <words>`: a mouse move, press and release at the element's centre, sent into the window in this
 //!   process (no real input, no screen). The same press as a person's click reaches the element through GPUI's hit testing.
@@ -59,7 +59,7 @@ fn snapshot_json(window: u64, w: &Window) -> String {
         .map(|e| serde_json::json!({"id": e.id, "x": e.x, "y": e.y, "w": e.w, "h": e.h, "enabled": e.enabled, "focused": e.focused, "text": e.text}))
         .collect();
     serde_json::json!({
-        "window": {"w": f32::from(b.size.width) / zoom, "h": f32::from(b.size.height) / zoom, "scale": w.scale_factor()},
+        "window": {"w": f32::from(b.size.width) / zoom, "h": f32::from(b.size.height) / zoom, "scale": w.scale_factor(), "x": f32::from(b.origin.x), "y": f32::from(b.origin.y)},
         "page": page,
         "ids": list,
         "duplicates": test_id::duplicate_ids(window),

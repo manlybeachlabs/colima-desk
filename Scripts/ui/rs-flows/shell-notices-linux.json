@@ -43,7 +43,7 @@
    "expectPage": "commands"
   },
   {
-   "press": "sidebar.pods"
+   "key": "cmd+5"
   },
   {
    "waitFor": "pods.off"
@@ -52,7 +52,7 @@
    "expectPage": "pods"
   },
   {
-   "press": "sidebar.services"
+   "key": "cmd+6"
   },
   {
    "waitFor": "page.services"

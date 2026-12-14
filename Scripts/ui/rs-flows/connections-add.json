@@ -97,46 +97,22 @@
    "expectAbsent": "connections.alert.remove"
   },
   {
-   "note": "N8: the host just added is a row of the switcher's popover at once, and its detail has Use (the sidebar lists no connections); Use keeps the page"
-  },
-  {
-   "press": "shell.switcher"
-  },
-  {
-   "waitFor": "shell.switcher.nas"
-  },
-  {
-   "key": "escape"
-  },
-  {
-   "expectAbsent": "shell.switcher-menu"
+   "note": "N8, ia-S07: the host just added has Use in its detail; Use opens the host's own window (on Connections, the page it was used from), and this one stays Colima's"
   },
   {
    "press": "connections.detail.use"
   },
   {
-   "expectPage": "connections"
+   "waitFor": "shell.connection"
   },
   {
    "expectText": {
-    "id": "shell.switcher",
+    "id": "shell.connection",
     "contains": "nas"
    }
   },
   {
-   "key": "cmd+0"
-  },
-  {
    "expectPage": "connections"
-  },
-  {
-   "waitFor": "shell.switcher"
-  },
-  {
-   "expectText": {
-    "id": "shell.switcher",
-    "contains": "nas"
-   }
   },
   {
    "quit": true

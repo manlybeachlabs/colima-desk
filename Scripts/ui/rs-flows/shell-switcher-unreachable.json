@@ -10,23 +10,12 @@
    "launch": {
     "world": "remote",
     "page": "containers",
-    "appearance": "light"
+    "appearance": "light",
+    "target": "docker/ssh://staging-2"
    }
   },
   {
-   "waitFor": "shell.switcher"
-  },
-  {
-   "note": "shell-S71: a host that does not answer is chosen anyway; the page stays and says why, with three ways on"
-  },
-  {
-   "press": "shell.switcher"
-  },
-  {
-   "waitFor": "shell.switcher.staging-2"
-  },
-  {
-   "press": "shell.switcher.staging-2"
+   "note": "shell-S71 in staging-2's own window: a host that does not answer says why, with three ways on"
   },
   {
    "waitFor": "containers.notice.unreachable"
@@ -39,7 +28,7 @@
   },
   {
    "expectText": {
-    "id": "shell.switcher",
+    "id": "shell.connection",
     "contains": "staging-2"
    }
   },
@@ -83,43 +72,31 @@
    "waitFor": "networks.notice.unreachable"
   },
   {
-   "note": "Switch Host… opens the popover; This computer clears the notice and the page stays"
-  },
-  {
-   "press": "networks.notice.unreachable.switch"
-  },
-  {
-   "waitFor": "shell.switcher-menu"
-  },
-  {
-   "press": "shell.switcher.computer"
-  },
-  {
-   "expectAbsent": "shell.switcher-menu"
-  },
-  {
-   "expectAbsent": "networks.notice.unreachable"
-  },
-  {
-   "expectPage": "networks"
-  },
-  {
    "note": "Edit Connection… opens Connections"
-  },
-  {
-   "press": "shell.switcher"
-  },
-  {
-   "press": "shell.switcher.staging-2"
-  },
-  {
-   "waitFor": "networks.notice.unreachable.edit"
   },
   {
    "press": "networks.notice.unreachable.edit"
   },
   {
    "expectPage": "connections"
+  },
+  {
+   "note": "ia-S38: Switch Host… opens the Connection Manager"
+  },
+  {
+   "press": "sidebar.networks"
+  },
+  {
+   "waitFor": "networks.notice.unreachable.switch"
+  },
+  {
+   "press": "networks.notice.unreachable.switch"
+  },
+  {
+   "waitFor": "manager.search"
+  },
+  {
+   "waitFor": "manager.row.staging-2"
   },
   {
    "quit": {}

@@ -15,9 +15,12 @@
    "waitFor": "sidebar.containers"
   },
   {
+   "note": "ia-S09: the head names the window's connection; the picker in the toolbar names the machine (ia-S12)"
+  },
+  {
    "expectText": {
-    "id": "shell.switcher",
-    "contains": "This "
+    "id": "shell.connection",
+    "contains": "Colima on this "
    }
   },
   {
@@ -27,61 +30,61 @@
    }
   },
   {
-   "press": "shell.switcher"
+   "note": "ia-S07: another connection opens in its own window from the Connection Manager; a cluster opens on Pods"
   },
   {
-   "waitFor": "shell.switcher-menu"
+   "key": "cmd+shift+k"
   },
   {
-   "waitFor": "shell.switcher.gke-prod"
+   "waitFor": "manager.search"
   },
   {
-   "press": "shell.switcher.prod-1"
+   "press": "manager.search"
   },
   {
-   "expectAbsent": "shell.switcher-menu"
+   "key": [
+    "ctrl+a",
+    "backspace"
+   ]
   },
   {
-   "expectText": {
-    "id": "shell.switcher",
-    "contains": "prod-1"
-   }
+   "type": "kind-dev"
   },
   {
-   "expectText": {
-    "id": "shell.toast",
-    "text": "Showing prod-1"
-   }
+   "waitFor": "manager.row.kind-dev"
   },
   {
-   "expectPage": "containers"
+   "key": "enter"
   },
   {
-   "note": "the page stays when the connection changes (S63); a cluster has no Docker engine, so Containers shows its notice"
-  },
-  {
-   "press": "shell.switcher"
-  },
-  {
-   "press": "shell.switcher.kind-dev"
-  },
-  {
-   "waitFor": "containers.notice.no-docker"
-  },
-  {
-   "expectPage": "containers"
+   "waitFor": "shell.connection"
   },
   {
    "expectText": {
-    "id": "shell.switcher",
+    "id": "shell.connection",
     "contains": "kind-dev"
    }
   },
   {
-   "note": "O4: Volumes opens on a cluster with a notice (a cluster has no Docker engine); the page opens and the target stays"
+   "expectPage": "pods"
   },
   {
-   "press": "sidebar.volumes"
+   "note": "ia-S18: a cluster's sidebar has Pods and Services, no Docker rows"
+  },
+  {
+   "expectAbsent": "sidebar.volumes"
+  },
+  {
+   "press": "sidebar.services"
+  },
+  {
+   "expectPage": "services"
+  },
+  {
+   "note": "O4: Volumes by its chord opens on a cluster with a notice (a cluster has no Docker engine); the connection stays"
+  },
+  {
+   "key": "cmd+2"
   },
   {
    "expectText": {
@@ -94,27 +97,15 @@
   },
   {
    "expectText": {
-    "id": "shell.switcher",
+    "id": "shell.connection",
     "contains": "kind-dev"
    }
-  },
-  {
-   "expectText": {
-    "id": "shell.switcher",
-    "contains": "kind-dev"
-   }
-  },
-  {
-   "press": "sidebar.services"
-  },
-  {
-   "expectPage": "services"
   },
   {
    "press": "shell.toggle"
   },
   {
-   "expectAbsent": "sidebar.volumes"
+   "expectAbsent": "sidebar.services"
   },
   {
    "note": "Pods is the cluster's own page: its chord works with the sidebar folded"
