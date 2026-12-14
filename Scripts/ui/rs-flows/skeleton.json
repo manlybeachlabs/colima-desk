@@ -54,7 +54,7 @@
    "expectPage": "networks"
   },
   {
-   "press": "sidebar.pods"
+   "key": "cmd+5"
   },
   {
    "waitFor": "page.pods"
@@ -63,7 +63,7 @@
    "expectPage": "pods"
   },
   {
-   "press": "sidebar.services"
+   "key": "cmd+6"
   },
   {
    "waitFor": "page.services"
@@ -128,7 +128,7 @@
   {
    "expectCount": {
     "prefix": "sidebar.",
-    "count": 11
+    "count": 9
    }
   },
   {
