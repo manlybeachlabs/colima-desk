@@ -271,6 +271,13 @@ Feature: Where docker commands go (machine-ux A2, T2, T6, D-037)
 
 ## The Rust window (v0.3 demo): `shell-S60` to `shell-S82`
 
+> **Replaced in part (round R06, `docs/spec-connections-ia.md`).** A window now shows one connection, set when it opens; there is no
+> switcher in the sidebar any more. Where a scenario below and `spec-connections-ia.md` disagree, `spec-connections-ia.md` wins. Replaced:
+> shell-S60 (the sidebar rows: ia-S18 to S23), shell-S62 (the engine picker is the machine picker of the Colima window: ia-S12 to S15),
+> shell-S63 (choosing a connection: ia-S06, ia-S07), shell-S64 (the head while loading: ia-S09), shell-S70 (a removed connection: ia-S11),
+> shell-S74 (the title: ia-S08), shell-S75 to S83 (the switcher: ia-S09, ia-S10, ia-S26 to S37). In shell-S71 "Switch Host…" opens the
+> Connection Manager (ia-S10). The rest stands.
+
 The Rust app is the same window with one addition the Swift app does not have: the **connection switcher** at the top of the sidebar. It
 chooses the *connection* (this computer, an SSH or TLS host, a Kubernetes cluster); everything under it is about that connection. The
 level below, the Colima machine a computer runs docker commands on, stays the Swift app's machine picker (`shell-S05` to `S12`, `S41`),
@@ -283,6 +290,7 @@ SSH and TLS hosts, and Kubernetes clusters (`docs/spec-targets.md`, `docs/spec-c
 Feature: Sidebar, shortcuts and fold (Rust)
 
   Scenario: shell-S60 The sidebar lists the groups; the connections are not in it
+    Note: REPLACED by ia-S18 to ia-S23 (docs/spec-connections-ia.md); kept for the history of the cases
     When the window opens on the remote world
     Then the sidebar shows, under the switcher (shell-S75), Docker (Containers, Volumes, Images, Networks), Kubernetes (Pods, Services),
       Colima (Machines) and General (Activity Monitor, Commands), then About just above Settings at the foot, the same row height
@@ -311,6 +319,7 @@ Feature: Sidebar, shortcuts and fold (Rust)
 Feature: The engine picker (Rust)
 
   Scenario: shell-S62 The subtitle names the connection and, on this computer, picks the engine
+    Note: REPLACED by ia-S12 to ia-S15 (docs/spec-connections-ia.md); kept for the history of the cases
     Given This computer has the Colima machines default and work
     Then the page subtitle reads "This computer · default ⌄ · 6 containers": the connection's name, the engine picker (id `toolbar.engine`,
       its text is the machine's name; a stopped or failing machine adds its state in words) and the page's own count (`toolbar.subtitle`)
@@ -323,6 +332,7 @@ Feature: The engine picker (Rust)
     And on an SSH or TLS host, or a cluster, or a computer with no Colima machine, the subtitle is plain words ("prod-1 · 14 containers"), with no picker
 
   Scenario: shell-S63 Choosing a connection changes what every page shows, and the page stays
+    Note: REPLACED by ia-S06, ia-S07, ia-S14 (docs/spec-connections-ia.md); kept for the history of the cases
     When the person chooses prod-1 in the switcher (shell-S78)
     Then every Docker and Kubernetes page is built again on prod-1, the switcher names it and the popover closes
     And a toast says "Showing prod-1"; choosing the connection already chosen says nothing
@@ -331,6 +341,7 @@ Feature: The engine picker (Rust)
     And choosing an engine in the engine picker (shell-S62) changes the target the same way, with the toast "Showing work"
 
   Scenario: shell-S64 While connections load, fail or are none the window still says where it is
+    Note: REPLACED by ia-S09 (docs/spec-connections-ia.md); kept for the history of the cases
     Then while the list loads the switcher reads "This computer" with "Connecting…" and a grey dot, and it opens
     And when the list cannot be read it reads the name of the last chosen connection with "Connections unavailable" in orange, and its
       popover shows the plain cause and Try Again above This computer
@@ -364,6 +375,7 @@ Feature: The window's reducer and the second review's shell items (Rust)
     But a visit by the sidebar, Ctrl+0 or Manage Connections… shows the page with no sheet
 
   Scenario: shell-S70 A connection added, removed or edited reaches the switcher at once
+    Note: REPLACED by ia-S11; a connection added on the Connections page shows in the Connection Manager at once (docs/spec-connections-ia.md); kept for the history of the cases
     When the Connections page adds an SSH host
     Then the switcher's popover lists it under Hosts, with no restart and no page change
     And the host's detail has a Use button that chooses it as the connection (the page stays, shell-S78)
@@ -401,6 +413,7 @@ Feature: The window's reducer and the second review's shell items (Rust)
     And no logic of the root is written a second time in the view
 
   Scenario: shell-S74 The window has a title, and the desktop joins it to the launcher, the icon and the name
+    Note: REPLACED by ia-S08 (the title is "<connection> — <page>"; the app id stays) (docs/spec-connections-ia.md); kept for the history of the cases
     When the window opens on any page
     Then its title is "<Page> — Colima Desk" ("Containers — Colima Desk", "Activity Monitor — Colima Desk"; the first run is "Colima Desk")
     And the title follows the page when the page changes
@@ -411,6 +424,7 @@ Feature: The window's reducer and the second review's shell items (Rust)
     Note: the id is one constant (`desk_ui::APP_ID`); a test and `packaging/test/check-app-id.sh` (run by `Scripts/package-linux.sh`) fail when it differs from the desktop file
 
   Scenario: shell-S75 The switcher names the connection at the top of the sidebar
+    Note: REPLACED by ia-S09 (docs/spec-connections-ia.md); kept for the history of the cases
     Given the remote world and This computer is chosen
     Then the first row of the sidebar is the switcher (id `shell.switcher`): a laptop icon in a soft tile with a green dot on its corner,
       "This computer" ("This Mac" on macOS) in semibold, the second line "Colima · default" in grey, and an up-down chevron
@@ -420,6 +434,7 @@ Feature: The window's reducer and the second review's shell items (Rust)
     And a name that is too long is cut with an ellipsis
 
   Scenario: shell-S76 The second line and the dot say the state, in the Connections words
+    Note: REPLACED by ia-S09, ia-S29 (docs/spec-connections-ia.md); kept for the history of the cases
     Then this computer with Colima reads "Colima · default" (the machine on show) with a green dot, with Docker only "Docker 28.4 · no Colima",
       with nothing "No Docker or Colima" in orange with a grey dot
     And an SSH host reads "SSH · Docker 29.1 · 38 ms" with a green dot, a TLS host "TLS · Docker 27.5 · 12 ms" with a lock icon,
@@ -429,6 +444,7 @@ Feature: The window's reducer and the second review's shell items (Rust)
     And the words are the Connections spec's (Reachable, Connecting, Unreachable) everywhere: the button, the popover, the page, the notices
 
   Scenario: shell-S77 The popover lists the connections and filters them
+    Note: REPLACED by ia-S10, ia-S28, ia-S31, ia-S37 (docs/spec-connections-ia.md); kept for the history of the cases
     When the person presses the switcher, or Ctrl+Shift+O (⌘⇧O on macOS) from anywhere in the window
     Then a popover 330 wide opens under it (id `shell.switcher-menu`) with the keyboard in the field "Filter or add a host…" (`shell.switcher-filter`)
     And it lists This computer first (no section title), then Favourites (the stars of the Connections page), Hosts (SSH and TLS) and Clusters,
@@ -449,6 +465,7 @@ Feature: The window's reducer and the second review's shell items (Rust)
       answers; choosing a row never waits for its test
 
   Scenario: shell-S78 Choosing a connection keeps the page
+    Note: REPLACED by ia-S07, ia-S10, ia-S30 (docs/spec-connections-ia.md); kept for the history of the cases
     When the person chooses prod-1 (a click, or Up and Down then Return, or Ctrl+Shift+2 / ⌃⌘2 from anywhere in the window)
     Then the popover closes, every page is built again on prod-1, the page that was open stays and a toast says "Showing prod-1"
     And choosing the connection already chosen says nothing
@@ -463,26 +480,31 @@ Feature: The window's reducer and the second review's shell items (Rust)
       popover, its filter and Ctrl+Shift+O are the way (design: no direct chord where it cannot be matched reliably)
 
   Scenario: shell-S79 Manage Connections and Add Remote Host
+    Note: REPLACED by ia-S23, ia-S35 (docs/spec-connections-ia.md); kept for the history of the cases
     When the person presses Manage Connections… (or Ctrl+0)
     Then the Connections page opens with no sheet
     When the person presses Add Remote Host…
     Then the Connections page opens with its Add connection sheet open (shell-S69)
 
   Scenario: shell-S80 The switcher stays in reach while the sidebar is folded
+    Note: REPLACED by ia-S09 (docs/spec-connections-ia.md); kept for the history of the cases
     When the sidebar is folded
     Then a compact switcher (the kind icon with its dot, the name, a chevron; id `shell.switcher`) sits after the round toggle at the start of the
       toolbar and opens the same popover; Ctrl+Shift+O works either way
 
   Scenario: shell-S81 The window never switches connection behind the person's back
+    Note: REPLACED by ia-S06 (docs/spec-connections-ia.md); kept for the history of the cases
     Then a connection that stops answering turns its dot orange and says "Unreachable"; nothing else changes
     And a connection that is removed is the one case (shell-S70), and it says so
 
   Scenario: shell-S82 The sidebar and the pages follow the connection kind
+    Note: REPLACED by ia-S18 to ia-S23 (docs/spec-connections-ia.md); kept for the history of the cases
     Then the sidebar rows are the same for every connection; the page notices (shell-S71) say what one cannot show
     And the badges (unhealthy containers, pods not running) are the chosen connection's
 
 
   Scenario: shell-S83 The switcher's two lines read whole (explore test of beta.3, E5)
+    Note: REPLACED by ia-S09 (docs/spec-connections-ia.md); kept for the history of the cases
     Given the layout with the round toggle beside the switcher (Linux, Windows) and a window of 1280 x 800
     Then the button shows "This computer" and a second line as long as "Docker 29.1 · no Colima" without a cut
 

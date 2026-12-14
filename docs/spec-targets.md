@@ -4,12 +4,16 @@ A **target** is where the pages act: a Colima machine, an SSH host running Docke
 
 Folders: `crates/desk_model/src/target.rs` (types), `crates/desk_state/src/shell.rs` (choice), `crates/desk_ui/src/shell/toolbar.rs` (chip).
 
+> **Replaced in part (round R06, `docs/spec-connections-ia.md`).** There is no target chip and no dimmed row: a window shows one
+> connection (ia-S06), the Colima window picks its machine in the subtitle (ia-S12), and the sidebar shows only the rows that fit the
+> connection (ia-S18). The first choice (targets-S01) is made inside the window's connection only (ia-S16). The rest stands.
+
 ## Rules
 
 - The chosen target lives in the shell's state only; every page reads it (`PageEnv::target`) and is built again when it changes.
-- What a target can show is `Capabilities::for_kind`: a machine shows every Docker page, Machines, Commands and Activity Monitor; an SSH host the Docker pages and Activity Monitor; a cluster Pods and Services. A page the target cannot show is dimmed in the sidebar.
+- What a target can show is `Capabilities::for_kind`: a machine shows every Docker page, Machines, Commands and Activity Monitor; an SSH host the Docker pages and Activity Monitor; a cluster Pods and Services. A page the target cannot show is left out of the sidebar (ia-S18), and opens with its notice from a key or a jump.
 - An unreachable target can still be chosen; its pages then show their own unreachable state (the reason in words, the way out).
-- The first choice is the Colima machine `default` when it answers, else the first target that answers, else the first. A target chosen before stays chosen when the list loads again (Refresh). `--target <id>` overrides the first choice.
+- The first choice, inside the window's connection (ia-S16), is the Colima machine `default` when it answers, else the first target that answers, else the first. A target chosen before stays chosen when the list loads again (Refresh). `--target <id>` overrides the first choice.
 
 ```gherkin
 Feature: Targets
