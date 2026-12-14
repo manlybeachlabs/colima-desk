@@ -28,7 +28,6 @@ mkdir -p "$OUT"
 
 if [[ "$(uname -s)" == "Darwin" ]]; then
   ICON="$ROOT/packaging/mac/ColimaDesk.icns"
-  [[ -f "$ICON" ]] || ICON="$ROOT/Sources/ColimaDesk/AppIcon/ColimaDesk.icns"
   [[ -f "$ICON" ]] || die "the app icon is not found"
   APP="$OUT/Colima Desk Demo.app"
   [[ "$(basename "$APP")" == "Colima Desk Demo.app" ]] || die "refusing to replace $APP"
