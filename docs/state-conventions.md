@@ -1,7 +1,7 @@
 # State conventions (Rust)
 
-The Rust twin of [tca-conventions.md](tca-conventions.md): the same Composable Architecture, written in plain Rust, with no GPUI in the
-state layer. A Swift feature and its Rust feature have the same parts, the same action names, the same tests. The crate arrows are
+The state layer of the app: the ideas of The Composable Architecture (the Swift app's pattern until 0.2.3), written in plain Rust,
+with no GPUI in it. The table below maps each Swift TCA idiom to its Rust form, for readers who know TCA. The crate arrows are
 checked by `Scripts/check-crate-layers.py`; the test names by `Scripts/check-case-test-names-rs.py`. The pieces live in
 `crates/desk_state/src/`: `effect`, `deps`, `store`, `compose`, `shared`, `binding`, `testing`, `select`.
 

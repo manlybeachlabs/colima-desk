@@ -1,4 +1,4 @@
-# Colima Desk in Rust (v0.3). The Swift package (Package.swift, Sources/) stays beside this workspace until the Swift app is retired.
+# Colima Desk: one Rust workspace for macOS and Linux.
 # Every crate lives in crates/ or apps/ and is picked up by the globs below, so a new crate never edits this file.
 # Layering (which crate may depend on which) is checked by Scripts/check-crate-layers.py (phase 0).
 [workspace]

@@ -3,7 +3,7 @@
 
   Scripts/e2e/cli-flow.sh <flow>            # Scripts/e2e/flows/<flow>.yaml|json
 
-Step file (same small YAML subset as Scripts/ui/axlib.py, or JSON):
+Step file (the small YAML subset of Scripts/e2e/flowfile.py, or JSON):
 
     name: help
     without: [kubectl]                          # optional: remove these fake tools from PATH (a Mac without them)
@@ -36,8 +36,10 @@ import sys
 import time
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "Scripts" / "ui"))
-import axlib  # noqa: E402
+sys.path.insert(0, str(REPO / "Scripts" / "e2e"))
+import flowfile  # noqa: E402
+
+TARGET_DEBUG = pathlib.Path(os.environ.get("CARGO_TARGET_DIR") or REPO / "target") / "debug"   # cargo build -p cdesk -p desk_fakes
 
 
 def lookup(document, path):
@@ -242,8 +244,8 @@ def run(flow, cdesk, env, root, log=print):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("flow")
-    parser.add_argument("--cdesk", default=str(REPO / ".build/debug/cdesk"))
-    parser.add_argument("--fake-colima", default=os.environ.get("FAKE_COLIMA_BIN") or str(pathlib.Path(os.environ.get("FAKE_BIN_DIR") or REPO / ".build/debug") / "fake-colima"))
+    parser.add_argument("--cdesk", default=str(TARGET_DEBUG / "cdesk"))
+    parser.add_argument("--fake-colima", default=os.environ.get("FAKE_COLIMA_BIN") or str(pathlib.Path(os.environ.get("FAKE_BIN_DIR") or TARGET_DEBUG) / "fake-colima"))
     parser.add_argument("--flows", default=str(REPO / "Scripts/e2e/flows"))
     parser.add_argument("--real", action="store_true", help="phase M4r: the real colima, docker and kubectl in a private home (Scripts/real); default: the fakes")
     parser.add_argument("--real-id", help="with --real: reuse the private machine /tmp/dk-real-<id> of the flow's scenario (live-all.sh --real keeps "
@@ -256,9 +258,9 @@ def main(argv=None):
         print(f"FAIL: no flow {args.flow!r} in {args.flows}")
         return 1
     if not pathlib.Path(args.cdesk).exists():
-        print(f"FAIL: {args.cdesk} does not exist (swift build --product cdesk)")
+        print(f"FAIL: {args.cdesk} does not exist (cargo build -p cdesk)")
         return 3
-    flow = axlib.load_flow(path)
+    flow = flowfile.load_flow(path)
     scenario = str(flow.get("scenario") or "none")
     fake_id = f"{re.sub(r'[^A-Za-z0-9._-]', '-', str(flow['name']))[:24]}-{secrets.token_hex(3)}"
     if args.real and str(flow.get("real", "")).lower() == "false":

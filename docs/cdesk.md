@@ -1,14 +1,13 @@
 # cdesk: the internal command line
 
-**Internal, for development and tests only. `cdesk` is not shipped in Colima Desk.app and is not a user feature.**
-`Scripts/build-app.sh` fails if it ever lands in `Contents/MacOS`.
+**Internal, for development and tests only. `cdesk` is not shipped with Colima Desk and is not a user feature.**
 
-`cdesk` runs the app's own backend (`DeskBackend` over `DeskEngine`) without a window. It is the backend's test surface: the end-to-end
+`cdesk` (`apps/cdesk`) runs the app's own engine (`desk_core`) without a window. It is the backend's test surface: the end-to-end
 flows in `Scripts/e2e/flows` drive it on the fakes (`Scripts/gate.sh --cli`), and the engine specs (`docs/spec-*-engine.md`) describe
 their scenarios through its commands.
 
 ```bash
-swift build --scratch-path .build
+cargo build -p cdesk -p desk_fakes
 ```
 
 ```bash
@@ -16,11 +15,11 @@ source Scripts/fake/env.sh m1 busy-20
 ```
 
 ```bash
-.build/debug/cdesk machines list
+cargo run -p cdesk -- machines list
 ```
 
 Run it inside a private fake env (`Scripts/fake/env.sh`, above) or a private real env (`Scripts/real/env.sh`, [the runbook](m4r-runbook.md)),
-never against your own Colima home. `Scripts/e2e/cli-flow.sh <flow>` runs one step file; the step format is at the top of
+never against your own Colima home. `Scripts/e2e/cli-flow.sh <flow>` runs one step file, `Scripts/e2e/rust-flows.sh` every one; the step format is at the top of
 `Scripts/e2e/cli_flow.py`.
 
 | Area | Subcommands |

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds "dist/mac/Colima Desk.app" from one release build of the Rust app: the executable, the app icon of the Swift app, an Info.plist
+# Builds "dist/mac/Colima Desk.app" from one release build of the Rust app: the executable, the app icon (packaging/mac/ColimaDesk.icns), an Info.plist
 # with the version and the bundle id cx.castle.colima-desk.app, signed ad hoc (`codesign --sign -`). Nothing is notarized, no Developer ID
 # is used and nothing is uploaded: that is the release script's job. Module: docs/backlog/v0.3/15-mac (MAC-002, ops repo).
 #   Scripts/package-mac.sh                          # build the release binary, version from VERSION
@@ -34,7 +34,7 @@ done
 # The Mac wants numbers and dots in CFBundleShortVersionString; the whole version (with its beta) goes in DeskVersion for About and the updater.
 SHORT_VERSION="${VERSION%%-*}"
 BUILD="${DESK_BUILD:-$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null || echo 1)}"
-ICON="$ROOT/Sources/ColimaDesk/AppIcon/ColimaDesk.icns"
+ICON="$ROOT/packaging/mac/ColimaDesk.icns"
 [[ -f "$ICON" ]] || die "the app icon is not found: $ICON"
 
 # --- the release build ---------------------------------------------------------------------------------------------------------------------
