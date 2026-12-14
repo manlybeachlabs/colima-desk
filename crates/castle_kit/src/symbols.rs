@@ -259,7 +259,10 @@ pub fn image(request: &SymbolRequest) -> Option<Arc<gpui::RenderImage>> {
         }
     };
     let made = bitmap.and_then(|bmp| {
-        let buffer = image::RgbaImage::from_raw(bmp.width, bmp.height, bmp.bgra)?;
+        // GPUI blends a sprite as straight alpha (the Metal pipeline's source factor is the source alpha), so the premultiplied pixels
+        // of the provider are divided back: drawn premultiplied, every edge pixel was darkened twice and the symbols looked thin and
+        // broken against the Swift app's (owner, 2026-12-14).
+        let buffer = image::RgbaImage::from_raw(bmp.width, bmp.height, unpremultiply(bmp.bgra))?;
         Some(Arc::new(gpui::RenderImage::new(vec![image::Frame::new(
             buffer,
         )])))
@@ -272,6 +275,20 @@ pub fn image(request: &SymbolRequest) -> Option<Arc<gpui::RenderImage>> {
     made
 }
 
+/// Premultiplied BGRA to straight BGRA: each colour channel divided by the pixel's alpha (a clear pixel stays clear).
+pub fn unpremultiply(mut bgra: Vec<u8>) -> Vec<u8> {
+    for px in bgra.as_chunks_mut::<4>().0 {
+        let a = u32::from(px[3]);
+        if a == 0 || a == 255 {
+            continue;
+        }
+        for c in &mut px[..3] {
+            *c = ((u32::from(*c) * 255 + a / 2) / a).min(255) as u8;
+        }
+    }
+    bgra
+}
+
 /// A GPUI colour as sRGB with straight alpha.
 pub fn srgba(c: Hsla) -> Srgba {
     let c = Rgba::from(c);
@@ -281,6 +298,18 @@ pub fn srgba(c: Hsla) -> Srgba {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_picture_gpui_gets_has_straight_alpha() {
+        // White at half coverage is premultiplied 128,128,128,128: GPUI must get white at half alpha, not grey (the dark rim).
+        assert_eq!(
+            unpremultiply(vec![128, 128, 128, 128]),
+            vec![255, 255, 255, 128]
+        );
+        assert_eq!(unpremultiply(vec![0, 64, 128, 128]), vec![0, 128, 255, 128]);
+        assert_eq!(unpremultiply(vec![0, 0, 0, 0]), vec![0, 0, 0, 0]);
+        assert_eq!(unpremultiply(vec![10, 20, 30, 255]), vec![10, 20, 30, 255]);
+    }
 
     #[test]
     fn tinting_a_mask_scales_the_colour_by_its_coverage() {
