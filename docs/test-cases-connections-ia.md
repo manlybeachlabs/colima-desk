@@ -35,3 +35,18 @@ Spec: [spec-connections-ia.md](spec-connections-ia.md). `CASE-IA-<n>` covers the
 | CASE-IA-26 | ia-S26 to ia-S30 | Flow: the manager opens at start, lists the connections, Return opens a window | P0 | flow `ia-manager` |
 | CASE-IA-27 | ia-S34, ia-S33 | Flow: the empty manager offers the three actions and Add on a found engine | P0 | flow `ia-manager-empty` |
 | CASE-IA-28 | ia-S20 | Flow: a local engine's window has the Docker rows only | P1 | flow `ia-local-engine` |
+| CASE-IA-29 | ia-S45, ia-S46, ia-S47, ia-S48, ia-S49 | Colima's Overview: the machine's headline and facts, the counts, up to six running containers, the docker CLI line | P0 | `case_ia_29_colima_overview_summarises_the_machine` |
+| CASE-IA-30 | ia-S46, ia-S47, ia-S48 | Start and Stop from the machine card; a count and a running container open their page with the selection | P0 | `case_ia_30_start_stop_and_the_jumps` |
+| CASE-IA-31 | ia-S51, ia-S53 | A local engine's and a cluster's Overview: no machine card, no docker CLI line; a cluster counts namespaces and pods | P0 | `case_ia_31_local_engine_and_cluster_overviews` |
+| CASE-IA-32 | ia-S55, ia-S56, ia-S57 | The migration card: shown with what Docker Desktop has, Review and copy… asks for the sheet, the close is kept in the settings | P0 | `case_ia_32_the_migration_card` |
+| CASE-IA-33 | ia-S62, ia-S63, ia-S64 | Sign in waits for the browser, then the cluster is tested again and answers | P0 | `case_ia_33_sign_in_waits_then_the_cluster_answers` |
+| CASE-IA-34 | ia-S62 | Cancel stops the wait; a failed sign-in says why and offers Sign in again | P0 | `case_ia_34_cancel_and_failure_of_the_sign_in` |
+| CASE-IA-35 | ia-S53, ia-S61 | A cluster that needs sign-in: "Sign in needed" and only the sign-in card, no cluster data | P0 | `case_ia_35_a_cluster_that_needs_sign_in_shows_only_the_card` |
+| CASE-IA-36 | ia-S42, ia-S43, ia-S49 | Picking a machine changes the scope only, never the Docker context; Use for docker command switches the context only | P0 | `case_ia_36_the_docker_context_and_the_scope_are_apart` |
+| CASE-IA-37 | ia-S45, ia-S56, ia-S65 | Overview fits every kind; a remote engine picked on the first run moves the Colima window to Overview; the sheet request | P0 | `case_ia_37_overview_fits_every_window_and_the_first_run_moves_on` |
+| CASE-IA-38 | ia-S41, ia-S42, ia-S43 | Flow: the picker in the head lists the machines titled Machines with the docker CLI mark; a pick changes the scope only | P0 | flow `ia-picker-scope` |
+| CASE-IA-39 | ia-S45, ia-S46, ia-S48 | Flow: the window opens on Overview; a running container opens Containers | P0 | flow `ia-overview` |
+| CASE-IA-40 | ia-S55, ia-S56, ia-S59, ia-S60 | Flow: the migration card opens the Migrate sheet; the copy ends with the check and how to go back | P0 | flow `ia-migrate-card` |
+| CASE-IA-41 | ia-S61, ia-S62, ia-S63 | Flow: a cluster's Overview says Sign in needed; Sign in waits, then the cluster shows | P0 | flow `ia-sign-in` |
+| CASE-IA-42 | ia-S59 | Flow: not enough disk room on the machine says so and Copy stays off | P1 | flow `ia-migrate-low-disk` |
+| CASE-IA-43 | ia-S59, ia-S60 | The copy that does not fit is said and Copy is off; after a copy the machine is checked and what is missing is named | P0 | `case_ia_43_the_disk_check_and_the_check_after_the_copy` |

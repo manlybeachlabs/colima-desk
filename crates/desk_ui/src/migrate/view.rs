@@ -444,6 +444,16 @@ impl MigrateView {
                     .text(plan.warnings.join(" ")),
             );
         }
+        // The copy does not fit on the machine (ia-S59): said before Copy, which stays off.
+        if let Some(short) = self.state.disk_short() {
+            body = body.child(notice(
+                "Not enough disk room",
+                &short,
+                "migrate-disk",
+                true,
+                cx,
+            ));
+        }
         body = body.child(caption(
             words::UNTOUCHED.to_string(),
             "migrate-untouched",
@@ -494,7 +504,9 @@ impl MigrateView {
                     }
                     list.build(window, cx)
                 });
-            if let Some(item) = run.current() {
+            if run.is_finished() {
+                body = body.child(caption(words::CHECKING.to_string(), "migrate-checking", cx));
+            } else if let Some(item) = run.current() {
                 body = body.child(
                     text_style(div(), TextStyle::Caption)
                         .font_family("monospace")
@@ -562,6 +574,11 @@ impl MigrateView {
                     cx,
                 ));
             }
+            // What the machine was found to have after the copy, and how to go back (ia-S60).
+            if let Some(line) = &run.checked {
+                body = body.child(caption(line.clone(), "migrate-checked", cx));
+            }
+            body = body.child(caption(words::GO_BACK.to_string(), "migrate-go-back", cx));
         }
         let buttons = if finished {
             let mut b = vec![];

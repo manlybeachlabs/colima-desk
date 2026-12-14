@@ -30,6 +30,12 @@ so Colima Desk itself carries none of it.
   Docker Desktop, no Colima (the manager finds Docker Desktop and offers Add), OrbStack and two Colima machines (default running, work
   stopped) and A remote host and a cluster to sign in to (gke-prod's row has Sign in). Each has a Mac world and a Linux twin.
 - demo-S10. The demo starts on the Connection Manager, with the Scenarios window beside it.
+- demo-S11. Part 2 of the connections IA (docs/spec-connections-ia.md ia-S41..S67): a connection's window opens on Overview, so Docker
+  Desktop, no Colima and OrbStack and two Colima machines open there. A cluster to sign in to (Connections) opens gke-prod's Overview,
+  which says Sign in needed; Sign in waits about two seconds for the fake browser, then the cluster shows. The Move from Docker Desktop
+  group has three Linux scenarios on Overview with the migration card: Docker Desktop to copy (nothing on default yet), Some already
+  on Colima (three images and the container cache are skipped, with the reason) and Not enough disk room (the sheet says so and Copy
+  stays off). The Mac's three migrate scenarios stay as they were.
 
 ## Not in scope
 

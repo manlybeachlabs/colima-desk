@@ -1,0 +1,72 @@
+{
+ "name": "ia-sign-in",
+ "tags": [
+  "ia",
+  "overview",
+  "kube"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "remote",
+    "page": "overview",
+    "target": "kube/gke-prod",
+    "appearance": "light"
+   }
+  },
+  {
+   "note": "ia-S61: the cluster's sign-in expired: Sign in needed, the card only"
+  },
+  {
+   "waitFor": "overview.sign-in"
+  },
+  {
+   "expectText": {
+    "id": "overview.headline",
+    "contains": "Sign in needed"
+   }
+  },
+  {
+   "expectAbsent": "overview.counts"
+  },
+  {
+   "press": "overview.sign-in.start"
+  },
+  {
+   "note": "ia-S62: waiting for the browser, with Cancel"
+  },
+  {
+   "waitFor": "overview.sign-in.cancel"
+  },
+  {
+   "expectText": {
+    "id": "overview.sign-in.line",
+    "contains": "Waiting for sign-in in your browser"
+   }
+  },
+  {
+   "press": "overview.sign-in.cancel"
+  },
+  {
+   "waitFor": "overview.sign-in.start"
+  },
+  {
+   "press": "overview.sign-in.start"
+  },
+  {
+   "note": "ia-S63: signed in: the cluster shows"
+  },
+  {
+   "waitFor": "overview.counts"
+  },
+  {
+   "expectAbsent": "overview.sign-in"
+  },
+  {
+   "waitFor": "overview.count.pods"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

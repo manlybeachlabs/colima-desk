@@ -351,3 +351,72 @@ fn case_ia_37_overview_fits_every_window_and_the_first_run_moves_on() {
     store.receive(ShellAction::Delegate(ShellDelegate::OpenMigrate), |_| {});
     assert_eq!(store.state().current_conn(), ConnId::Computer);
 }
+
+/// CASE-IA-43 (ia-S59, ia-S60): a copy bigger than the machine's free room is said and Copy is off, turning a kind off can make it fit;
+/// after a copy the machine's names are read back, and what is missing is named.
+#[test]
+fn case_ia_43_the_disk_check_and_the_check_after_the_copy() {
+    use desk_state::migrate::{MigrateState, MigrationRun, Phase};
+    let w = world("migrate-low-disk-linux");
+    let clients = w.clients();
+    let (inventory, names) = block_on(async {
+        let socket = match clients.migration.find().await {
+            DockerDesktopStatus::Running { socket } => socket,
+            other => panic!("{other:?}"),
+        };
+        (
+            clients.migration.inventory(&socket).await.unwrap(),
+            clients.migration.target_names("default").await.unwrap(),
+        )
+    });
+    assert_eq!(names.free_bytes, Some(200 << 20));
+    let mut state = MigrateState {
+        phase: Phase::Ready,
+        socket: Some("s".into()),
+        inventory: Some(inventory),
+        machines: vec!["default".into()],
+        machine: Some("default".into()),
+        target_names: names.clone(),
+        ..MigrateState::default()
+    };
+    let short = state.disk_short().expect("the copy does not fit");
+    assert!(short.starts_with("Not enough room on default: the copy needs "), "{short}");
+    assert!(short.contains("209.7 MB free"), "{short}");
+    assert!(!state.can_copy());
+    assert!(state.request().is_none());
+    // Volumes alone (57 MB) fit.
+    state.kinds = [MigrationKind::Volumes].into_iter().collect();
+    assert!(state.disk_short().is_none());
+    assert!(state.can_copy());
+    // Unknown room: nothing is said.
+    state.kinds = MigrationKind::ALL.into_iter().collect();
+    state.target_names.free_bytes = None;
+    assert!(state.disk_short().is_none());
+
+    // The check: every item copied, one volume not found on the machine.
+    let request = state.request().unwrap();
+    let mut run = MigrationRun::new(&request);
+    while !run.is_finished() {
+        run.item_finished(Ok(()));
+    }
+    let mut after = names;
+    for item in &run.items {
+        match &item.source {
+            MigrationSource::Image(i) => after.image_tags.extend(i.tags.iter().cloned()),
+            MigrationSource::Volume(v) if v.name != "uploads" => {
+                after.volumes.insert(v.name.clone());
+            }
+            MigrationSource::Container(c) => {
+                after.containers.insert(c.name.clone());
+            }
+            _ => {}
+        }
+    }
+    let (found, missing) = run.check(&after);
+    assert_eq!(missing, vec!["uploads".to_string()]);
+    assert_eq!(found, run.items.len() - 1);
+    assert_eq!(
+        desk_state::migrate::words::checked("default", found, run.items.len(), &missing),
+        format!("Checked: {found} of {} items are on default. Not found: uploads.", run.items.len())
+    );
+}

@@ -1,0 +1,69 @@
+{
+ "name": "ia-overview",
+ "tags": [
+  "ia",
+  "overview"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "busy-20",
+    "appearance": "light"
+   }
+  },
+  {
+   "note": "ia-S45: the window opens on Overview, its first sidebar row"
+  },
+  {
+   "waitFor": "overview.headline"
+  },
+  {
+   "expectPage": "overview"
+  },
+  {
+   "waitFor": "sidebar.overview"
+  },
+  {
+   "expectText": {
+    "id": "overview.headline",
+    "contains": "Machine default is running"
+   }
+  },
+  {
+   "waitFor": "overview.count.containers"
+  },
+  {
+   "waitFor": "overview.count.images"
+  },
+  {
+   "waitFor": "overview.count.volumes"
+  },
+  {
+   "waitFor": "overview.running"
+  },
+  {
+   "note": "ia-S48: a running container opens Containers"
+  },
+  {
+   "press": "overview.running.cache"
+  },
+  {
+   "expectPage": "containers"
+  },
+  {
+   "press": "sidebar.overview"
+  },
+  {
+   "waitFor": "overview.count.images"
+  },
+  {
+   "press": "overview.count.images"
+  },
+  {
+   "expectPage": "images"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

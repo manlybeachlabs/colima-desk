@@ -83,7 +83,6 @@ pub const STATES: &[&str] = &[
 pub const DRIVER_IDS: &[&str] = &[
     "toolbar",
     "toolbar.title",
-    "toolbar.connection",
     "toolbar.engine",
     "toolbar.open-window",
     "shell.toggle",
@@ -414,8 +413,7 @@ impl Shell {
             .collect();
         ids.extend(
             [
-                "toolbar.engine",
-                "toolbar.docker",
+                "toolbar-engine",
                 "toolbar-open-window",
                 "shell-toggle",
             ]
@@ -1281,9 +1279,10 @@ impl Render for Shell {
                     .flex_col()
                     .child(toolbar)
                     .children(copy_row)
-                    .child(div().flex_1().min_h_0().child(body))
-                    .children(menu),
+                    .child(div().flex_1().min_h_0().child(body)),
             )
+            // The machine picker's list hangs under the picker in the head, over the sidebar and the page (ia-S41).
+            .children(menu)
             .children(toast_line.map(|line| {
                 div()
                     .absolute()

@@ -66,9 +66,6 @@ fn find<'a>(table: &'a [test_id::Entry], id: &str) -> Option<&'a test_id::Entry>
 fn parts<'a>(table: &'a [test_id::Entry], prefix: &str) -> Vec<&'a test_id::Entry> {
     let mut out = Vec::new();
     for id in [
-        "toolbar.connection",
-        "toolbar.engine",
-        "toolbar.docker",
         "toolbar.subtitle",
         "toolbar.list",
         "toolbar.actions",

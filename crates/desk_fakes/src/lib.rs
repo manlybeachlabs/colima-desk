@@ -95,8 +95,17 @@ pub const INSTALL_WORLD_NAMES: [&str; 14] = [
 pub const CONNECTIONS_WORLD_NAMES: [&str; 1] = ["busy-54-linux"];
 
 /// The worlds of Migrate from Docker Desktop (job mac3): `busy-20` with a fake Docker Desktop that is running, installed but not running, or
-/// running with a volume it cannot give the first time. Mac worlds; they have no Linux variant. Made by `fixtures/worlds/gen_migrate_worlds.py`.
-pub const MIGRATE_WORLD_NAMES: [&str; 3] = ["migrate", "migrate-not-running", "migrate-fail-one"];
+/// running with a volume it cannot give the first time; and the Linux ones of the Overview's migration card (ia-S55..S60): `busy-20-linux`
+/// with a Docker Desktop to copy, one with items already on `default` (skipped), one whose machine has too little disk room. Made by
+/// `fixtures/worlds/gen_migrate_worlds.py`.
+pub const MIGRATE_WORLD_NAMES: [&str; 6] = [
+    "migrate",
+    "migrate-not-running",
+    "migrate-fail-one",
+    "migrate-linux",
+    "migrate-skipped-linux",
+    "migrate-low-disk-linux",
+];
 
 /// The worlds of the first run with several Docker engines (job fr1, owner round 4): the owner's computer, kiri running or nothing running,
 /// on a Mac and on a Linux host. Made by `fixtures/worlds/gen_engine_worlds.py`.
@@ -211,6 +220,9 @@ fn embedded(name: &str) -> Option<&'static str> {
         "migrate" => include_str!("../../../fixtures/worlds/migrate.json"),
         "migrate-not-running" => include_str!("../../../fixtures/worlds/migrate-not-running.json"),
         "migrate-fail-one" => include_str!("../../../fixtures/worlds/migrate-fail-one.json"),
+        "migrate-linux" => include_str!("../../../fixtures/worlds/migrate-linux.json"),
+        "migrate-skipped-linux" => include_str!("../../../fixtures/worlds/migrate-skipped-linux.json"),
+        "migrate-low-disk-linux" => include_str!("../../../fixtures/worlds/migrate-low-disk-linux.json"),
         _ => return None,
     })
 }

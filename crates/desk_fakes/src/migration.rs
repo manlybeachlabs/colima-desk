@@ -62,6 +62,7 @@ impl Migration for World {
                     .collect(),
                 volumes: content.volumes.iter().map(|v| v.name.clone()).collect(),
                 containers: content.containers.iter().map(|c| c.name.clone()).collect(),
+                free_bytes: i.desktop.free_bytes,
             })
         })
     }

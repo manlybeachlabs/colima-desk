@@ -82,7 +82,18 @@ impl MigrateState {
     }
 
     pub fn can_copy(&self) -> bool {
-        self.phase == Phase::Ready && self.machine.is_some() && !self.plan().items.is_empty()
+        self.phase == Phase::Ready
+            && self.machine.is_some()
+            && !self.plan().items.is_empty()
+            && self.disk_short().is_none()
+    }
+
+    /// The copy does not fit on the machine: the line that says so, and Copy is off (ia-S59). None while the room is unknown.
+    pub fn disk_short(&self) -> Option<String> {
+        let free = self.target_names.free_bytes?;
+        let needs = self.plan().total_bytes();
+        let machine = self.machine.as_deref()?;
+        (needs > free).then(|| words::disk_short(machine, needs, free))
     }
 
     /// Docker Desktop has nothing at all to copy.
@@ -326,6 +337,8 @@ pub struct MigrationRun {
     pub bytes: i64,
     pub outcomes: BTreeMap<String, Outcome>,
     pub cancel_requested: bool,
+    /// The check after the copy, in words ("Checked: all 7 items are on default."), once it ran.
+    pub checked: Option<String>,
 }
 
 impl MigrationRun {
@@ -339,6 +352,7 @@ impl MigrationRun {
             bytes: 0,
             outcomes: BTreeMap::new(),
             cancel_requested: false,
+            checked: None,
         }
     }
 
@@ -442,6 +456,7 @@ impl MigrationRun {
         self.items = kept.into_iter().chain(failed).collect();
         self.bytes = 0;
         self.cancel_requested = false;
+        self.checked = None;
     }
 
     /// The steps list: one line per kind that has items.
@@ -533,6 +548,27 @@ impl MigrationRun {
         }
     }
 
+    /// The check after the copy (ia-S60): which copied items the machine now has, read back from it.
+    pub fn check(&self, names: &MigrationTargetNames) -> (usize, Vec<String>) {
+        let mut found = 0;
+        let mut missing = vec![];
+        for item in self.items.iter().filter(|i| self.outcomes.get(&i.id()) == Some(&Outcome::Copied)) {
+            let there = match &item.source {
+                desk_model::MigrationSource::Image(im) => {
+                    im.tags.is_empty() || im.tags.iter().any(|t| names.image_tags.contains(t))
+                }
+                desk_model::MigrationSource::Volume(v) => names.volumes.contains(&v.name),
+                desk_model::MigrationSource::Container(c) => names.containers.contains(&c.name),
+            };
+            if there {
+                found += 1;
+            } else {
+                missing.push(item.name());
+            }
+        }
+        (found, missing)
+    }
+
     /// The row's last words: the result title and line.
     pub fn result_words(&self) -> String {
         format!(
@@ -573,6 +609,36 @@ pub mod words {
     pub const STOPPING: &str = "Stopping after this item…";
     pub const UNTOUCHED: &str =
         "Docker Desktop is only read. Its images, volumes and containers stay as they are.";
+    /// How to go back (ia-S60): nothing was deleted, so the docker command can point at Docker Desktop again.
+    pub const GO_BACK: &str =
+        "To go back, run docker context use desktop-linux. Docker Desktop still has everything.";
+    pub const CHECKING: &str = "Checking what arrived…";
+
+    /// "Not enough room on default: the copy needs 734 MB and the machine has 200 MB free. Free some room or copy fewer kinds."
+    pub fn disk_short(machine: &str, needs: i64, free: i64) -> String {
+        format!(
+            "Not enough room on {machine}: the copy needs {} and the machine has {} free. Free some room or copy fewer kinds.",
+            size_text(needs),
+            size_text(free)
+        )
+    }
+
+    /// "Checked: all 7 items are on default." / "Checked: 6 of 7 items are on default. Not found: uploads."
+    pub fn checked(machine: &str, found: usize, copied: usize, missing: &[String]) -> String {
+        let items = if copied == 1 { "item is" } else { "items are" };
+        if missing.is_empty() {
+            if copied == 1 {
+                format!("Checked: the item is on {machine}.")
+            } else {
+                format!("Checked: all {copied} {items} on {machine}.")
+            }
+        } else {
+            format!(
+                "Checked: {found} of {copied} {items} on {machine}. Not found: {}.",
+                missing.join(", ")
+            )
+        }
+    }
     /// The row's name while a copy runs or has ended.
     pub const ROW_TITLE: &str = "Migrate from Docker Desktop";
 

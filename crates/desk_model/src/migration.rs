@@ -111,6 +111,10 @@ pub struct MigrationTargetNames {
     pub volumes: BTreeSet<String>,
     #[serde(default)]
     pub containers: BTreeSet<String>,
+    /// The machine's free disk room in bytes, when it is known (the sheet stops a copy that does not fit: docs/spec-connections-ia.md
+    /// ia-S59). The live adapter does not read it yet.
+    #[serde(default)]
+    pub free_bytes: Option<i64>,
 }
 
 /// The three kinds the sheet offers, in the order they are copied (a container needs its image and its volumes first).
@@ -370,6 +374,7 @@ mod tests {
             image_tags: ["nginx:1.27", "alpine:3.20"].map(String::from).into(),
             volumes: ["uploads"].map(String::from).into(),
             containers: ["store-db-1"].map(String::from).into(),
+            free_bytes: None,
         };
         let plan = MigrationPlan::make(&inventory(), &target, &all());
         let skipped: Vec<String> = plan.skipped.iter().map(|i| i.name()).collect();

@@ -73,7 +73,7 @@ fn case_mig_04_a_copy_runs_as_background_work_and_ends_with_everything_copied() 
     assert!(job.is_done());
     assert_eq!(
         job.line(),
-        "Copied to default. 6 items copied. They are on the Containers, Images and Volumes pages."
+        "Copied to default. 6 items copied. They are on the Containers, Images and Volumes pages. Checked: all 6 items are on default."
     );
     let run = job.migration.as_ref().unwrap();
     assert_eq!(run.copied_count(), 6);
@@ -136,7 +136,7 @@ fn case_mig_06_one_item_fails_the_rest_go_on_and_the_row_says_what_to_do() {
     assert!(job.is_failed());
     assert_eq!(
         job.line(),
-        "Copied to default, with problems. 5 of 6 items copied. Details shows what failed."
+        "Copied to default, with problems. 5 of 6 items copied. Checked: all 5 items are on default. Details shows what failed."
     );
     let run = job.migration.as_ref().unwrap();
     assert_eq!(run.failed_count(), 1);
@@ -184,7 +184,7 @@ fn case_mig_10_retry_copies_only_the_failed_item_and_the_row_turns_green() {
     assert_eq!(run.failed_count(), 0);
     assert_eq!(
         job.line(),
-        "Copied to default. 6 items copied. They are on the Containers, Images and Volumes pages."
+        "Copied to default. 6 items copied. They are on the Containers, Images and Volumes pages. Checked: all 6 items are on default."
     );
     assert!(
         futures_lite::future::block_on(clients.volumes.list(&TargetId::colima("default")))

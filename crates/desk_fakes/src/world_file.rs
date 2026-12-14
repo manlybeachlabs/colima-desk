@@ -67,6 +67,9 @@ pub struct DesktopFile {
     pub inventory: MigrationInventory,
     #[serde(default)]
     pub fail: Vec<String>,
+    /// The free disk room of the machine a copy goes to (`migrate-low-disk`); none means plenty.
+    #[serde(default)]
+    pub free_bytes: Option<i64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

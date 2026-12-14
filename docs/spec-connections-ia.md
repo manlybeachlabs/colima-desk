@@ -151,8 +151,9 @@ Views: `crates/desk_ui/src/overview/`, `crates/desk_ui/src/shell/head.rs`, `crat
   stopped, starting…), its CPU, memory and disk ("2 CPU · 4 GB memory · 60 GB disk"), Docker's version, Kubernetes on or off, and Start or
   Stop (`overview.start`, `overview.stop`). Stop asks nothing (the Machines page has the other actions). While it starts or stops the
   button says "Starting…" / "Stopping…" and is off.
-- ia-S47. Counts (`overview.counts`): containers "<running> of <total> running", images, volumes; for a machine with Kubernetes, the
-  pods. Each count is a button that opens its page (`overview.count.containers`, `…images`, `…volumes`, `…pods`).
+- ia-S47. Counts (`overview.counts`): containers "<running> of <total> running", images, volumes. Each count is a button that opens its
+  page (`overview.count.containers`, `…images`, `…volumes`; a cluster's `…namespaces`, `…pods`). Not yet: a pods count for a Colima machine
+  with Kubernetes (its Pods row is in the sidebar).
 - ia-S48. "Running containers" (`overview.running`): up to six running containers, each with its name, image and first published port
   (`overview.running.<slug of the name>`); a click opens Containers with that container selected. "No container is running." when none.
 - ia-S49. The docker command line (`overview.docker`): "docker commands use default." when the context is the machine on show; else
@@ -172,16 +173,21 @@ Views: `crates/desk_ui/src/overview/`, `crates/desk_ui/src/shell/head.rs`, `crat
 - ia-S55. On Overview of Colima on this computer, when a running machine is on show and Docker Desktop is found with something to copy, a
   card says "Copy your containers, images and volumes from Docker Desktop to Colima" with what was found: "4 images, 2 volumes and 3
   containers (790 MB). Docker Desktop keeps everything." (`overview.migrate`), with "Review and copy…" (`overview.migrate.open`) and a
-  close button (`overview.migrate.dismiss`). The source is named as found: Docker Desktop, or OrbStack.
+  close button (`overview.migrate.dismiss`). The source is Docker Desktop (its `desktop-linux` context). Not yet: OrbStack as a source
+  (the copy reads Docker Desktop's context only; OrbStack's own window is the way to its data for now).
 - ia-S56. "Review and copy…" opens the Migrate sheet (the same as File > Migrate from Docker Desktop…, docs/spec-migrate.md).
 - ia-S57. The close button hides the card and the settings keep it (`migrate_card_dismissed`): it does not come back after a restart.
-- ia-S58. The first run's last step, when it made or started a machine and Docker Desktop has data, offers the same card.
+- ia-S58. After the first run the window lands on Overview, so the same card is the first run's last step when Docker Desktop has data
+  (not a card of the first-run page itself).
 - ia-S59. The Migrate sheet lists everything before it copies (migrate-S03), compares the size with the machine's free disk and says
-  "Not enough room on default: the copy needs 3.4 GB and default has 1.2 GB free. Give it a bigger disk in Machines, then Check Again."
-  (`migrate.disk`) with Copy off. When the machine's free space cannot be read nothing is said.
-- ia-S60. The result after a copy: each item skipped with why (already there, not copied), a check ("Checked on default: 4 of 4 images,
-  2 of 2 volumes and 3 of 3 containers are there." or what is missing), and how to go back: "Docker Desktop still has everything. To use it
-  again: docker context use desktop-linux" (`orbstack` for OrbStack). The source is never changed or deleted.
+  "Not enough room on default: the copy needs 737.1 MB and the machine has 209.7 MB free. Free some room or copy fewer kinds." (`migrate-disk`,
+  titled "Not enough disk room") with Copy off; switching kinds off can make it fit. When the machine's free space cannot be read nothing
+  is said (the live adapter does not read it yet; the fakes do, `free_bytes` of the world's Docker Desktop).
+- ia-S60. While the copy runs, a step per kind with its progress and the item under way (migrate-S05). After it, the machine's names are
+  read back ("Checking what arrived…", `migrate-checking`) and the result says each item skipped with why (`migrate-skipped`, already
+  there; `migrate-not-copied`), the check ("Checked: all 8 items are on default." or "Checked: 7 of 8 items are on default. Not found:
+  uploads.", `migrate-checked`, also in the job row's last words) and how to go back: "To go back, run docker context use desktop-linux.
+  Docker Desktop still has everything." (`migrate-go-back`). The source is never changed or deleted. A stopped copy is not checked.
 
 ## Sign in needed (clusters)
 

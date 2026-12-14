@@ -451,7 +451,7 @@ fn case_fr2_08_after_start_default_the_toolbar_says_the_machine_runs(app: &mut T
     assert!(find("shell.connection-line")
         .unwrap()
         .text
-        .starts_with("Colima · default"));
+        .starts_with("› default"));
 }
 
 /// The owner's q14m computer rebuilt (system socket, arcbox, kiri running, orbstack, Colima's default stopped): the app opens on kiri's

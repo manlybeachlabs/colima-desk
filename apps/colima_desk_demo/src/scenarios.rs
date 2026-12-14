@@ -102,7 +102,7 @@ const fn s(
 }
 
 use Group::*;
-use PageId::{Connections as ConnectionsPage, Containers, FirstRun, Machines, Pods};
+use PageId::{Connections as ConnectionsPage, Containers, FirstRun, Machines, Overview, Pods};
 
 /// Every scenario, in the order the window and the menu list them.
 pub const SCENARIOS: &[Scenario] = &[
@@ -202,13 +202,31 @@ pub const SCENARIOS: &[Scenario] = &[
       Some("no-colima"), Some("no-colima-linux"), FirstRun),
     s("docker-desktop-only", Connections, "Docker Desktop, no Colima",
       "Docker Desktop runs and Colima is not installed: the manager finds Docker Desktop and offers to add it.",
-      Some("desktop-only"), Some("desktop-only-linux"), Containers),
+      Some("desktop-only"), Some("desktop-only-linux"), Overview),
     s("orbstack-and-colima", Connections, "OrbStack and two Colima machines",
       "OrbStack runs beside Colima's default (running) and work (stopped).",
-      Some("orbstack-colima"), Some("orbstack-colima-linux"), Containers),
+      Some("orbstack-colima"), Some("orbstack-colima-linux"), Overview),
     s("remote-sign-in", Connections, "A remote host and a cluster to sign in to",
       "SSH hosts and clusters; gke-prod's sign-in has expired and its row has Sign in.",
       Some("remote"), Some("remote-linux"), ConnectionsPage),
+    // A cluster whose sign-in expired, on its Overview: Sign in waits for the browser (the fake takes two seconds), then the cluster
+    // shows (ia-S61..S64).
+    Scenario {
+        target: Some("kube/gke-prod"),
+        ..s("cluster-sign-in", Connections, "A cluster to sign in to",
+            "gke-prod's sign-in has expired: its window says Sign in needed and offers Sign in.",
+            Some("remote"), Some("remote-linux"), Overview)
+    },
+    // The Overview's migration card on Linux (ia-S55..S60): Review and copy… opens the sheet.
+    s("migration", Migrate, "Docker Desktop to copy",
+      "Docker Desktop runs with 3 images, 2 volumes and 3 containers that default does not have; the Overview offers to copy them.",
+      None, Some("migrate-linux"), Overview),
+    s("migration-skipped", Migrate, "Some already on Colima",
+      "Docker Desktop's set where three images and the container cache are already on default, so they are skipped.",
+      None, Some("migrate-skipped-linux"), Overview),
+    s("migration-low-disk", Migrate, "Not enough disk room",
+      "Docker Desktop has more to copy than default has room for: the sheet says so and Copy stays off.",
+      None, Some("migrate-low-disk-linux"), Overview),
     s("migrate", Migrate, "Docker Desktop running",
       "4 images, 2 volumes and 3 containers to copy. Open File > Migrate from Docker Desktop…",
       Some("migrate"), None, Containers),
@@ -279,7 +297,22 @@ mod tests {
             assert!(!w.ends_with("-linux"), "{} gives {w} on a Mac", s.id);
         }
         assert!(find("migrate", Host::Linux).is_none());
+        assert!(find("migration", Host::Mac).is_none());
         assert!(find("apt", Host::Mac).is_none());
+    }
+
+    /// CASE-DEMO-07 (demo-S11): the migration scenarios on Linux and the cluster sign-in open on Overview; the part 1 scenarios that open a
+    /// connection's window open there too.
+    #[test]
+    fn case_demo_07_migration_and_sign_in_scenarios_open_on_overview() {
+        for id in ["migration", "migration-skipped", "migration-low-disk", "cluster-sign-in"] {
+            let s = find(id, Host::Linux).unwrap_or_else(|| panic!("{id}"));
+            assert_eq!(s.page, Overview, "{id}");
+        }
+        assert_eq!(find("cluster-sign-in", Host::Linux).unwrap().target, Some("kube/gke-prod"));
+        for id in ["docker-desktop-only", "orbstack-and-colima"] {
+            assert_eq!(find(id, Host::Linux).unwrap().page, Overview, "{id}");
+        }
     }
 
     /// CASE-DEMO-06 (demo-S09): the Connection Manager's four scenarios are offered on both systems, each on a world of its own kind.

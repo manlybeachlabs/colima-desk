@@ -228,6 +228,7 @@ pub async fn target_names(target: &DockerEngine) -> DeskResult<MigrationTargetNa
     let volumes = volumes_named(target).await?;
     let rows: Vec<ContainerRow> = target.get_json("/containers/json?all=1").await?;
     Ok(MigrationTargetNames {
+        free_bytes: None,
         image_tags: images.into_iter().flat_map(|i| i.tags).collect(),
         volumes,
         containers: rows.iter().filter_map(container_name).collect(),

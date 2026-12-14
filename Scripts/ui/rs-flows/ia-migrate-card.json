@@ -1,0 +1,104 @@
+{
+ "name": "ia-migrate-card",
+ "tags": [
+  "ia",
+  "overview",
+  "migrate"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "migrate-skipped-linux",
+    "page": "overview",
+    "appearance": "light"
+   }
+  },
+  {
+   "note": "ia-S55: Docker Desktop has things to copy: the card on Colima's Overview"
+  },
+  {
+   "waitFor": "overview.migrate"
+  },
+  {
+   "expectText": {
+    "id": "overview.migrate",
+    "contains": "Docker Desktop"
+   }
+  },
+  {
+   "press": "overview.migrate.open"
+  },
+  {
+   "note": "ia-S56, S59: the Migrate sheet lists everything first, with what is skipped"
+  },
+  {
+   "waitFor": "migrate-kind-images"
+  },
+  {
+   "expectText": {
+    "id": "migrate-skipped",
+    "contains": "Already on default, so skipped: "
+   }
+  },
+  {
+   "expectAbsent": "migrate-disk"
+  },
+  {
+   "press": "migrate-copy"
+  },
+  {
+   "expectAbsent": "migrate-copy"
+  },
+  {
+   "waitFor": "migrate.job.1.details"
+  },
+  {
+   "press": "migrate.job.1.details"
+  },
+  {
+   "note": "ia-S60: the result: skipped with why, the check, how to go back"
+  },
+  {
+   "waitFor": "migrate-result-title"
+  },
+  {
+   "waitFor": "migrate-checked"
+  },
+  {
+   "expectText": {
+    "id": "migrate-checked",
+    "contains": "Checked: "
+   }
+  },
+  {
+   "expectText": {
+    "id": "migrate-go-back",
+    "contains": "docker context use desktop-linux"
+   }
+  },
+  {
+   "expectText": {
+    "id": "migrate-skipped",
+    "contains": "cache"
+   }
+  },
+  {
+   "press": "migrate-done"
+  },
+  {
+   "expectAbsent": "migrate-result-title"
+  },
+  {
+   "note": "ia-S57: the close button hides the card"
+  },
+  {
+   "press": "overview.migrate.dismiss"
+  },
+  {
+   "expectAbsent": "overview.migrate"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

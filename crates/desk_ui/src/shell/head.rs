@@ -3,16 +3,22 @@
 //! toggle while the sidebar is folded). Its kind icon with the state dot, the name and the state in words. It is not a button and opens
 //! no list: other connections are the Connection Manager's (`desk_ui::manager`). It replaced the connection switcher of shell-S75.
 //!
-//! Ids: `shell.connection` (its text is "<name> · <second line>"), `shell.connection-name` and `shell.connection-line` (the two lines).
+//! In Colima's window the head's second line is the machine picker (ia-S41): "Colima on this computer" over "› default ⌄", so the
+//! connection and the machine read as one path; folded, the compact head reads "Colima on this computer › default ⌄" in one line.
+//!
+//! Ids: `shell.connection` (its text is "<name> · <second line>"), `shell.connection-name` and `shell.connection-line` (the two lines),
+//! `toolbar.engine` (the picker: its text is the machine's name, and its state in words when it does not run).
 
-use super::Shell;
+use super::{act_on_enter, Shell};
+use castle_kit::symbols::Weight;
+use castle_kit::text_fit::text_width;
 use castle_kit::{
-    icon, status_dot, test_id::TestIdExt as _, text_style, Button, ButtonRole, ButtonSize,
-    ThemeExt as _, Tone,
+    icon, status_dot, test_id::TestIdExt as _, text_style, with_focus_ring, Button, ButtonRole,
+    ButtonSize, ThemeExt as _, Tone,
 };
 use castle_tokens::{color, metrics, TextStyle};
 use desk_state::shell::{ConnKind, DotTone, ShellAction};
-use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, Window};
+use gpui::{div, prelude::*, px, AnyElement, Context, ElementId, FontWeight, Window};
 
 /// The head's height in the sidebar.
 pub const BUTTON_HEIGHT: f32 = 44.0;
@@ -22,13 +28,92 @@ pub const COMPACT_WIDTH: f32 = 176.0;
 /// there; the name is in the subtitle line under the title.
 pub const COMPACT_WIDTH_MAC: f32 = 40.0;
 
-/// The compact head's width on this system.
+/// The compact head's width on this system, without the picker.
 pub fn compact_width() -> f32 {
     if castle_kit::key_chord::Platform::current().is_mac() {
         COMPACT_WIDTH_MAC
     } else {
         COMPACT_WIDTH
     }
+}
+
+/// The most the picker's label takes in the head (its name is cut with an ellipsis after that).
+pub const PICKER_MAX: f32 = 132.0;
+
+/// The width of the picker's label: "› default ⌄" with the state when the machine does not run, at most [`PICKER_MAX`].
+pub fn picker_width(shell: &Shell, window: &mut Window) -> Option<f32> {
+    let (name, _, note) = super::toolbar::engine_words(shell)?;
+    let shown = match note {
+        Some(n) => format!("{name} · {n}"),
+        None => name,
+    };
+    Some((text_width(window, &shown, TextStyle::Caption) + 38.0).min(PICKER_MAX))
+}
+
+/// The compact head's width in this window: the head, then the picker when Colima's window has one (ia-S41).
+pub fn compact_width_of(shell: &Shell, window: &mut Window) -> f32 {
+    compact_width() + picker_width(shell, window).map_or(0.0, |w| w + 4.0)
+}
+
+/// The machine picker: "› default ⌄" (ia-S41). A press opens the list of the machines (ia-S42).
+pub fn picker(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Option<AnyElement> {
+    let theme = cx.theme();
+    let (name, tone, note) = super::toolbar::engine_words(shell)?;
+    let id = "toolbar-engine";
+    let open = shell.root.shell.chip_open();
+    let shown = match &note {
+        Some(n) => format!("{name} · {n}"),
+        None => name.clone(),
+    };
+    let el = div()
+        .id(ElementId::from(id))
+        .relative()
+        .flex_shrink(1.0)
+        .max_w(px(PICKER_MAX))
+        .min_w_0()
+        .h(px(18.0))
+        .px(px(3.0))
+        .flex()
+        .items_center()
+        .gap(px(3.0))
+        .rounded(px(4.0))
+        .cursor_pointer()
+        .when(open, |d| d.bg(theme.color(&color::FILL)))
+        .hover(|d| d.bg(theme.color(&color::FILL)))
+        .child(
+            text_style(div(), TextStyle::Caption)
+                .flex_none()
+                .text_color(theme.color(&color::TEXT3))
+                .child("›"),
+        )
+        .when(note.is_some() && tone != Tone::Gray, |d| {
+            d.child(status_dot(tone, 6.0, &theme))
+        })
+        .child(
+            text_style(div(), TextStyle::Caption)
+                .font_weight(FontWeight::MEDIUM)
+                .whitespace_nowrap()
+                .min_w_0()
+                .truncate()
+                .text_color(theme.color(&color::TEXT2))
+                .child(shown.clone()),
+        )
+        .child(
+            icon(
+                "chevron-down",
+                metrics::icon::CHEVRON,
+                theme.color(&color::TEXT3),
+            )
+            .point(8.0)
+            .weight(Weight::Bold),
+        )
+        .on_click(cx.listener(|s, _, _, cx| s.act(ShellAction::PickerTapped, cx)));
+    let el = with_focus_ring(el, id, 4.0, false, false, &theme, window, cx);
+    let el = act_on_enter(
+        el,
+        cx.listener(|s, _, _, cx| s.act(ShellAction::PickerTapped, cx)),
+    );
+    Some(el.test_id("toolbar.engine").text(shown).into_any_element())
 }
 
 pub(crate) fn tone(d: DotTone) -> Tone {
@@ -85,20 +170,38 @@ pub(crate) fn words_color(theme: &castle_kit::Theme, warn: bool) -> gpui::Hsla {
 pub fn head(
     shell: &Shell,
     compact: bool,
-    _window: &mut Window,
+    window: &mut Window,
     cx: &mut Context<Shell>,
 ) -> AnyElement {
     let theme = cx.theme();
     let row = shell.root.shell.current_row();
     let side = if compact { 24.0 } else { 26.0 };
     let icon_only = compact && compact_width() < COMPACT_WIDTH;
-    let text = format!("{} · {}", row.name, row.line);
+    let picker = picker(shell, window, cx);
+    let has_picker = picker.is_some();
+    let line_text = match super::toolbar::engine_words(shell) {
+        Some((name, _, _)) => format!("› {name}"),
+        None => row.line.clone(),
+    };
+    let text = format!("{} · {}", row.name, line_text);
+    let width = if compact {
+        compact_width_of(shell, window)
+    } else {
+        0.0
+    };
+    let mut compact_picker = None;
+    let mut line_picker = None;
+    if compact {
+        compact_picker = picker;
+    } else {
+        line_picker = picker;
+    }
     div()
         .id("shell-connection")
         .relative()
         .h(px(if compact { 32.0 } else { BUTTON_HEIGHT }))
         .when(!compact, |d| d.w_full())
-        .when(compact, |d| d.w(px(compact_width())).flex_none())
+        .when(compact, |d| d.w(px(width)).flex_none())
         .min_w_0()
         // Tight sides: on Linux the head shares the band with the round toggle, and "Colima on this computer" reads whole there.
         .px(px(4.0))
@@ -129,7 +232,7 @@ pub fn head(
                         .test_id("shell.connection-name")
                         .text(row.name.clone()),
                 )
-                .when(!compact, |d| {
+                .when(!compact && !has_picker, |d| {
                     d.child(
                         text_style(div(), TextStyle::Caption)
                             .truncate()
@@ -138,8 +241,21 @@ pub fn head(
                             .test_id("shell.connection-line")
                             .text(row.line.clone()),
                     )
+                })
+                .when_some(line_picker, |d, p| {
+                    // The picker sits where the state line was, a hair to the left so its "›" lines up under the name.
+                    d.child(
+                        div()
+                            .ml(px(-3.0))
+                            .flex()
+                            .min_w_0()
+                            .child(p)
+                            .test_id("shell.connection-line")
+                            .text(line_text.clone()),
+                    )
                 }),
         )
+        .when_some(compact_picker, |d, p| d.child(div().flex_none().child(p)))
         .test_id("shell.connection")
         .text(text)
         .into_any_element()

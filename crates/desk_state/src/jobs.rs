@@ -395,6 +395,8 @@ pub enum JobsAction {
     MigrationBytes(JobId, i64),
     /// A migration: the item under way ended; the next one starts, or the copy is over.
     MigrationItemDone(JobId, Result<(), DeskError>),
+    /// The machine's names read back after the copy (none when they could not be read).
+    MigrationChecked(JobId, Option<desk_model::MigrationTargetNames>),
 }
 
 #[derive(Hash, PartialEq, Eq, Debug)]
@@ -574,26 +576,23 @@ pub fn jobs_reducer(state: &mut JobsState, action: JobsAction) -> Effect<JobsAct
                 job.words = run.running_words();
                 return work(job);
             }
-            // The copy is over: green when every item arrived or the person stopped it, red when an item failed (Details says which,
-            // Retry copies those again).
-            let words = run.result_words();
-            job.phase = if run.failed_count() > 0 {
-                JobPhase::Failed(format!("{words} Details shows what failed."))
-            } else {
-                JobPhase::Done(words)
-            };
-            let leaves = job.is_done();
-            if leaves {
-                Effect::merge([
-                    Effect::cancel(Clock(id)),
-                    Effect::run_with("job row leaves", move |deps, send| async move {
-                        deps.clock.sleep(DONE_FOR * 3).await;
-                        send.send(A::Dismiss(id));
-                    }),
-                ])
-            } else {
-                Effect::none()
+            // The copy is over: read back what the machine has before the result (ia-S60). A stopped copy is not checked.
+            if run.was_cancelled() || run.copied_count() == 0 {
+                return finish_migration(job, None);
             }
+            job.words = migrate_words::CHECKING.into();
+            let machine = run.machine.clone();
+            Effect::run_with("migration check", move |deps, send| async move {
+                let names = deps.clients.migration.target_names(&machine).await;
+                send.send(A::MigrationChecked(id, names.ok()));
+            })
+            .cancellable(Work(id), true)
+        }
+        A::MigrationChecked(id, names) => {
+            let Some(job) = state.job_mut(id).filter(|j| j.is_running()) else {
+                return Effect::none();
+            };
+            finish_migration(job, names)
         }
         A::Leftover(id) => {
             if let Some(job) = state.job_mut(id) {
@@ -959,6 +958,41 @@ fn work(job: &Job) -> Effect<JobsAction> {
         }
     })
     .cancellable(Work(id), true)
+}
+
+/// The end of a migration: green when every item arrived or the person stopped it, red when an item failed (Details says which, Retry
+/// copies those again). The words carry the check (when it ran) and how to go back.
+fn finish_migration(
+    job: &mut Job,
+    names: Option<desk_model::MigrationTargetNames>,
+) -> Effect<JobsAction> {
+    let id = job.id;
+    let Some(run) = &mut job.migration else {
+        return Effect::none();
+    };
+    let mut words = run.result_words();
+    if let Some(names) = &names {
+        let (found, missing) = run.check(names);
+        let line = migrate_words::checked(&run.machine, found, run.copied_count(), &missing);
+        run.checked = Some(line.clone());
+        words = format!("{words} {line}");
+    }
+    job.phase = if run.failed_count() > 0 {
+        JobPhase::Failed(format!("{words} Details shows what failed."))
+    } else {
+        JobPhase::Done(words)
+    };
+    if job.is_done() {
+        Effect::merge([
+            Effect::cancel(Clock(id)),
+            Effect::run_with("job row leaves", move |deps, send| async move {
+                deps.clock.sleep(DONE_FOR * 3).await;
+                send.send(JobsAction::Dismiss(id));
+            }),
+        ])
+    } else {
+        Effect::none()
+    }
 }
 
 /// The item under way of a migration: the bytes move, then the item is on the machine (or says why not). The copy is stopped by dropping

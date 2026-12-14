@@ -1,0 +1,50 @@
+{
+ "name": "ia-migrate-low-disk",
+ "tags": [
+  "ia",
+  "overview",
+  "migrate"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "migrate-low-disk-linux",
+    "page": "overview",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "overview.migrate"
+  },
+  {
+   "press": "overview.migrate.open"
+  },
+  {
+   "waitFor": "migrate-kind-images"
+  },
+  {
+   "note": "ia-S59: the copy does not fit: the sheet says so and Copy is off"
+  },
+  {
+   "waitFor": "migrate-disk"
+  },
+  {
+   "expectText": {
+    "id": "migrate-disk",
+    "contains": "Not enough room on default"
+   }
+  },
+  {
+   "press": "migrate-copy"
+  },
+  {
+   "waitFor": "migrate-disk"
+  },
+  {
+   "expectAbsent": "migrate.job.1"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

@@ -1,0 +1,113 @@
+{
+ "name": "ia-picker-scope",
+ "tags": [
+  "ia",
+  "shell",
+  "engines"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "two-running",
+    "page": "overview",
+    "appearance": "light"
+   }
+  },
+  {
+   "note": "ia-S41: the picker is in the head, under the connection's name"
+  },
+  {
+   "waitFor": "overview.headline"
+  },
+  {
+   "expectText": {
+    "id": "shell.connection",
+    "contains": "Colima on this "
+   }
+  },
+  {
+   "expectText": {
+    "id": "toolbar.engine",
+    "contains": "default"
+   }
+  },
+  {
+   "expectText": {
+    "id": "overview.docker",
+    "contains": "docker commands use default."
+   }
+  },
+  {
+   "press": "toolbar.engine"
+  },
+  {
+   "waitFor": "toolbar.engine.menu"
+  },
+  {
+   "expectText": {
+    "id": "toolbar.engine.menu",
+    "contains": "Machines"
+   }
+  },
+  {
+   "note": "ia-S42, S43: Colima's machines only; the docker CLI mark on the machine docker uses"
+  },
+  {
+   "waitFor": "toolbar.engine.default.docker"
+  },
+  {
+   "waitFor": "toolbar.engine.work"
+  },
+  {
+   "expectAbsent": "toolbar.engine.work.docker"
+  },
+  {
+   "expectAbsent": "toolbar.engine.use"
+  },
+  {
+   "press": "toolbar.engine.work"
+  },
+  {
+   "expectAbsent": "toolbar.engine.menu"
+  },
+  {
+   "expectText": {
+    "id": "toolbar.engine",
+    "contains": "work"
+   }
+  },
+  {
+   "expectText": {
+    "id": "overview.headline",
+    "contains": "work"
+   }
+  },
+  {
+   "note": "the pick changed what the window shows, not the docker command"
+  },
+  {
+   "expectText": {
+    "id": "overview.docker",
+    "contains": "docker commands use default."
+   }
+  },
+  {
+   "waitFor": "overview.use-docker"
+  },
+  {
+   "press": "overview.use-docker"
+  },
+  {
+   "expectText": {
+    "id": "overview.docker",
+    "contains": "docker commands use work."
+   }
+  },
+  {
+   "expectAbsent": "overview.use-docker"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

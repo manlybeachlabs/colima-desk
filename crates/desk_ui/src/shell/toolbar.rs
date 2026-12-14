@@ -1,14 +1,13 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
 //! The toolbar row (shell-S68) and the engine picker with its popovers (shell-S62, S41, S53), laid out as the Swift app's.
 //!
-//! Row (52 high, the page's own background, a hairline under it): the title and under it one line, `connection · engine picker ·
-//! docker chip · the page's subtitle`; the page's round buttons at 356 from the content's left; the page's search field and the round
-//! Open in New Window button at the right end. While the sidebar is folded the compact connection head follows the round toggle (ia-S09).
-//! Ids: `toolbar`, `toolbar.title`, `toolbar.connection` (the connection's name in the subtitle), `toolbar.engine` (the picker's label on
-//! this computer; its text is the machine's name), `toolbar.subtitle`, `toolbar.actions`, `toolbar.search`, `toolbar.open-window`,
-//! `toolbar.docker` (the docker chip: its text is what it says), `toolbar.docker.menu`, `toolbar.docker.use`, `toolbar.docker.start`,
-//! `toolbar.engine.menu`, `toolbar.engine.<slug>` (a row of the picker), `toolbar.engine.use.<slug>`, `toolbar.engine.new-machine`,
-//! `toolbar.engine.manage`.
+//! Row (52 high, the page's own background, a hairline under it): the title and under it the page's own count line; the page's round
+//! buttons at 356 from the content's left; the page's search field and the round Open in New Window button at the right end. While the
+//! sidebar is folded the compact connection head, with the machine picker, follows the round toggle (ia-S09, ia-S41). The picker itself
+//! is the head's (`head::picker`); its open list hangs under it ([`menu`]).
+//! Ids: `toolbar`, `toolbar.title`, `toolbar.subtitle`, `toolbar.actions`, `toolbar.search`, `toolbar.open-window`, `toolbar.engine.menu`
+//! (the open picker, titled "Machines"), `toolbar.engine.<slug>` (a machine), `toolbar.engine.<slug>.docker` (the ">_ docker CLI" mark on
+//! the machine docker uses), `toolbar.engine.use.<slug>` ("Use for docker"), `toolbar.engine.new-machine`, `toolbar.engine.manage`.
 
 use super::{act_on_enter, dot_tone, sidebar, slug, Shell};
 use castle_kit::symbols::Weight;
@@ -49,7 +48,7 @@ const TITLE_LEFT: f32 = 19.0;
 /// connection has no picker: a host, a cluster, a computer with no Colima machine, or no engine chosen.
 pub fn engine_words(shell: &Shell) -> Option<(String, Tone, Option<String>)> {
     let s = &shell.root.shell;
-    if s.current_conn() != desk_state::shell::ConnId::Computer {
+    if s.current_conn() != desk_state::shell::ConnId::Computer || shell.no_target() {
         return None;
     }
     let has_machine = s
@@ -75,148 +74,6 @@ fn docker_tag(words: &str, theme: &castle_kit::Theme) -> gpui::Div {
         .child(words.to_string())
 }
 
-fn docker_chip_view(
-    shell: &Shell,
-    window: &mut Window,
-    cx: &mut Context<Shell>,
-) -> Option<(AnyElement, f32)> {
-    let theme = cx.theme();
-    let chip = shell.root.shell.docker_chip();
-    let (words, dot, same) = match &chip {
-        DockerChip::Hidden => return None,
-        DockerChip::Same(_) => ("docker".to_string(), false, true),
-        DockerChip::Differs { words, other_app } => (
-            if *other_app {
-                "not Colima".to_string()
-            } else {
-                words.clone()
-            },
-            true,
-            false,
-        ),
-        DockerChip::Waiting(_) => ("waiting".to_string(), true, false),
-    };
-    if same {
-        // Same machine: the tag only says it (its own element, the tooltip whose).
-        let width = text_width(window, ">_ docker", TextStyle::Caption) + 18.0;
-        return Some((
-            docker_tag(">_ docker", &theme)
-                .test_id("toolbar.docker")
-                .text(format!("docker commands use {}", chip_machine(&chip)))
-                .into_any_element(),
-            width,
-        ));
-    }
-    let id = "toolbar-docker";
-    let el = div()
-        .id(ElementId::from(id))
-        .relative()
-        .flex_none()
-        .h(px(18.0))
-        .px(px(6.0))
-        .flex()
-        .items_center()
-        .gap(px(4.0))
-        .rounded_full()
-        .cursor_pointer()
-        .bg(theme.color(&color::FILL))
-        .hover(|d| d.bg(theme.color(&color::HOVER)))
-        .when(dot, |d| d.child(status_dot(Tone::Orange, 6.0, &theme)))
-        .child(
-            text_style(div(), TextStyle::CaptionSemibold)
-                .font_family("JetBrains Mono")
-                .text_color(theme.color(&color::TEXT2))
-                .child(">_"),
-        )
-        .child(
-            text_style(div(), TextStyle::Caption)
-                .font_weight(FontWeight::MEDIUM)
-                .whitespace_nowrap()
-                .text_color(theme.color(&color::TEXT2))
-                .child(words.clone()),
-        )
-        .on_click(cx.listener(|s, _, _, cx| s.act(ShellAction::DockerChipTapped, cx)));
-    let el = with_focus_ring(el, id, 9.0, false, false, &theme, window, cx);
-    let el = act_on_enter(
-        el,
-        cx.listener(|s, _, _, cx| s.act(ShellAction::DockerChipTapped, cx)),
-    );
-    let width = text_width(window, &format!(">_ {words}"), TextStyle::Caption)
-        + 18.0
-        + if dot { 10.0 } else { 0.0 };
-    Some((
-        el.test_id("toolbar.docker")
-            .text(format!(">_ {words}"))
-            .into_any_element(),
-        width,
-    ))
-}
-
-fn chip_machine(chip: &DockerChip) -> String {
-    match chip {
-        DockerChip::Same(n) | DockerChip::Waiting(n) => n.clone(),
-        DockerChip::Differs { words, .. } => words.clone(),
-        DockerChip::Hidden => String::new(),
-    }
-}
-
-/// The engine picker's label in the subtitle: `name ⌄`.
-fn picker_label(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Option<AnyElement> {
-    let theme = cx.theme();
-    let (name, tone, note) = engine_words(shell)?;
-    let id = "toolbar-engine";
-    let open = shell.root.shell.chip_open();
-    let el = div()
-        .id(ElementId::from(id))
-        .relative()
-        // The label keeps up to 120 points and is cut with an ellipsis after that; the docker chip is never cut (it goes whole when the
-        // line has no room for it, `chip_fits`) and the page's count gives way last, with an ellipsis (EV2-03).
-        .flex_shrink(1.0)
-        .max_w(px(120.0))
-        .min_w_0()
-        .h(px(16.0))
-        .flex()
-        .items_center()
-        .gap(px(3.0))
-        .rounded(px(4.0))
-        .cursor_pointer()
-        .when(open, |d| d.bg(theme.color(&color::FILL)))
-        .hover(|d| d.bg(theme.color(&color::FILL)))
-        .when(note.is_some() && tone != Tone::Gray, |d| {
-            d.child(status_dot(tone, 6.0, &theme))
-        })
-        .child(
-            text_style(div(), TextStyle::Caption)
-                .font_weight(FontWeight::MEDIUM)
-                .whitespace_nowrap()
-                .min_w_0()
-                .truncate()
-                .text_color(theme.color(&color::TEXT2))
-                .child(name.clone()),
-        )
-        .child(
-            // `compactLabel`'s chevron: 8 bold in text3.
-            icon(
-                "chevron-down",
-                metrics::icon::CHEVRON,
-                theme.color(&color::TEXT3),
-            )
-            .point(8.0)
-            .weight(Weight::Bold),
-        )
-        .on_click(cx.listener(|s, _, _, cx| s.act(ShellAction::PickerTapped, cx)));
-    let el = with_focus_ring(el, id, 4.0, false, false, &theme, window, cx);
-    let el = act_on_enter(
-        el,
-        cx.listener(|s, _, _, cx| s.act(ShellAction::PickerTapped, cx)),
-    );
-    let text = match &note {
-        Some(n) => format!("{name} · {n}"),
-        None => name,
-    };
-    Some(el.test_id("toolbar.engine").text(text).into_any_element())
-}
-
 /// The page's count line cut at its `·` separators from the end until `fits` says it does; the first part always stays.
 pub(crate) fn fit_count(words: &str, fits: impl Fn(&str) -> bool) -> String {
     let mut parts: Vec<&str> = words.split(" · ").collect();
@@ -226,52 +83,10 @@ pub(crate) fn fit_count(words: &str, fits: impl Fn(&str) -> bool) -> String {
     parts.join(" · ")
 }
 
-/// Which pieces of the subtitle line fit in `room`: the connection's name, the engine label and the docker chip (each `None` when the
-/// line has none), with the page's count (`count_w`, never cut) and the separator between two pieces. The connection part goes first:
-/// the chip, then the connection's name, then the engine label (the Swift line is the label, the chip and the count); the count stays.
-pub(crate) fn subtitle_parts(
-    room: f32,
-    count_w: f32,
-    sep_w: f32,
-    name: Option<f32>,
-    label: Option<f32>,
-    chip: Option<f32>,
-) -> (bool, bool, bool) {
-    let width = |n: bool, l: bool, c: bool| {
-        let mut parts = 0;
-        let mut w = 0.0;
-        for (on, v) in [(n, name), (l, label), (c, chip)] {
-            if let (true, Some(v)) = (on, v) {
-                parts += 1;
-                w += v;
-            }
-        }
-        if count_w > 0.0 {
-            parts += 1;
-            w += count_w;
-        }
-        w + sep_w * (parts.max(1) - 1) as f32 + if c && chip.is_some() { 6.0 } else { 0.0 }
-    };
-    let have = (name.is_some(), label.is_some(), chip.is_some());
-    for (n, l, c) in [
-        (have.0, have.1, have.2),
-        (have.0, have.1, false),
-        (false, have.1, false),
-        (false, false, false),
-    ] {
-        if width(n, l, c) <= room {
-            return (n, l, c);
-        }
-    }
-    // Not even the count fits whole with nothing else: the connection part is gone anyway.
-    (false, false, false)
-}
-
 pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     let theme = cx.theme();
     let page = shell.page();
     let open = shell.root.shell.sidebar_open;
-    let follows_target = shows_picker(shell.root.shell.page) && !shell.no_target();
     let title_left = if open {
         TITLE_LEFT
     } else {
@@ -279,7 +94,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         sidebar::toggle_left()
             + metrics::size::TOOLBAR_ROUND
             + 8.0
-            + super::head::compact_width()
+            + super::head::compact_width_of(shell, window)
             + 15.0
     };
 
@@ -385,86 +200,9 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
             text_width(window, w, TextStyle::Caption) + 2.0 <= room
         }))
     });
-    let name = shell.root.shell.current_row().name;
-    let picker = if follows_target {
-        picker_label(shell, window, cx)
-    } else {
-        None
-    };
-    let chip = if follows_target && picker.is_some() {
-        docker_chip_view(shell, window, cx)
-    } else {
-        None
-    };
-    let sep_w = text_width(window, "·", TextStyle::Caption) + 12.0;
-    let count_w = count
-        .as_ref()
-        .map(|w| text_width(window, w, TextStyle::Caption) + 2.0)
-        .unwrap_or(0.0);
-    let name_w = if follows_target {
-        text_width(window, &name, TextStyle::Caption) + 2.0
-    } else {
-        0.0
-    };
-    let label_w = engine_words(shell)
-        .filter(|_| picker.is_some())
-        .map(|(n, _, note)| {
-            let shown = match note {
-                Some(note) => format!("{n} · {note}"),
-                None => n,
-            };
-            (text_width(window, &shown, TextStyle::Caption) + 30.0).min(120.0)
-        })
-        .unwrap_or(0.0);
-    let chip_w = chip.as_ref().map(|(_, w)| *w).unwrap_or(0.0);
-    let (show_name, show_picker, show_chip) = subtitle_parts(
-        title_w,
-        count_w,
-        sep_w,
-        follows_target.then_some(name_w),
-        picker.is_some().then_some(label_w),
-        chip.is_some().then_some(chip_w),
-    );
-    let mut first = true;
-    // "Colima on this computer › default ⌄ · 6 containers": the machine is the level under the connection (ia-S12).
-    let mut mark = "·";
-    let dot = |subtitle: gpui::Div, first: &mut bool, mark: &mut &'static str| {
-        let subtitle = if *first {
-            subtitle
-        } else {
-            subtitle.child(
-                text_style(div(), TextStyle::Caption)
-                    .flex_none()
-                    .text_color(theme.color(&color::TEXT3))
-                    .child(*mark),
-            )
-        };
-        *first = false;
-        *mark = "·";
-        subtitle
-    };
-    if show_name {
-        subtitle = dot(subtitle, &mut first, &mut mark).child(
-            text_style(div(), TextStyle::Caption)
-                .flex_shrink(1.0)
-                .min_w_0()
-                .truncate()
-                .text_color(theme.color(&color::TEXT3))
-                .child(name.clone())
-                .test_id("toolbar.connection")
-                .text(name.clone()),
-        );
-        mark = "›";
-    }
-    if let (true, Some(label)) = (show_picker, picker) {
-        subtitle = dot(subtitle, &mut first, &mut mark).child(label);
-        if let (true, Some((chip, _))) = (show_chip, chip) {
-            subtitle = subtitle.child(chip);
-        }
-    }
-    mark = "·";
+    // The line is the page's own count (ia-S41: the connection and the machine are in the head).
     if let Some(words) = count {
-        subtitle = dot(subtitle, &mut first, &mut mark).child(
+        subtitle = subtitle.child(
             text_style(div(), TextStyle::Caption)
                 .flex_none()
                 .whitespace_nowrap()
@@ -640,10 +378,6 @@ fn page_kind(page: ShellPage) -> PageKind {
     }
 }
 
-fn shows_picker(page: ShellPage) -> bool {
-    matches!(page_kind(page), PageKind::Follows)
-}
-
 /// Open in New Window: the round button at the right end (Ctrl+I); off while no target is chosen.
 fn open_window_button(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     let theme = cx.theme();
@@ -797,38 +531,37 @@ pub fn menu(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Opti
         castle_kit::sheet_host::modal_closed("shell-chip-panel", window, cx);
         return None;
     }
-    // The panel hangs under the engine label, which follows the connection's name in the subtitle.
-    let name = shell.root.shell.current_row().name;
-    let name_w = text_width(window, &name, TextStyle::Caption).min(120.0) + 12.0;
-    let title_left = if shell.root.shell.sidebar_open {
-        TITLE_LEFT
+    // The picker's list hangs under the picker in the head (ia-S41), in the window's own coordinates: under the head's second line
+    // with the sidebar open, under the compact head in the toolbar while it is folded.
+    let mac = castle_kit::key_chord::Platform::current().is_mac();
+    let open = shell.root.shell.sidebar_open;
+    let (left, top) = if picker_open {
+        if open {
+            if mac {
+                (12.0 + 4.0 + 26.0 + 6.0 - 6.0, sidebar::BAND + 8.0 + 40.0)
+            } else {
+                (10.0 + 4.0 + 26.0 + 6.0 - 6.0, HEIGHT - 6.0)
+            }
+        } else {
+            let head_left = sidebar::toggle_left() + metrics::size::TOOLBAR_ROUND + 8.0;
+            (head_left + super::head::compact_width() - 4.0, HEIGHT - 6.0)
+        }
     } else {
-        sidebar::toggle_left()
-            + metrics::size::TOOLBAR_ROUND
-            + 8.0
-            + super::head::compact_width()
-            + 15.0
+        let content = if open { sidebar::WIDTH } else { 0.0 };
+        (content + TITLE_LEFT + 70.0, HEIGHT - 4.0)
     };
-    let left = title_left + name_w - 4.0;
     let panel = if picker_open {
         picker_panel(shell, window, cx)
     } else {
         docker_panel(shell, window, cx)
     };
-    let left = if picker_open { left } else { left + 70.0 };
-    let panel = div().absolute().top(px(-4.0)).left(px(left)).child(panel);
+    let panel = div().absolute().top(px(top)).left(px(left)).child(panel);
     let dismiss = if picker_open {
         ShellAction::Picker(PresentationAction::Dismiss)
     } else {
         ShellAction::DockerPopover(PresentationAction::Dismiss)
     };
-    let scrim = div()
-        .absolute()
-        .top(px(HEIGHT))
-        .left_0()
-        .right_0()
-        .bottom_0()
-        .id("shell-chip-scrim");
+    let scrim = div().absolute().inset_0().id("shell-chip-scrim");
     // The panel is keyboard-modal: the keyboard goes into it, Up and Down walk its rows, Tab stays in it, Escape closes it.
     let scrim = castle_kit::sheet_host::modal_keys(scrim, "shell-chip-panel", true, window, cx);
     Some(
@@ -851,9 +584,10 @@ fn picker_panel(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
             .pt(px(8.0))
             .pb(px(4.0))
             .text_color(theme.color(&color::TEXT2))
-            .child("Docker commands go to"),
+            .child("Machines"),
     );
-    // A running machine docker does not use offers "Use for docker", in one slot for every row when any row does.
+    // The rows choose what the window shows (ia-S42). Which machine the docker command uses is apart and quieter (ia-S43): a mark on
+    // that machine, and a small "Use for docker" at the end of a running machine docker does not use, in one slot for every row.
     let docker_known = !matches!(state.docker, desk_state::shell::DockerTarget::Unknown);
     let offers_use = docker_known
         && state.computer_engines().any(|t| {
@@ -861,8 +595,10 @@ fn picker_panel(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
                 && t.reachability.is_reachable()
                 && !machine_uses_docker(&state, &t.connection.kind)
         });
+    // Only this connection's Colima machines (ia-S42): Docker Desktop and OrbStack have windows of their own.
     let rows: Vec<_> = state
         .computer_engines()
+        .filter(|t| matches!(t.connection.kind, desk_model::TargetKind::Colima { .. }))
         .map(|t| {
             let machine = matches!(t.connection.kind, desk_model::TargetKind::Colima { .. });
             (
@@ -880,7 +616,12 @@ fn picker_panel(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
         let checked = state.target_id().as_ref() == Some(&target);
         let slug_ = slug(&name);
         let id = format!("toolbar.engine.{slug_}");
-        let tag = docker.then(|| docker_tag(">_ docker", &theme).into_any_element());
+        let tag = docker.then(|| {
+            docker_tag(">_ docker CLI", &theme)
+                .test_id(format!("{id}.docker"))
+                .text("docker CLI")
+                .into_any_element()
+        });
         let use_slot = (offers_use && running && !docker && state.creating.is_none()).then(|| {
             let machine = name.clone();
             use_for_docker_link(
@@ -920,50 +661,6 @@ fn picker_panel(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
             window,
             cx,
         ));
-    }
-    // Docker goes to another app: its own row with [Use <machine>].
-    if matches!(
-        state.docker,
-        desk_state::shell::DockerTarget::Other | desk_state::shell::DockerTarget::Engine(_)
-    ) {
-        if let Some(picked) = state.picked_machine().map(str::to_string) {
-            let can = state.picked_can_serve_docker();
-            body = body.child(
-                div()
-                    .h(px(32.0))
-                    .px(px(8.0))
-                    .flex()
-                    .items_center()
-                    .gap(px(8.0))
-                    .child(docker_tag(">_", &theme))
-                    .child(
-                        text_style(div(), TextStyle::Body)
-                            .flex_1()
-                            .text_color(theme.color(&color::TEXT))
-                            .child(match state.docker.engine() {
-                                Some(engine) => format!("docker goes to {engine}"),
-                                None => "Not Colima".to_string(),
-                            }),
-                    )
-                    .child(
-                        Button::new("toolbar-engine-use-other", ButtonRole::Secondary)
-                            .size(ButtonSize::Small)
-                            .label("Use")
-                            .disabled(!can)
-                            .on_click(cx.listener(move |s, _, _, cx| {
-                                s.act(
-                                    ShellAction::Picker(PresentationAction::Presented(
-                                        PickerAction::UseForDockerTapped(picked.clone()),
-                                    )),
-                                    cx,
-                                )
-                            }))
-                            .build(window, cx)
-                            .test_id("toolbar.engine.use")
-                            .text("Use"),
-                    ),
-            );
-        }
     }
     let manage_chord = super::keys::page_chord(ShellPage::Machines).map(|c| c.text());
     let _ = manage_chord;
@@ -1027,10 +724,11 @@ fn use_for_docker_link(
 ) -> AnyElement {
     let theme = cx.theme();
     let on_press = std::rc::Rc::new(on_press);
-    text_style(div(), TextStyle::BodyMedium)
+    text_style(div(), TextStyle::Caption)
         .id(ElementId::from(SharedString::from(id.clone())))
         .whitespace_nowrap()
-        .text_color(theme.color(&color::LINK))
+        .text_color(theme.color(&color::TEXT3))
+        .hover(|d| d.text_color(theme.color(&color::LINK)))
         .cursor_pointer()
         .child("Use for docker")
         .on_click(cx.listener(move |s, _, _, cx| {
@@ -1110,7 +808,7 @@ impl PanelExt for gpui::Div {
 
 #[cfg(test)]
 mod tests {
-    use super::{fit_count, subtitle_parts};
+    use super::fit_count;
 
     /// The folded sidebar leaves little room: "12 images · 3.5 GB" gives up its size before it is cut, and a short line stays whole.
     #[test]
@@ -1127,26 +825,4 @@ mod tests {
         assert_eq!(fit_count("12 images", |w| width(w) <= 3.0), "12 images");
     }
 
-    /// The Images subtitle on the Mac with the 268 sidebar ("This Mac · default ⌄ · >_ docker · 12 images"): the line gives up the
-    /// connection part, piece by piece, and keeps the count whole.
-    #[test]
-    fn case_mac_06_the_subtitle_drops_the_connection_part_first_and_keeps_the_count() {
-        let all = |room| subtitle_parts(room, 60.0, 12.0, Some(52.0), Some(70.0), Some(60.0));
-        assert_eq!(all(400.0), (true, true, true));
-        // Without room for the chip: the chip goes, the name and engine stay.
-        assert_eq!(all(210.0), (true, true, false));
-        // Then the name: the engine label and the count stay (the Swift line).
-        assert_eq!(all(150.0), (false, true, false));
-        // Then the engine label: only the count is left, whole.
-        assert_eq!(all(100.0), (false, false, false));
-        // A host (no engine label, no chip): the name goes before the count is cut.
-        assert_eq!(
-            subtitle_parts(100.0, 60.0, 12.0, Some(52.0), None, None),
-            (false, false, false)
-        );
-        assert_eq!(
-            subtitle_parts(130.0, 60.0, 12.0, Some(52.0), None, None),
-            (true, false, false)
-        );
-    }
 }
