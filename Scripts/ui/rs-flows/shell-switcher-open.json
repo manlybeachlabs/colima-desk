@@ -74,6 +74,12 @@
    }
   },
   {
+   "expectPage": "overview"
+  },
+  {
+   "press": "sidebar.containers"
+  },
+  {
    "expectPage": "containers"
   },
   {

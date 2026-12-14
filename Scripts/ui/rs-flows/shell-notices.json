@@ -103,7 +103,7 @@
   {
    "expectText": {
     "id": "pods.notice.primary",
-    "text": "Install Colima on prod-1…"
+    "text": "Install Colima on prod-1\u2026"
    }
   },
   {
@@ -215,7 +215,7 @@
    "waitFor": "containers.notice.no-docker"
   },
   {
-   "note": "ia-S38: Switch Host… opens the Connection Manager; Colima's row opens its window on the real Containers page"
+   "note": "ia-S38: Switch Host\u2026 opens the Connection Manager; Colima's row opens its window on the real Containers page"
   },
   {
    "press": "containers.notice.secondary"
@@ -240,6 +240,15 @@
   },
   {
    "key": "enter"
+  },
+  {
+   "note": "the window opens on Overview (ia-S45)"
+  },
+  {
+   "waitFor": "page.overview"
+  },
+  {
+   "press": "sidebar.containers"
   },
   {
    "waitFor": "containers-list"

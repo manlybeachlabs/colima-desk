@@ -16,13 +16,10 @@
    "waitFor": "sidebar.containers"
   },
   {
-   "tabTo": "sidebar.settings"
+   "note": "ia-S41: the machine picker is in the window head, a Tab stop of its own"
   },
   {
-   "expectFocused": "sidebar.settings"
-  },
-  {
-   "key": "tab"
+   "tabTo": "toolbar.engine"
   },
   {
    "expectFocused": "toolbar.engine"

@@ -67,7 +67,13 @@
    "note": "Fold the sidebar from the toggle with the keyboard: the control that had the keyboard moves with the sidebar, the window takes it"
   },
   {
-   "note": "the head is no Tab stop (ia-S09): the fold toggle is the first Tab stop of the sidebar"
+   "note": "the head itself is no Tab stop (ia-S09); its machine picker is (ia-S41), then the fold toggle"
+  },
+  {
+   "key": "tab"
+  },
+  {
+   "expectFocused": "toolbar.engine"
   },
   {
    "key": "tab"

@@ -66,6 +66,12 @@
    }
   },
   {
+   "expectPage": "overview"
+  },
+  {
+   "press": "sidebar.pods"
+  },
+  {
    "expectPage": "pods"
   },
   {

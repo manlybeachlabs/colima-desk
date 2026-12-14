@@ -544,7 +544,12 @@ pub fn menu(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Opti
             }
         } else {
             let head_left = sidebar::toggle_left() + metrics::size::TOOLBAR_ROUND + 8.0;
-            (head_left + super::head::compact_width() - 4.0, HEIGHT - 6.0)
+            // The picker is the end of the compact head.
+            let picker = super::head::picker_width(shell, window).unwrap_or(0.0);
+            (
+                head_left + super::head::compact_width_of(shell, window) - picker - 8.0,
+                HEIGHT - 6.0,
+            )
         }
     } else {
         let content = if open { sidebar::WIDTH } else { 0.0 };
