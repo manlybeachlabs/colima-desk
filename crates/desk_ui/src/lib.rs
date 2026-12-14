@@ -26,6 +26,7 @@ pub mod first_run;
 pub mod images;
 pub mod install;
 pub mod machines;
+pub mod manager;
 pub mod menubar;
 pub mod migrate;
 pub mod monitor;

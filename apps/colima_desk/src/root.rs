@@ -86,15 +86,15 @@ pub fn run(args: Args) -> Result<(), String> {
                 Mode::Fake { clients, world } => fake_ctl(&args, clients, world, cx),
                 Mode::Live { env, wishes } => live_ctl(&args, env, wishes, cx),
             };
+            // The test driver acts on the window opened or brought forward last (the manager, then a connection's window).
             if let Some(target) = &ids {
-                let target = target.clone();
-                let previous = ctl.on_window.borrow_mut().take();
-                *ctl.on_window.borrow_mut() = Some(Box::new(move |handle, cx| {
-                    if let Some(previous) = &previous {
-                        previous(handle, cx);
-                    }
-                    crate::ids_socket::start(&target, handle, cx);
-                }));
+                crate::ids_socket::start_following(target, ctl.driven.clone(), cx);
+            }
+            {
+                let ctl = ctl.clone();
+                cx.set_global(desk_ui::manager::ConnectionOpener(Rc::new(
+                    move |ask, cx| ctl.ask(ask, cx),
+                )));
             }
             {
                 let ctl = ctl.clone();
@@ -113,10 +113,11 @@ pub fn run(args: Args) -> Result<(), String> {
                     },
                 )));
             }
-            ctl.open_main(None, cx);
-            if ctl.main.borrow().is_none() {
-                cx.quit();
-            }
+            // ia-S38: `--page`, `--target` or `--state` opens that connection's window; else the manager (or the last connection).
+            ctl.start(
+                args.page_given || args.target.is_some() || args.state.is_some(),
+                cx,
+            );
         });
     Ok(())
 }

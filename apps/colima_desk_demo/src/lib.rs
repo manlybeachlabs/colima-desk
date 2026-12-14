@@ -120,8 +120,8 @@ impl Demo {
         self.current.get()
     }
 
-    /// Shows `scenario`: a fresh fake world, the main window opened again on its page where it stood (Start Again is the same scenario
-    /// chosen again: every change made in the demo is gone).
+    /// Shows `scenario`: a fresh fake world; every window closes and the Connection Manager opens on it where the window stood (ia-S40;
+    /// Start Again is the same scenario chosen again: every change made in the demo is gone).
     pub fn choose(self: &Rc<Self>, scenario: &'static Scenario, cx: &mut App) {
         let env = match env_for(scenario, self.host) {
             Ok(env) => env,
@@ -153,10 +153,13 @@ impl Demo {
             let _ = handle.update(cx, |_, window, _| window.activate_window());
             return;
         }
-        let beside = self
-            .ctl
-            .main_window(cx)
-            .and_then(|m| m.update(cx, |_, window, _| window.bounds()).ok());
+        let beside = match self.ctl.main_window(cx) {
+            Some(m) => m.update(cx, |_, window, _| window.bounds()).ok(),
+            None => self
+                .ctl
+                .manager_window(cx)
+                .and_then(|m| m.update(cx, |_, window, _| window.bounds()).ok()),
+        };
         match panel::open(Rc::downgrade(self), beside, cx) {
             Ok(handle) => {
                 *self.panel.borrow_mut() = Some(handle);
@@ -272,11 +275,15 @@ pub fn run(args: Args) -> Result<(), String> {
                 return;
             }
             let ctl = Ctl::new(first, args.scenario.page, args.size, None);
+            // The test driver acts on the window opened or brought forward last (the manager, then a connection's window).
             if let Some(path) = &ids {
-                let path = path.clone();
-                *ctl.on_window.borrow_mut() = Some(Box::new(move |handle, cx| {
-                    colima_desk::ids_socket::start(&path, handle, cx);
-                }));
+                colima_desk::ids_socket::start_following(path, ctl.driven.clone(), cx);
+            }
+            {
+                let ctl = ctl.clone();
+                cx.set_global(desk_ui::manager::ConnectionOpener(Rc::new(
+                    move |ask, cx| ctl.ask(ask, cx),
+                )));
             }
             let demo = Rc::new(Demo {
                 host,
@@ -291,7 +298,8 @@ pub fn run(args: Args) -> Result<(), String> {
             {
                 let ctl = ctl.clone();
                 cx.on_window_closed(move |cx, _| {
-                    if ctl.main_window(cx).is_none() && ctl.main.borrow().is_some() {
+                    ctl.window_closed_demo(cx);
+                    if ctl.main_window(cx).is_none() && ctl.manager_window(cx).is_none() {
                         cx.quit();
                     }
                 })
@@ -333,8 +341,9 @@ pub fn run(args: Args) -> Result<(), String> {
             }
             demo.set_menus(cx);
             demo.restart_tray(cx);
-            ctl.open_main(None, cx);
-            if ctl.main.borrow().is_none() {
+            // The demo starts on the Connection Manager (ia-S38, ia-S40).
+            ctl.open_manager(cx);
+            if ctl.manager.borrow().is_none() {
                 cx.quit();
                 return;
             }

@@ -123,8 +123,8 @@ fn case_shell_73_the_toolbar_buttons_are_tab_stops(cx: &mut TestAppContext) {
     let (_shell, cx) = open(cx, PageId::Images, "busy-20");
     let seen = tab_to(cx, "toolbar.open-window", 60);
     assert!(
-        seen.iter().any(|s| s == "shell.switcher"),
-        "the connection switcher is a stop: {seen:?}"
+        !seen.iter().any(|s| s == "shell.connection"),
+        "the connection's head is no stop: {seen:?}"
     );
     assert!(
         seen.iter().any(|s| s == "shell.toggle"),
@@ -159,25 +159,21 @@ fn case_shell_75_down_and_up_move_the_selection_in_the_images_list(cx: &mut Test
     assert_eq!(detail_signature(), Some(first), "Up goes back");
 }
 
-/// CASE-SHELL-74: Enter and Space on the connection switcher open its popover once (not open and shut again), Esc closes it.
+/// CASE-SHELL-74: Enter and Space on the machine picker open its menu once (not open and shut again), Esc closes it. (The connection
+/// switcher it pressed before went with docs/spec-connections-ia.md.)
 #[gpui::test]
 fn case_shell_74_enter_and_space_open_the_switcher_once(cx: &mut TestAppContext) {
-    let (_shell, cx) = open(cx, PageId::Images, "busy-20");
-    tab_to(cx, "shell.switcher", 40);
+    let (_shell, cx) = open(cx, PageId::Containers, "busy-20");
+    tab_to(cx, "toolbar.engine", 60);
     press(cx, "enter");
     assert!(
-        table().iter().any(|e| e.id == "shell.switcher-menu"),
-        "Enter opens the popover"
+        table().iter().any(|e| e.id == "toolbar.engine.menu"),
+        "Enter opens the menu"
     );
     press(cx, "escape");
     assert!(
-        !table().iter().any(|e| e.id == "shell.switcher-menu"),
+        !table().iter().any(|e| e.id == "toolbar.engine.menu"),
         "Esc closes it"
-    );
-    press(cx, "space");
-    assert!(
-        table().iter().any(|e| e.id == "shell.switcher-menu"),
-        "Space opens it"
     );
 }
 

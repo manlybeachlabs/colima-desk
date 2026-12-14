@@ -1,6 +1,8 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
 //! First run in a window of the test platform, on the fake worlds (owner round 4, job fr1): the app opens on the engine that runs with no
-//! question, and every button of the page changes the page or says something. On beta.7 Use and Skip for Now did nothing.
+//! question, and every button of the page changes the page or says something. On beta.7 Use and Skip for Now did nothing. With a window
+//! per connection (docs/spec-connections-ia.md) a jump to an engine that is not Colima's asks the app for that engine's window
+//! ([`asks`]); the cases then open that window and look at it.
 
 use castle_kit::{test_id, Theme};
 use castle_tokens::Appearance;
@@ -15,11 +17,25 @@ struct Opened<'a> {
 }
 
 fn open<'a>(cx: &'a mut TestAppContext, world: &str, state: Option<&str>) -> Opened<'a> {
+    open_on(cx, world, state, None, PageId::FirstRun)
+}
+
+/// The window of `target`'s connection on `page`.
+fn open_on<'a>(
+    cx: &'a mut TestAppContext,
+    world: &str,
+    state: Option<&str>,
+    target: Option<&str>,
+    page: PageId,
+) -> Opened<'a> {
     test_id::enable();
     cx.executor().allow_parking();
     cx.update(|cx| {
         cx.set_global(Theme::new(Appearance::Light));
         desk_ui::init(cx, Appearance::Light).expect("the kit starts");
+        cx.set_global(desk_ui::manager::ConnectionOpener(std::rc::Rc::new(
+            |ask, _| ASKS.with(|a| a.borrow_mut().push(ask)),
+        )));
     });
     let world = World::load(world).unwrap().with_delay(Duration::ZERO);
     let env = ShellEnv {
@@ -28,11 +44,10 @@ fn open<'a>(cx: &'a mut TestAppContext, world: &str, state: Option<&str>) -> Ope
             name: world.name().to_string(),
             summary: world.summary(),
         },
-        target: None,
+        target: target.map(String::from),
         state: state.map(String::from),
     };
-    let (shell, cx) =
-        cx.add_window_view(move |window, cx| Shell::new(env, PageId::FirstRun, window, cx));
+    let (shell, cx) = cx.add_window_view(move |window, cx| Shell::new(env, page, window, cx));
     cx.simulate_resize(size(px(1280.0), px(800.0)));
     settle(cx);
     Opened { shell, cx }
@@ -52,6 +67,20 @@ fn settle(cx: &mut VisualTestContext) {
 
 thread_local! {
     static CURRENT: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    static ASKS: std::cell::RefCell<Vec<desk_ui::manager::Ask>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Whether the window asked the app for the window of `target` on Containers.
+fn asked_for(target: &str) -> bool {
+    use desk_state::shell::{ConnId, ShellPage};
+    ASKS.with(|a| {
+        a.borrow().iter().any(|ask| {
+            *ask == desk_ui::manager::Ask::Open {
+                conn: ConnId::Target(desk_model::TargetId::new(target)),
+                page: Some(ShellPage::Containers),
+            }
+        })
+    })
 }
 
 fn find(id: &str) -> Option<test_id::Entry> {
@@ -90,14 +119,20 @@ fn target(o: &mut Opened) -> Option<String> {
 /// is kiri (the connection switcher names it).
 #[gpui::test]
 fn case_fr1_25_kiri_runs_the_app_opens_on_it_without_a_question(app: &mut TestAppContext) {
-    let mut o = open(app, "engines-kiri", None);
-    assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
-    assert_eq!(
-        target(&mut o).as_deref(),
-        Some("docker/unix:///Users/name/.kiri/run/docker.sock")
+    let _o = open(app, "engines-kiri", None);
+    assert!(
+        asked_for(KIRI),
+        "kiri's window is asked for: {:?}",
+        ASKS.with(|a| a.borrow().clone())
     );
+    let mut o = open_on(app, "engines-kiri", None, Some(KIRI), PageId::Containers);
+    assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
+    assert_eq!(target(&mut o).as_deref(), Some(KIRI));
     assert!(find("first-run.engines").is_none() && find("first-run.steps").is_none());
 }
+
+const KIRI: &str = "docker/unix:///Users/name/.kiri/run/docker.sock";
+const LINUX_KIRI: &str = "docker/unix:///home/quin/.kiri/run/docker.sock";
 
 /// Nothing runs: the Mac page is Swift's three steps, one green button (Start default), the other engines with names and hints, and
 /// no button that cannot do anything.
@@ -234,12 +269,17 @@ fn case_fr1_34_linux_lists_the_engines_and_starts_the_machine(app: &mut TestAppC
 /// Linux with kiri running: straight to Containers on kiri.
 #[gpui::test]
 fn case_fr1_35_linux_kiri_runs_the_app_opens_on_it(app: &mut TestAppContext) {
-    let mut o = open(app, "engines-kiri-linux", None);
-    assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
-    assert_eq!(
-        target(&mut o).as_deref(),
-        Some("docker/unix:///home/quin/.kiri/run/docker.sock")
+    let _o = open(app, "engines-kiri-linux", None);
+    assert!(asked_for(LINUX_KIRI));
+    let mut o = open_on(
+        app,
+        "engines-kiri-linux",
+        None,
+        Some(LINUX_KIRI),
+        PageId::Containers,
     );
+    assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
+    assert_eq!(target(&mut o).as_deref(), Some(LINUX_KIRI));
 }
 
 /// A message on the page shows (the toast), at the foot over the content.
@@ -408,13 +448,7 @@ fn case_fr2_08_after_start_default_the_toolbar_says_the_machine_runs(app: &mut T
     assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
     let engine = find("toolbar.engine").unwrap_or_else(|| panic!("{:?}", ids()));
     assert_eq!(engine.text, "default", "{engine:?}");
-    let here = if std::env::consts::OS == "macos" {
-        "This Mac"
-    } else {
-        "This computer"
-    };
-    assert_eq!(find("toolbar.connection").unwrap().text, here);
-    assert!(find("shell.switcher-line")
+    assert!(find("shell.connection-line")
         .unwrap()
         .text
         .starts_with("Colima · default"));
@@ -424,12 +458,11 @@ fn case_fr2_08_after_start_default_the_toolbar_says_the_machine_runs(app: &mut T
 /// Containers with no question, no picker and no Start to press.
 #[gpui::test]
 fn case_set_65_the_owners_four_sockets_open_on_the_running_kiri(app: &mut TestAppContext) {
-    let mut o = open(app, "engines-kiri", None);
+    let _o = open(app, "engines-kiri", None);
+    assert!(asked_for(KIRI));
+    let mut o = open_on(app, "engines-kiri", None, Some(KIRI), PageId::Containers);
     assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
-    assert_eq!(
-        target(&mut o).as_deref(),
-        Some("docker/unix:///Users/name/.kiri/run/docker.sock")
-    );
+    assert_eq!(target(&mut o).as_deref(), Some(KIRI));
     for gone in ["first-run.engines", "first-run.steps", "first-run.start"] {
         assert!(find(gone).is_none(), "{gone} in {:?}", ids());
     }
@@ -446,6 +479,15 @@ fn no_colima_with_arcbox_down() -> World {
 }
 
 fn open_world<'a>(cx: &'a mut TestAppContext, world: World) -> Opened<'a> {
+    open_world_on(cx, world, None, PageId::FirstRun)
+}
+
+fn open_world_on<'a>(
+    cx: &'a mut TestAppContext,
+    world: World,
+    target: Option<&str>,
+    page: PageId,
+) -> Opened<'a> {
     test_id::enable();
     cx.executor().allow_parking();
     cx.update(|cx| {
@@ -459,11 +501,10 @@ fn open_world<'a>(cx: &'a mut TestAppContext, world: World) -> Opened<'a> {
             name: world.name().to_string(),
             summary: world.summary(),
         },
-        target: None,
+        target: target.map(String::from),
         state: None,
     };
-    let (shell, cx) =
-        cx.add_window_view(move |window, cx| Shell::new(env, PageId::FirstRun, window, cx));
+    let (shell, cx) = cx.add_window_view(move |window, cx| Shell::new(env, page, window, cx));
     cx.simulate_resize(size(px(1280.0), px(800.0)));
     settle(cx);
     Opened { shell, cx }
@@ -473,13 +514,22 @@ fn open_world<'a>(cx: &'a mut TestAppContext, world: World) -> Opened<'a> {
 /// "arcbox is not running. Open arcbox, then Try Again.", never on "Colima is not installed"; the switcher names no Docker.
 #[gpui::test]
 fn case_set_57_skip_with_no_colima_lands_on_the_engine_that_does_not_run(app: &mut TestAppContext) {
+    // Colima's window stays Colima's: Skip lands on its Containers, which says Colima is not installed (ia-S06, ia-S17); arcbox is a
+    // connection of its own, and its window says it is not running.
+    let arcbox = "docker/unix:///Users/name/.arcbox/run/docker.sock";
     let mut o = open_world(app, no_colima_with_arcbox_down());
     click(o.cx, "first-run.skip");
     assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
-    assert_eq!(
-        target(&mut o).as_deref(),
-        Some("docker/unix:///Users/name/.arcbox/run/docker.sock")
+    assert_eq!(target(&mut o), None);
+    assert!(find("containers.no-colima").is_some(), "{:?}", ids());
+    let mut o = open_world_on(
+        app,
+        no_colima_with_arcbox_down(),
+        Some(arcbox),
+        PageId::Containers,
     );
+    assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
+    assert_eq!(target(&mut o).as_deref(), Some(arcbox));
     let off = find("containers.engine-off").unwrap_or_else(|| panic!("{:?}", ids()));
     assert_eq!(off.text, "arcbox is not running");
     assert!(
@@ -487,7 +537,7 @@ fn case_set_57_skip_with_no_colima_lands_on_the_engine_that_does_not_run(app: &m
         "Try Again: {:?}",
         ids()
     );
-    let line = find("shell.switcher-line").unwrap().text;
+    let line = find("shell.connection-line").unwrap().text;
     assert!(
         !line.contains("Docker") && !line.contains("Colima"),
         "{line}"
@@ -518,10 +568,13 @@ fn case_set_57_skip_with_no_colima_and_no_engine_keeps_the_not_installed_page(
 /// own name, not "Docker · not Colima".
 #[gpui::test]
 fn case_set_65_the_switcher_button_names_kiri(app: &mut TestAppContext) {
-    for world in ["engines-kiri", "engines-kiri-linux"] {
-        let o = open(app, world, None);
+    // kiri's own window: its head names kiri, with its Docker (ia-S02, ia-S09).
+    for (world, kiri) in [("engines-kiri", KIRI), ("engines-kiri-linux", LINUX_KIRI)] {
+        let o = open_on(app, world, None, Some(kiri), PageId::Containers);
         let _ = &o.shell;
-        let line = find("shell.switcher-line").unwrap_or_else(|| panic!("{world}: {:?}", ids()));
-        assert_eq!(line.text, "kiri", "{world}");
+        let name = find("shell.connection-name").unwrap_or_else(|| panic!("{world}: {:?}", ids()));
+        assert_eq!(name.text, "kiri", "{world}");
+        let line = find("shell.connection-line").unwrap();
+        assert!(!line.text.contains("Colima"), "{world}: {}", line.text);
     }
 }

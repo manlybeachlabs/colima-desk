@@ -169,13 +169,27 @@ fn case_shell_91_view_adding_a_host_puts_a_row_in_the_sidebar(cx: &mut TestAppCo
     });
     settle(cx);
     assert_eq!(page_of(&shell, cx), PageId::Connections, "the page stays");
-    // The switcher's popover lists it too.
-    shell.update(cx, |s, cx| s.act(ShellAction::SwitcherTapped, cx));
-    settle(cx);
-    assert!(
-        find("shell.switcher.deploy-10-0-0-9").is_some(),
-        "a row in the switcher's popover"
-    );
+    // The window's list has it too (the Connection Manager lists it; this window stays Colima's).
+    shell.read_with(cx, |s, _| {
+        assert!(s
+            .root()
+            .shell
+            .all_connections()
+            .iter()
+            .any(|r| r.name == "deploy@10.0.0.9" || r.name.contains("10.0.0.9")));
+    });
+}
+
+/// Shows a page: its sidebar row when the connection has it, else as a key or a jump would (ia-S18, ia-S25).
+fn go(shell: &Entity<Shell>, cx: &mut VisualTestContext, row: &str) {
+    let id = format!("sidebar.{row}");
+    if find(&id).is_some() {
+        click_row(cx, &id);
+    } else {
+        let page = PageId::from_id(row).unwrap();
+        cx.update(|window, cx| shell.update(cx, |s, cx| s.show(page, window, cx)));
+        settle(cx);
+    }
 }
 
 /// Clicks the sidebar row `id` in the middle.
@@ -232,7 +246,7 @@ fn case_shell_92_view_every_row_opens_and_a_page_the_host_cannot_show_says_why(
             "Install Colima on prod-1…",
         ),
     ] {
-        click_row(cx, &format!("sidebar.{row}"));
+        go(&shell, cx, row);
         assert_eq!(page_of(&shell, cx), page, "{row} opens");
         assert_eq!(
             target_of(&shell, cx),
@@ -260,6 +274,7 @@ fn case_shell_92_view_every_row_opens_and_a_page_the_host_cannot_show_says_why(
         );
     }
     // A chord opens it the same way (Ctrl+7 is Machines).
+    click_row(cx, "sidebar.containers");
     press(cx, &chord("1"));
     assert_eq!(page_of(&shell, cx), PageId::Containers);
     assert!(
@@ -269,14 +284,9 @@ fn case_shell_92_view_every_row_opens_and_a_page_the_host_cannot_show_says_why(
     press(cx, &chord("7"));
     assert_eq!(page_of(&shell, cx), PageId::Machines);
     assert!(find("machines.notice.no-colima").is_some());
-    // Machines without Colima is the install page (ux1-design O2: Copy Commands, Check Again, Install Colima). The switcher still opens
-    // the list of connections from it, and the page stays.
-    assert!(find("shell.switcher.prod-1").is_none(), "the list is shut");
-    click_row(cx, "shell.switcher");
-    assert!(
-        find("shell.switcher.prod-1").is_some(),
-        "the switcher opens the list of connections"
-    );
+    // Machines without Colima is the install page (ux1-design O2: Copy Commands, Check Again, Install Colima); the head still names
+    // the window's connection (ia-S09).
+    assert!(find("shell.connection").is_some_and(|h| h.text.starts_with("prod-1")));
     assert_eq!(page_of(&shell, cx), PageId::Machines, "and the page stays");
 }
 
@@ -295,7 +305,7 @@ fn case_shell_92_view_a_colima_machine_on_linux_shows_every_page_without_a_notic
         ("pods", PageId::Pods, "page.pods"),
         ("services", PageId::Services, "page.services"),
     ] {
-        click_row(cx, &format!("sidebar.{row}"));
+        go(&shell, cx, row);
         assert_eq!(page_of(&shell, cx), page, "{row} opens");
         assert_eq!(target_of(&shell, cx), target, "the target stays");
         assert!(find(id).is_some(), "the page {id}");
@@ -306,8 +316,8 @@ fn case_shell_92_view_a_colima_machine_on_linux_shows_every_page_without_a_notic
     }
 }
 
-/// CASE-SHELL-92 (O4) on the Linux remote world: the same pages on an SSH host open with their notices, and going back to a Colima
-/// machine from "Switch host" shows the real page.
+/// CASE-SHELL-92 (O4) on the Linux remote world: the same pages on an SSH host open with their notices, and a Colima machine is not
+/// this window's to choose (ia-S06).
 #[gpui::test]
 fn case_shell_92_view_a_linux_host_on_ssh_opens_every_page_with_a_notice(cx: &mut TestAppContext) {
     let Opened { shell, cx, .. } = open(
@@ -328,20 +338,20 @@ fn case_shell_92_view_a_linux_host_on_ssh_opens_every_page_with_a_notice(cx: &mu
             "services.notice.no-kubernetes",
         ),
     ] {
-        click_row(cx, &format!("sidebar.{row}"));
+        go(&shell, cx, row);
         assert_eq!(page_of(&shell, cx), page, "{row} opens");
         assert_eq!(target_of(&shell, cx), target, "the target stays");
         assert!(find(id).is_some(), "the notice {id}");
     }
-    // Choosing a Colima machine while a notice is up brings the page itself, with no second click.
-    click_row(cx, "sidebar.machines");
+    // A Colima machine is not this window's (ia-S06): choosing one changes nothing here, and the notice stays.
+    go(&shell, cx, "machines");
     shell.update(cx, |s, cx| {
         s.act(ShellAction::SelectTarget(TargetId::colima("default")), cx)
     });
     settle(cx);
     assert_eq!(page_of(&shell, cx), PageId::Machines);
-    assert!(find("machines.notice.no-colima").is_none());
-    assert!(find("page.machines").is_some());
+    assert_eq!(target_of(&shell, cx), target);
+    assert!(find("machines.notice.no-colima").is_some());
 }
 
 /// CASE-SHELL-92 (O4): the window starts on a page the host cannot show (`--page machines --target prod-1`): the notice is there and
@@ -450,20 +460,13 @@ fn case_shell_94_view_a_chord_after_a_chord_works_from_the_containers_list(
     }
 }
 
-/// CASE-SHELL-95 (N15): the Connections page has the connection switcher, as every other page does (it is the window's, not the
-/// page's toolbar).
+/// CASE-SHELL-95 (N15, ia-S09): the Connections page has the window's head, as every other page does (it is the window's, not the
+/// page's).
 #[gpui::test]
 fn case_shell_95_view_the_connections_page_has_the_connection_switcher(cx: &mut TestAppContext) {
-    let Opened { cx, .. } = open(cx, PageId::Connections, "remote", None);
-    let chip = find("shell.switcher").expect("the switcher is on the Connections page");
-    assert!(chip.text.starts_with("This "), "{}", chip.text);
-    // It opens the popover.
-    cx.simulate_click(
-        gpui::point(px(chip.x + chip.w / 2.0), px(chip.y + chip.h / 2.0)),
-        gpui::Modifiers::none(),
-    );
-    settle(cx);
-    assert!(find("shell.switcher-menu").is_some());
+    let Opened { .. } = open(cx, PageId::Connections, "remote", None);
+    let head = find("shell.connection").expect("the head is on the Connections page");
+    assert!(head.text.starts_with("Colima on this "), "{}", head.text);
 }
 
 /// CASE-SHELL-97 (O5): the window's title is the page and the app's name, and follows the page.
@@ -472,14 +475,20 @@ fn case_shell_97_view_the_window_title_follows_the_page(cx: &mut TestAppContext)
     let Opened { shell, cx, .. } = open(cx, PageId::Containers, "busy-20", None);
     let title =
         |cx: &mut VisualTestContext| shell.read_with(cx, |s, _| s.window_title().to_string());
-    assert_eq!(title(cx), "Containers — Colima Desk");
+    // ia-S08: the connection, then the page.
+    let computer = if castle_kit::key_chord::Platform::current().is_mac() {
+        "Colima on this Mac"
+    } else {
+        "Colima on this computer"
+    };
+    assert_eq!(title(cx), format!("{computer} — Containers"));
     press(cx, &chord("3"));
-    assert_eq!(title(cx), "Images — Colima Desk");
+    assert_eq!(title(cx), format!("{computer} — Images"));
     press(cx, &chord("8"));
-    assert_eq!(title(cx), "Activity Monitor — Colima Desk");
+    assert_eq!(title(cx), format!("{computer} — Activity Monitor"));
     // A page that shows a notice is still the page the person opened.
     press(cx, &chord("5"));
-    assert_eq!(title(cx), "Pods — Colima Desk");
+    assert_eq!(title(cx), format!("{computer} — Pods"));
 }
 
 /// CASE-SHELL-98 (O4, owner picture 01): the Commands page of a host with no Colima installed offers Install Colima, which opens the

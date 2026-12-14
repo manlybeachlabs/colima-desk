@@ -244,6 +244,10 @@ impl ConnectionsView {
                 // First run's "Add a Remote Host…" opens this page on its Add connection sheet (shell-S69).
                 if env.toolbar.open_add_asked() {
                     view.open_add(window, cx);
+                    // An address typed in the manager's search starts the SSH tab (ia-S31).
+                    if let Some(address) = env.toolbar.add_address() {
+                        view.typed.set_value(&address, window, cx);
+                    }
                 }
             }
         }
@@ -490,6 +494,22 @@ fn is_ssh(row: &ConnectionStatus) -> bool {
 
 impl Render for ConnectionsView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // In the Connection Manager only the Add connection sheet is drawn, over the manager (ia-S35); it tells the manager when it goes.
+        if self.toolbar.sheet_only() {
+            if !self.state.sheet.is_presented() {
+                self.toolbar.close_sheet(cx);
+            }
+            return div()
+                .size_full()
+                .children(self.sheets(window, cx))
+                .into_any_element();
+        }
+        self.render_page(window, cx).into_any_element()
+    }
+}
+
+impl ConnectionsView {
+    fn render_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let me = cx.entity();
         let body: AnyElement = match &self.state.load {

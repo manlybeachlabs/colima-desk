@@ -1,6 +1,7 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
 //! The Mac's menu bar: the app menu (About, Check for Updates…, Settings… ⌘,, Services, Hide, Quit ⌘Q), File (New Container… ⌘N, Open in
-//! New Window ⌘I, Migrate from Docker Desktop…, Close Window ⌘W), Edit, View (the pages with their keys, the sidebar, the switcher),
+//! New Window ⌘I, Connection Manager ⇧⌘1, Open Connection… ⇧⌘K, Migrate from Docker Desktop…, Close Window ⌘W), Edit, View (the pages
+//! with their keys, the sidebar),
 //! Machine and Container (acting on the selected row, greyed when none: `desk_ui::shell::page_menu`) and Window (Minimize, Zoom), as the
 //! Swift app has them (`Sources/ColimaDesk/RootMenus.swift`, `Sources/FeatureShell/Commands.swift`).
 //!
@@ -16,7 +17,7 @@ use castle_kit::key_chord::{KeyChord, Platform};
 use desk_state::help::HelpItem;
 use desk_state::shell::ShellPage;
 use desk_ui::shell::page_menu::{self, PageCommand};
-use desk_ui::shell::{page_chord, settings_chord, sidebar_chord, switcher_chord, Command, Shell};
+use desk_ui::shell::{page_chord, settings_chord, sidebar_chord, Command, Shell};
 use desk_ui::PageId;
 use gpui::{
     actions, Action, App, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType, WindowHandle,
@@ -38,7 +39,8 @@ actions!(
         MinimizeWindow,
         ZoomWindow,
         ToggleSidebar,
-        OpenSwitcher,
+        OpenConnectionManager,
+        OpenConnection,
         ShowContainers,
         ShowVolumes,
         ShowImages,
@@ -115,7 +117,9 @@ fn chords() -> Vec<(Box<dyn gpui::Action>, KeyChord)> {
         (Box::new(CloseWindow), KeyChord::cmd("w")),
         (Box::new(MinimizeWindow), KeyChord::cmd("m")),
         (Box::new(ToggleSidebar), sidebar_chord(Platform::current())),
-        (Box::new(OpenSwitcher), switcher_chord()),
+        // ia-S39: both open the Connection Manager.
+        (Box::new(OpenConnectionManager), KeyChord::cmd("1").shift()),
+        (Box::new(OpenConnection), KeyChord::cmd("k").shift()),
         // Colima Desk Help is ⌘? (the Swift app's key).
         (Box::new(HelpColimaDesk), KeyChord::cmd("?")),
     ];
@@ -159,6 +163,9 @@ pub fn menus() -> Vec<Menu> {
             page_item(PageCommand::PruneNetworks),
             MenuItem::action("Open in New Window", OpenInNewWindow),
             MenuItem::separator(),
+            MenuItem::action("Connection Manager", OpenConnectionManager),
+            MenuItem::action("Open Connection…", OpenConnection),
+            MenuItem::separator(),
             // Opens the Migrate from Docker Desktop sheet over the window in front (`Shell::run_command`).
             MenuItem::action("Migrate from Docker Desktop…", MigrateFromDockerDesktop),
             MenuItem::separator(),
@@ -176,7 +183,6 @@ pub fn menus() -> Vec<Menu> {
         Menu::new("View").items(
             [MenuItem::action("Toggle Sidebar", ToggleSidebar)]
                 .into_iter()
-                .chain([MenuItem::action("Switch Connection…", OpenSwitcher)])
                 .chain([MenuItem::separator()])
                 .chain(view_pages),
         ),
@@ -310,7 +316,14 @@ pub fn install(ctl: &Rc<Ctl>, cx: &mut App) {
         }};
     }
     command!(ToggleSidebar, Command::ToggleSidebar);
-    command!(OpenSwitcher, Command::OpenSwitcher);
+    for open in [0, 1] {
+        let ctl = ctl.clone();
+        if open == 0 {
+            cx.on_action(move |_: &OpenConnectionManager, cx: &mut App| ctl.open_manager(cx));
+        } else {
+            cx.on_action(move |_: &OpenConnection, cx: &mut App| ctl.open_manager(cx));
+        }
+    }
     command!(OpenInNewWindow, Command::OpenInNewWindow);
     command!(MigrateFromDockerDesktop, Command::MigrateFromDockerDesktop);
 

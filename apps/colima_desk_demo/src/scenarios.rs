@@ -196,6 +196,19 @@ pub const SCENARIOS: &[Scenario] = &[
     s("many-connections", Connections, "54 connections",
       "46 SSH and TLS hosts, 5 clusters in 9 tags, 3 unreachable, 3 favourites.",
       None, Some("busy-54-linux"), ConnectionsPage),
+    // The Connection Manager's own (docs/spec-connections-ia.md ia-S40): each starts on the manager.
+    s("first-run-empty", Connections, "First run on an empty computer",
+      "Nothing to run containers with: the Connection Manager offers its three ways in.",
+      Some("no-colima"), Some("no-colima-linux"), FirstRun),
+    s("docker-desktop-only", Connections, "Docker Desktop, no Colima",
+      "Docker Desktop runs and Colima is not installed: the manager finds Docker Desktop and offers to add it.",
+      Some("desktop-only"), Some("desktop-only-linux"), Containers),
+    s("orbstack-and-colima", Connections, "OrbStack and two Colima machines",
+      "OrbStack runs beside Colima's default (running) and work (stopped).",
+      Some("orbstack-colima"), Some("orbstack-colima-linux"), Containers),
+    s("remote-sign-in", Connections, "A remote host and a cluster to sign in to",
+      "SSH hosts and clusters; gke-prod's sign-in has expired and its row has Sign in.",
+      Some("remote"), Some("remote-linux"), ConnectionsPage),
     s("migrate", Migrate, "Docker Desktop running",
       "4 images, 2 volumes and 3 containers to copy. Open File > Migrate from Docker Desktop…",
       Some("migrate"), None, Containers),
@@ -267,5 +280,24 @@ mod tests {
         }
         assert!(find("migrate", Host::Linux).is_none());
         assert!(find("apt", Host::Mac).is_none());
+    }
+
+    /// CASE-DEMO-06 (demo-S09): the Connection Manager's four scenarios are offered on both systems, each on a world of its own kind.
+    #[test]
+    fn case_demo_06_the_connection_manager_scenarios_are_offered_on_both_hosts() {
+        for host in [Host::Mac, Host::Linux] {
+            for (id, world) in [
+                ("first-run-empty", "no-colima"),
+                ("docker-desktop-only", "desktop-only"),
+                ("orbstack-and-colima", "orbstack-colima"),
+                ("remote-sign-in", "remote"),
+            ] {
+                let s = find(id, host).unwrap_or_else(|| panic!("{id} on {host:?}"));
+                assert!(
+                    s.world(host).unwrap().starts_with(world),
+                    "{id} on {host:?}"
+                );
+            }
+        }
     }
 }

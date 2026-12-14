@@ -185,22 +185,15 @@ fn case_skel_12_an_effect_copies_to_the_clipboard_through_the_host_client(cx: &m
     assert_eq!(copied.as_deref(), Some("shop-web-1"));
 }
 
+/// The other machine of Colima's window (a window shows one connection, ia-S06: the second target is the second machine).
 fn second_target(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> desk_model::TargetId {
     let now = shell.read_with(cx, |s, _| s.target());
     shell.read_with(cx, |s, _| {
         s.state()
-            .targets
-            .iter()
+            .computer_engines()
             .map(|t| t.connection.id())
-            .find(|id| Some(id) != now.as_ref() && id.as_str().starts_with("docker/"))
-            .or_else(|| {
-                s.state()
-                    .targets
-                    .iter()
-                    .map(|t| t.connection.id())
-                    .find(|id| Some(id) != now.as_ref())
-            })
-            .expect("the world has a second target")
+            .find(|id| Some(id) != now.as_ref())
+            .expect("the world has a second machine")
     })
 }
 

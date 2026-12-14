@@ -20,27 +20,18 @@ pub enum Command {
     Help(desk_state::help::HelpItem),
     /// File > Migrate from Docker Desktop… (the Mac's menu; no chord).
     MigrateFromDockerDesktop,
-    /// Open the connection switcher (⌘⇧O; Ctrl+Shift+O elsewhere), shell-S77.
-    OpenSwitcher,
-    /// Choose the n-th connection of the switcher's list, 1 to 9 (⌃⌘n; Ctrl+Shift+n elsewhere), shell-S78.
-    Host(u8),
+    /// Open the Connection Manager (ia-S10, ia-S39): ⇧⌘1 and ⇧⌘K (Ctrl+Shift+1 and Ctrl+Shift+K elsewhere), and the switcher's old
+    /// ⌘⇧O (Ctrl+Shift+O).
+    OpenManager,
 }
 
-/// The chord that opens the switcher: ⌘⇧O on the Mac, Ctrl+Shift+O elsewhere (Tower's Open Quickly, Xcode's).
-pub fn switcher_chord() -> KeyChord {
-    KeyChord::cmd("o").shift()
-}
-
-/// The chord of the n-th connection: ⌃⌘n on the Mac, Ctrl+Shift+n elsewhere. Not ⌘n or Ctrl+n, which are the pages, and not ⌘⇧n, which
-/// are the Mac's screenshots. It is matched on the digit with Shift held, or the US symbol on that key (`!` for 1): `KeyChord::matches`
-/// reads a shifted US symbol as its key plus Shift, so a US and an AZERTY layout both reach it.
-pub fn host_chord(n: u8, platform: Platform) -> KeyChord {
-    let key = n.to_string();
-    if platform.is_mac() {
-        KeyChord::new(&key, Mods::CTRL_CMD)
-    } else {
-        KeyChord::new(&key, Mods::CTRL_SHIFT)
-    }
+/// The chords that open the Connection Manager: "Connection Manager" ⇧⌘1, "Open Connection…" ⇧⌘K, and ⌘⇧O kept from the switcher.
+pub fn manager_chords() -> [KeyChord; 3] {
+    [
+        KeyChord::cmd("1").shift(),
+        KeyChord::cmd("k").shift(),
+        KeyChord::cmd("o").shift(),
+    ]
 }
 
 pub fn sidebar_chord(platform: Platform) -> KeyChord {
@@ -74,9 +65,8 @@ pub fn all(platform: Platform) -> Vec<(KeyChord, Command)> {
         .collect();
     list.push((sidebar_chord(platform), Command::ToggleSidebar));
     list.push((KeyChord::cmd("i"), Command::OpenInNewWindow));
-    list.push((switcher_chord(), Command::OpenSwitcher));
-    for n in 1..=9u8 {
-        list.push((host_chord(n, platform), Command::Host(n)));
+    for chord in manager_chords() {
+        list.push((chord, Command::OpenManager));
     }
     list
 }
@@ -86,25 +76,6 @@ pub fn command_for(keystroke: &Keystroke, platform: Platform) -> Option<Command>
         .into_iter()
         .find(|(chord, _)| chord.matches(keystroke, platform))
         .map(|(_, c)| c)
-        .or_else(|| host_by_layout_symbol(keystroke, platform))
-}
-
-/// What Shift+digit types on the common layouts other than the US one, for the symbols that no other chord of the window uses: GPUI
-/// reports the typed symbol as the key and drops the Shift (`third_party/gpui-pre`'s Linux `keystroke_from_xkb`; it exposes no physical
-/// key code), so Ctrl+Shift+2 on a UK, German, Spanish or Nordic keyboard arrives as Ctrl and `"`, and on a UK one Ctrl+Shift+3 as Ctrl
-/// and `£`. The US symbols (`!` for 1 …) are read by [`KeyChord::matches`]. A layout where Shift+digit types a digit (AZERTY) cannot be told
-/// from Ctrl+digit, the page: it has no direct host chords, the switcher's popover and Ctrl+Shift+O stay.
-const LAYOUT_SHIFTED_DIGITS: [(&str, u8); 4] = [("\"", 2), ("£", 3), ("§", 3), ("¤", 4)];
-
-fn host_by_layout_symbol(keystroke: &Keystroke, platform: Platform) -> Option<Command> {
-    let m = keystroke.modifiers;
-    if platform.is_mac() || !m.control || m.alt || m.platform {
-        return None;
-    }
-    LAYOUT_SHIFTED_DIGITS
-        .iter()
-        .find(|(symbol, _)| keystroke.key == *symbol)
-        .map(|(_, n)| Command::Host(*n))
 }
 
 /// Linux keys a desktop keeps for itself; no chord of the window may be one of them.

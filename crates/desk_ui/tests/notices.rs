@@ -73,6 +73,19 @@ fn click(cx: &mut VisualTestContext, id: &str) {
     settle(cx);
 }
 
+/// Shows a page: its sidebar row when the connection has it, else as a key or a jump would (ia-S18, ia-S25: a page the connection does
+/// not have has no row, and still opens with its notice).
+fn go(shell: &Entity<Shell>, cx: &mut VisualTestContext, row: &str) {
+    let id = format!("sidebar.{row}");
+    if find(&id).is_some() {
+        click(cx, &id);
+    } else {
+        let page = PageId::from_id(row).unwrap();
+        cx.update(|window, cx| shell.update(cx, |s, cx| s.show(page, window, cx)));
+        settle(cx);
+    }
+}
+
 fn page_of(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> PageId {
     shell.read_with(cx, |s, _| s.page())
 }
@@ -100,11 +113,11 @@ fn notices_s01_a_docker_page_on_a_cluster_says_it_has_no_docker(app: &mut TestAp
         ("volumes", PageId::Volumes, "volumes.notice.no-docker"),
         ("networks", PageId::Networks, "networks.notice.no-docker"),
     ] {
-        click(cx, &format!("sidebar.{row}"));
+        go(&shell, cx, row);
         assert_eq!(page_of(&shell, cx), page, "{row} opens");
         assert_eq!(text(id), "eks-staging has no Docker");
     }
-    click(cx, "sidebar.containers");
+    go(&shell, cx, "containers");
     click(cx, "containers.notice.primary");
     assert_eq!(page_of(&shell, cx), PageId::Pods, "Show Pods opens Pods");
     assert_eq!(
@@ -131,7 +144,7 @@ fn notices_s02_pods_on_a_host_without_colima_offers_install_switch_and_add(
     assert_eq!(text("pods.notice.tertiary"), "Add a Cluster…");
     assert!(text("pods.notice.foot").starts_with("prod-1 runs Docker without Colima."));
     // Services says the same in its own ids.
-    click(cx, "sidebar.services");
+    go(&shell, cx, "services");
     assert_eq!(page_of(&shell, cx), PageId::Services);
     assert_eq!(text("services.notice.primary"), "Install Colima on prod-1…");
     click(cx, "services.notice.primary");
@@ -183,11 +196,10 @@ fn notices_s05_commands_on_an_ssh_host_shows_the_context_commands(app: &mut Test
         Some(TargetId::new(PROD)),
         "nothing changes target"
     );
-    // The link chooses this computer and the page stays Commands: the real page is there, with no notice.
+    // The link asks for Colima's window on Commands (ia-S07); this window stays prod-1's.
     click(cx, "commands.notice.link");
     assert_eq!(page_of(&shell, cx), PageId::Commands);
-    assert_eq!(target_of(&shell, cx), Some(TargetId::colima("default")));
-    assert!(find("commands.notice.ssh-host").is_none());
+    assert_eq!(target_of(&shell, cx), Some(TargetId::new(PROD)));
 }
 
 /// notices-S07: Commands on a cluster gives the kubectl line.
@@ -214,7 +226,7 @@ fn notices_s08_every_page_opens_with_a_notice_on_an_ssh_host(app: &mut TestAppCo
         ("commands", PageId::Commands),
         ("monitor", PageId::Monitor),
     ] {
-        click(cx, &format!("sidebar.{row}"));
+        go(&shell, cx, row);
         assert_eq!(page_of(&shell, cx), page, "{row} opens");
         assert_eq!(target_of(&shell, cx), Some(TargetId::new(PROD)));
     }

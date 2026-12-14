@@ -321,11 +321,9 @@ fn case_ia_07_the_picker_lists_only_colima_machines() {
     let names: Vec<String> = s.computer_engines().map(shell::engine_name).collect();
     assert_eq!(names, ["default", "work"]);
     // A local engine, a host or a cluster window: no machine is its target.
-    for conn in [ConnId::Target(kiri())] {
-        let s = window("engines-picker", conn);
-        assert_eq!(s.picked_machine(), None);
-        assert_eq!(s.conn_kind(), ConnKind::Local);
-    }
+    let s = window("engines-picker", ConnId::Target(kiri()));
+    assert_eq!(s.picked_machine(), None);
+    assert_eq!(s.conn_kind(), ConnKind::Local);
     let s = window("remote", ConnId::Target(ssh()));
     assert_eq!(s.picked_machine(), None);
 }

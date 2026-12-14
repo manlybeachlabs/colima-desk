@@ -40,6 +40,7 @@ serde.workspace = true
 futures-lite.workspace = true
 
 [dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
 castle_xrun = { path = "../../crates/castle_xrun" }
 tempfile.workspace = true
 zbus.workspace = true

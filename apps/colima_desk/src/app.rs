@@ -1,13 +1,15 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
-//! The app's windows: the one main window (opened again from the tray after it was closed, or brought forward by a second launch) and
-//! what the tray, the launcher panel and the alerts ask of it. Shared by the live app and the fake-world demo.
+//! The app's windows: one window per connection (docs/spec-connections-ia.md ia-S06, ia-S07), the Connection Manager (at most one), and
+//! what the tray, the launcher panel and the alerts ask of them. Shared by the live app and the fake-world demo.
 
 use crate::tray_host::Availability;
 use desk_core::backend::Backend;
 use desk_state::menubar::HostCommand;
+use desk_state::shell::ConnId;
+use desk_ui::manager::{Ask, ManagerEnv, ManagerView};
 use desk_ui::settings::SettingsView;
 use desk_ui::{Shell, ShellEnv};
-use gpui::{prelude::*, px, size, App, Bounds, Pixels, WindowHandle};
+use gpui::{prelude::*, px, size, AnyWindowHandle, App, Bounds, Pixels, WindowHandle};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -26,7 +28,14 @@ pub struct Ctl {
     pub tray: Rc<Cell<Availability>>,
     /// What must live as long as the app (the tray host).
     pub keep: RefCell<Vec<Box<dyn std::any::Any>>>,
+    /// The connection window opened or brought forward last (the tray's Open and the menus act on it).
     pub main: RefCell<Option<WindowHandle<Shell>>>,
+    /// Every connection's window, by its connection: opening one again brings it forward (ia-S07).
+    pub mains: RefCell<Vec<(ConnId, WindowHandle<Shell>)>>,
+    /// The Connection Manager, at most one (ia-S26).
+    pub manager: RefCell<Option<WindowHandle<ManagerView>>>,
+    /// The window the test driver's socket acts on: the one opened or brought forward last.
+    pub driven: Rc<RefCell<Option<AnyWindowHandle>>>,
     /// The Settings window, where Settings is a window of its own (the Mac); at most one.
     pub settings: RefCell<Option<WindowHandle<SettingsView>>>,
     /// The live backend, told when no window is open (it polls slower then). `None` on the fake world.
@@ -54,6 +63,9 @@ impl Ctl {
             tray: Rc::new(Cell::new(Availability::Unknown)),
             keep: RefCell::new(vec![]),
             main: RefCell::new(None),
+            mains: RefCell::new(vec![]),
+            manager: RefCell::new(None),
+            driven: Rc::new(RefCell::new(None)),
             settings: RefCell::new(None),
             backend,
             on_window: RefCell::new(None),
@@ -61,13 +73,190 @@ impl Ctl {
         })
     }
 
-    /// The main window, when it is open.
+    /// The connection window in use, when one is open: the last one opened or brought forward, else any that is open.
     pub fn main_window(&self, cx: &mut App) -> Option<WindowHandle<Shell>> {
-        let handle = (*self.main.borrow())?;
+        let open = |h: &WindowHandle<Shell>, cx: &App| {
+            cx.windows().iter().any(|w| w.window_id() == h.window_id())
+        };
+        if let Some(handle) = *self.main.borrow() {
+            if open(&handle, cx) {
+                return Some(handle);
+            }
+        }
+        self.mains
+            .borrow()
+            .iter()
+            .rev()
+            .map(|(_, h)| *h)
+            .find(|h| open(h, cx))
+    }
+
+    /// The window of `conn`, when it is open.
+    pub fn window_of(&self, conn: &ConnId, cx: &App) -> Option<WindowHandle<Shell>> {
+        let handle = self
+            .mains
+            .borrow()
+            .iter()
+            .find(|(c, _)| c == conn)
+            .map(|(_, h)| *h)?;
         cx.windows()
             .iter()
             .any(|w| w.window_id() == handle.window_id())
             .then_some(handle)
+    }
+
+    /// The Connection Manager, when it is open.
+    pub fn manager_window(&self, cx: &App) -> Option<WindowHandle<ManagerView>> {
+        let handle = (*self.manager.borrow())?;
+        cx.windows()
+            .iter()
+            .any(|w| w.window_id() == handle.window_id())
+            .then_some(handle)
+    }
+
+    /// What a window asks of the app (desk_ui's `ConnectionOpener`).
+    pub fn ask(self: &Rc<Self>, ask: Ask, cx: &mut App) {
+        match ask {
+            Ask::Manager => self.open_manager(cx),
+            Ask::Open { conn, page } => {
+                let page = page.and_then(|p| desk_ui::PageId::from_id(p.id()));
+                self.open_connection(conn, page, cx)
+            }
+        }
+    }
+
+    /// Opens the Connection Manager, or brings it forward (ia-S26: at most one).
+    pub fn open_manager(self: &Rc<Self>, cx: &mut App) {
+        if let Some(handle) = self.manager_window(cx) {
+            if handle
+                .update(cx, |_, window, _| window.activate_window())
+                .is_ok()
+            {
+                *self.driven.borrow_mut() = Some(handle.into());
+                cx.activate(true);
+                return;
+            }
+        }
+        let env = self.env.borrow().clone();
+        let menv = ManagerEnv {
+            clients: env.clients.clone(),
+            world: env.world.clone(),
+        };
+        let (w, h) = desk_ui::manager::WINDOW_SIZE;
+        let bounds = self
+            .next_bounds
+            .take()
+            .map(|b| {
+                let c = b.center();
+                Bounds::new(
+                    gpui::point(c.x - px(w / 2.0), c.y - px(h / 2.0)),
+                    size(px(w), px(h)),
+                )
+            })
+            .unwrap_or_else(|| Bounds::centered(None, size(px(w), px(h)), cx));
+        let options = desk_ui::main_window_options(bounds, &desk_ui::manager::window_title());
+        match cx.open_window(options, move |window, cx| {
+            cx.new(|cx| ManagerView::new(menv, window, cx))
+        }) {
+            Ok(handle) => {
+                *self.manager.borrow_mut() = Some(handle);
+                *self.driven.borrow_mut() = Some(handle.into());
+                desk_platform::host::set_dock_visible(true);
+                cx.activate(true);
+            }
+            Err(e) => eprintln!("colima_desk: the Connection Manager did not open: {e:#}"),
+        }
+    }
+
+    /// The start (ia-S38): a start that names a page, a target or a state opens that connection's window; else the manager, or the last
+    /// connection when the person unticked "Show this window when Colima Desk opens".
+    pub fn start(self: &Rc<Self>, direct: bool, cx: &mut App) {
+        if direct {
+            let conn = self.start_conn();
+            self.open_connection(conn, Some(self.page.get()), cx);
+            return;
+        }
+        let clients = self.env.borrow().clients.clone();
+        let ctl = self.clone();
+        cx.spawn(async move |cx| {
+            let settings = clients.settings.load().await.unwrap_or_default();
+            cx.update(
+                move |cx| match desk_state::manager::start_window(&settings) {
+                    desk_state::manager::StartWindow::Manager => ctl.open_manager(cx),
+                    desk_state::manager::StartWindow::Connection(conn) => {
+                        ctl.open_connection(conn, None, cx)
+                    }
+                },
+            );
+        })
+        .detach();
+    }
+
+    /// The connection of the start's `--target` (Colima on this computer without one).
+    fn start_conn(&self) -> ConnId {
+        self.env
+            .borrow()
+            .target
+            .as_deref()
+            .map(|t| ConnId::of_target(&desk_model::TargetId::new(t)))
+            .unwrap_or(ConnId::Computer)
+    }
+
+    /// Opens the window of `conn`, or brings it forward when it is open (ia-S07), on `page` when one is named. The choice is kept as
+    /// the last connection (ia-S38).
+    pub fn open_connection(
+        self: &Rc<Self>,
+        conn: ConnId,
+        page: Option<desk_ui::PageId>,
+        cx: &mut App,
+    ) {
+        if page == Some(desk_ui::PageId::Settings) && Self::settings_is_a_window(cx) {
+            self.open_settings(cx);
+            return;
+        }
+        self.remember(&conn, cx);
+        if let Some(handle) = self.window_of(&conn, cx) {
+            let shown = handle.update(cx, |shell, window, cx| {
+                if let Some(page) = page {
+                    shell.show(page, window, cx);
+                }
+                window.activate_window();
+            });
+            if shown.is_ok() {
+                *self.main.borrow_mut() = Some(handle);
+                *self.driven.borrow_mut() = Some(handle.into());
+                cx.activate(true);
+                return;
+            }
+        }
+        let mut env = self.env.borrow().clone();
+        // The start's `--target` and `--state` belong to the window the start opened; another connection's window starts plain.
+        let start_target = env
+            .target
+            .as_deref()
+            .map(desk_model::TargetId::new)
+            .filter(|t| ConnId::of_target(t) == conn);
+        env.target = match &conn {
+            ConnId::Target(id) => Some(id.as_str().to_string()),
+            ConnId::Computer => start_target.map(|t| t.as_str().to_string()),
+        };
+        if !self.mains.borrow().is_empty() || self.manager.borrow().is_some() {
+            env.state = None;
+        }
+        self.open_window(conn, env, page, cx);
+    }
+
+    fn remember(&self, conn: &ConnId, cx: &mut App) {
+        let clients = self.env.borrow().clients.clone();
+        let key = conn.key();
+        cx.background_spawn(async move {
+            let mut settings = clients.settings.load().await.unwrap_or_default();
+            if settings.last_connection.as_deref() != Some(key.as_str()) {
+                settings.last_connection = Some(key);
+                let _ = clients.settings.save(settings).await;
+            }
+        })
+        .detach();
     }
 
     /// Whether the person is looking at the main window now.
@@ -133,28 +322,56 @@ impl Ctl {
         }
     }
 
-    /// Brings the main window forward, on `page` when one is named; opens it when only the tray is left. Settings is its own window
-    /// where the app says so.
+    /// Brings the connection window in use forward, on `page` when one is named (the tray, the menus); with none open, `page` opens in
+    /// Colima's window, and no page opens the Connection Manager. Settings is its own window where the app says so.
     pub fn open_main(self: &Rc<Self>, page: Option<desk_ui::PageId>, cx: &mut App) {
         if page == Some(desk_ui::PageId::Settings) && Self::settings_is_a_window(cx) {
             self.open_settings(cx);
             return;
         }
         if let Some(handle) = self.main_window(cx) {
-            let shown = handle.update(cx, |shell, window, cx| {
-                if let Some(page) = page {
-                    shell.show(page, window, cx);
-                }
-                window.activate_window();
-            });
-            if shown.is_ok() {
-                cx.activate(true);
+            let conn = self
+                .mains
+                .borrow()
+                .iter()
+                .find(|(_, h)| h.window_id() == handle.window_id())
+                .map(|(c, _)| c.clone());
+            if let Some(conn) = conn {
+                self.open_connection(conn, page, cx);
                 return;
             }
         }
-        let mut env = self.env.borrow().clone();
-        env.state = None;
-        let mut first = page.unwrap_or(self.page.get());
+        match page {
+            Some(page) => self.open_connection(ConnId::Computer, Some(page), cx),
+            None => self.open_manager(cx),
+        }
+    }
+
+    /// Opens a connection window.
+    fn open_window(
+        self: &Rc<Self>,
+        conn: ConnId,
+        env: ShellEnv,
+        page: Option<desk_ui::PageId>,
+        cx: &mut App,
+    ) {
+        // First run, when the start asked for it (not finished yet), is the page of Colima's first window; later windows open on Containers.
+        let first_run = page.is_none()
+            && conn == ConnId::Computer
+            && self.page.get() == desk_ui::PageId::FirstRun;
+        if first_run {
+            self.page.set(desk_ui::PageId::Containers);
+        }
+        let mut first = page.unwrap_or(if first_run {
+            desk_ui::PageId::FirstRun
+        } else {
+            desk_ui::PageId::Containers
+        });
+        // A cluster's window opens on Pods (ia-S22).
+        if page.is_none() && matches!(&conn, ConnId::Target(id) if id.as_str().starts_with("kube/"))
+        {
+            first = desk_ui::PageId::Pods;
+        }
         // Where Settings is a window of its own the main window never opens on it (`--page settings` opens the window beside Containers).
         let settings_too = first == desk_ui::PageId::Settings && Self::settings_is_a_window(cx);
         if settings_too {
@@ -172,6 +389,9 @@ impl Ctl {
         }) {
             Ok(handle) => {
                 *self.main.borrow_mut() = Some(handle);
+                self.mains.borrow_mut().retain(|(c, _)| *c != conn);
+                self.mains.borrow_mut().push((conn, handle));
+                *self.driven.borrow_mut() = Some(handle.into());
                 if let Some(backend) = &self.backend {
                     backend.set_window_open(true);
                 }
@@ -188,26 +408,31 @@ impl Ctl {
         }
     }
 
-    /// The demo app's scenario switch: the windows show `env` from now on. The main window is opened again on `page`, where the old one
-    /// stood and at its size, and the old one goes (the new one opens first, so the app never sees its last window close); the Settings
-    /// window, which shows the old world, closes.
+    /// The demo app's scenario switch (ia-S40): the windows show `env` from now on. Every window closes and the Connection Manager opens
+    /// on the new world, where the old window stood (it opens first, so the app never sees its last window close). `page` is the page a
+    /// connection window opens on next.
     pub fn replace_world(self: &Rc<Self>, env: ShellEnv, page: desk_ui::PageId, cx: &mut App) {
         *self.env.borrow_mut() = env;
         self.page.set(page);
-        let old = self.main_window(cx);
-        if let Some(old) = old {
-            if let Ok(bounds) = old.update(cx, |_, window, _| window.bounds()) {
-                self.next_bounds.set(Some(bounds));
-            }
+        let mut old: Vec<AnyWindowHandle> = self
+            .mains
+            .borrow()
+            .iter()
+            .map(|(_, h)| (*h).into())
+            .collect();
+        if let Some(m) = self.manager.borrow().as_ref() {
+            old.push((*m).into());
         }
         if let Some(settings) = self.settings_window(cx) {
             let _ = settings.update(cx, |_, window, _| window.remove_window());
             *self.settings.borrow_mut() = None;
         }
+        self.mains.borrow_mut().clear();
         *self.main.borrow_mut() = None;
-        self.open_main(Some(page), cx);
-        if let Some(old) = old {
-            let _ = old.update(cx, |_, window, _| window.remove_window());
+        *self.manager.borrow_mut() = None;
+        self.open_manager(cx);
+        for w in old {
+            let _ = w.update(cx, |_, window, _| window.remove_window());
         }
     }
 
@@ -222,11 +447,46 @@ impl Ctl {
             }
             HostCommand::Quit => cx.quit(),
             HostCommand::HideWindow => {
-                if let Some(handle) = self.main_window(cx) {
-                    let _ = handle.update(cx, |_, window, _| window.remove_window());
+                let all: Vec<AnyWindowHandle> = self
+                    .mains
+                    .borrow()
+                    .iter()
+                    .map(|(_, h)| (*h).into())
+                    .collect();
+                for w in all {
+                    let _ = w.update(cx, |_, window, _| window.remove_window());
+                }
+                if let Some(m) = self.manager_window(cx) {
+                    let _ = m.update(cx, |_, window, _| window.remove_window());
                 }
             }
             HostCommand::ClosePanel => {}
+        }
+    }
+
+    /// A window of the demo closed: the lists and the driven window forget it (the demo decides itself whether to quit).
+    pub fn window_closed_demo(&self, cx: &mut App) {
+        let open: Vec<_> = cx.windows().iter().map(|w| w.window_id()).collect();
+        self.mains
+            .borrow_mut()
+            .retain(|(_, h)| open.contains(&h.window_id()));
+        if self
+            .manager
+            .borrow()
+            .is_some_and(|m| !open.contains(&m.window_id()))
+        {
+            *self.manager.borrow_mut() = None;
+        }
+        let driven_open = self
+            .driven
+            .borrow()
+            .is_some_and(|d| open.contains(&d.window_id()));
+        if !driven_open {
+            let next: Option<AnyWindowHandle> = self
+                .main_window(cx)
+                .map(Into::into)
+                .or_else(|| self.manager.borrow().map(Into::into));
+            *self.driven.borrow_mut() = next;
         }
     }
 
@@ -235,6 +495,19 @@ impl Ctl {
         if self.settings_window(cx).is_none() {
             *self.settings.borrow_mut() = None;
         }
+        {
+            let open: Vec<_> = cx.windows().iter().map(|w| w.window_id()).collect();
+            self.mains
+                .borrow_mut()
+                .retain(|(_, h)| open.contains(&h.window_id()));
+            if self
+                .manager
+                .borrow()
+                .is_some_and(|m| !open.contains(&m.window_id()))
+            {
+                *self.manager.borrow_mut() = None;
+            }
+        }
         let main_open = self.main_window(cx).is_some();
         if !main_open {
             *self.main.borrow_mut() = None;
@@ -242,9 +515,21 @@ impl Ctl {
                 backend.set_window_open(false);
             }
         }
-        // The Settings window alone keeps the app in front of the person; only when the last window of either kind is gone does the app
+        // The driver goes on with a window that is still open.
+        let next: Option<AnyWindowHandle> = self
+            .main_window(cx)
+            .map(Into::into)
+            .or_else(|| self.manager.borrow().map(Into::into));
+        let driven_open = self
+            .driven
+            .borrow()
+            .is_some_and(|d| cx.windows().iter().any(|w| w.window_id() == d.window_id()));
+        if !driven_open {
+            *self.driven.borrow_mut() = next;
+        }
+        // The Settings window alone keeps the app in front of the person; only when the last window of any kind is gone does the app
         // decide between the tray and quitting.
-        if main_open || self.settings.borrow().is_some() {
+        if main_open || self.manager.borrow().is_some() || self.settings.borrow().is_some() {
             return;
         }
         if stays_after_last_window(self.tray.get()) {
@@ -264,6 +549,105 @@ fn first_title(page: desk_ui::PageId) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use desk_ui::shell::{command_for, manager_chords, Command};
+
+    /// A Ctl on a fake world, in the test app.
+    fn ctl(cx: &mut gpui::TestAppContext) -> Rc<Ctl> {
+        castle_kit::test_id::enable();
+        cx.executor().allow_parking();
+        cx.update(|cx| {
+            cx.set_global(castle_kit::Theme::new(castle_tokens::Appearance::Light));
+            desk_ui::init(cx, castle_tokens::Appearance::Light).expect("the kit starts");
+        });
+        let world = desk_fakes::World::load("remote").unwrap();
+        let env = ShellEnv {
+            clients: world.clients(),
+            world: desk_ui::WorldInfo {
+                name: world.name().to_string(),
+                summary: world.summary(),
+            },
+            target: None,
+            state: None,
+        };
+        Ctl::new(env, desk_ui::PageId::Containers, (1280, 800), None)
+    }
+
+    /// CASE-IA-24 (ia-S07, ia-S26, ia-S39): a connection has one window: opening it again brings that one forward; another connection
+    /// opens its own; the manager is at most one. The chords of the manager: ⇧⌘1 and ⇧⌘K (Ctrl+Shift+1 and Ctrl+Shift+K), each bound once,
+    /// and Ctrl+Shift+2 no longer chooses a connection.
+    #[gpui::test]
+    fn case_ia_24_one_window_per_connection_and_the_manager_chords(cx: &mut gpui::TestAppContext) {
+        let ctl = ctl(cx);
+        let ssh = ConnId::Target(desk_model::TargetId::new("docker/ssh://deploy@prod-1"));
+        cx.update(|cx| ctl.open_connection(ConnId::Computer, None, cx));
+        cx.run_until_parked();
+        let first = ctl
+            .window_of(&ConnId::Computer, &cx.app.borrow())
+            .expect("Colima's window");
+        cx.update(|cx| ctl.open_connection(ConnId::Computer, Some(desk_ui::PageId::Images), cx));
+        cx.run_until_parked();
+        assert_eq!(ctl.mains.borrow().len(), 1, "the same window");
+        assert_eq!(
+            ctl.window_of(&ConnId::Computer, &cx.app.borrow()),
+            Some(first)
+        );
+        let page = first
+            .read_with(cx, |s, _| s.page())
+            .expect("the window is open");
+        assert_eq!(
+            page,
+            desk_ui::PageId::Images,
+            "brought forward on the page asked"
+        );
+        cx.update(|cx| ctl.open_connection(ssh.clone(), None, cx));
+        cx.run_until_parked();
+        assert_eq!(ctl.mains.borrow().len(), 2, "a window of its own");
+        let host = ctl.window_of(&ssh, &cx.app.borrow()).unwrap();
+        let target = host.read_with(cx, |s, _| s.target()).unwrap();
+        assert_eq!(
+            target,
+            Some(desk_model::TargetId::new("docker/ssh://deploy@prod-1"))
+        );
+        // A window's ask reaches the app the same way.
+        cx.update(|cx| {
+            ctl.ask(
+                Ask::Open {
+                    conn: ssh.clone(),
+                    page: None,
+                },
+                cx,
+            )
+        });
+        cx.run_until_parked();
+        assert_eq!(ctl.mains.borrow().len(), 2);
+        cx.update(|cx| ctl.open_manager(cx));
+        cx.update(|cx| ctl.ask(Ask::Manager, cx));
+        cx.run_until_parked();
+        let windows = cx.update(|cx| cx.windows().len());
+        assert_eq!(windows, 3, "two connections and one manager");
+        // The last connection is kept.
+        let saved =
+            futures_lite::future::block_on(ctl.env.borrow().clients.settings.load()).unwrap();
+        assert_eq!(saved.last_connection.as_deref(), Some(ssh.key().as_str()));
+
+        // The chords.
+        use castle_kit::key_chord::Platform;
+        for platform in [Platform::Linux, Platform::Mac] {
+            let all = desk_ui::shell::all_chords(platform);
+            for chord in manager_chords() {
+                assert_eq!(all.iter().filter(|(c, _)| *c == chord).count(), 1);
+            }
+        }
+        let linux =
+            |s: &'static str| command_for(&gpui::Keystroke::parse(s).unwrap(), Platform::Linux);
+        assert_eq!(linux("ctrl-shift-1"), Some(Command::OpenManager));
+        assert_eq!(linux("ctrl-shift-k"), Some(Command::OpenManager));
+        assert_eq!(linux("ctrl-shift-o"), Some(Command::OpenManager));
+        assert_eq!(linux("ctrl-shift-2"), None);
+        let mac = |s: &'static str| command_for(&gpui::Keystroke::parse(s).unwrap(), Platform::Mac);
+        assert_eq!(mac("cmd-shift-1"), Some(Command::OpenManager));
+        assert_eq!(mac("cmd-shift-k"), Some(Command::OpenManager));
+    }
 
     #[test]
     fn case_wire_73_closing_the_last_window_keeps_the_app_with_a_tray_and_quits_without_one() {

@@ -289,9 +289,19 @@ fn wait_for(rig: &Rig, what: &str, check: impl Fn(&Snapshot) -> bool) -> Snapsho
     panic!("waited 40 s for {what}; last seen: {last}");
 }
 
+/// The start opens the Connection Manager (docs/spec-connections-ia.md ia-S38): Return on `row` opens that connection's window.
+fn open_from_manager(rig: &Rig, row: &str) {
+    let id = format!("manager.{row}");
+    wait_for(rig, "the Connection Manager", |s| s.find(&id).is_some());
+    let client = Client::new(&rig.ids);
+    client.command(&format!("press {id}")).unwrap();
+    client.command("key enter").unwrap();
+}
+
 #[test]
 fn case_wire_90_no_flag_starts_on_live_clients_and_lists_the_fake_tools_containers() {
     let Some(rig) = start(true, &[]) else { return };
+    open_from_manager(&rig, "row.colima");
     let s = wait_for(&rig, "the fake engine's container rows", |s| {
         s.find("containers.row.shop-web-1").is_some()
     });
@@ -312,6 +322,7 @@ fn case_wire_90_no_flag_starts_on_live_clients_and_lists_the_fake_tools_containe
 #[test]
 fn case_wire_91_a_running_engine_opens_the_app_on_it_with_no_question_and_first_run_is_kept_done() {
     let Some(rig) = start(false, &[]) else { return };
+    open_from_manager(&rig, "row.colima");
     // Owner round 4: no picker. The machine runs, so first run is over by itself: Containers, on that target.
     wait_for(&rig, "Containers without any press", |s| {
         s.page == "containers"
@@ -346,6 +357,7 @@ fn case_wire_93_several_docker_contexts_one_runs_the_app_opens_on_it() {
     let Some(rig) = start_with(false, &[], &setup) else {
         return;
     };
+    open_from_manager(&rig, "row.colima");
     wait_for(&rig, "Containers on kiri, without any press", |s| {
         s.page == "containers"
     });
@@ -369,7 +381,9 @@ fn case_wire_93_several_docker_contexts_one_runs_the_app_opens_on_it() {
 #[test]
 fn case_wire_92_a_second_launch_brings_the_first_forward_and_ends() {
     let Some(rig) = start(true, &[]) else { return };
-    wait_for(&rig, "the first window", |s| s.page == "containers");
+    wait_for(&rig, "the first window", |s| {
+        s.find("manager.search").is_some()
+    });
     // The second launch uses the same runtime folder: it must end by itself (it is told the first one is there).
     let socket = rig.dir.0.join("r/colima-desk.sock");
     assert!(
@@ -422,15 +436,17 @@ fn case_wire_93_the_demo_still_runs_on_a_fake_world() {
         xvfb,
         _one: None,
     };
+    open_from_manager(&rig, "row.colima");
     wait_for(&rig, "the busy-20 world's rows", |s| {
         s.find("containers.row.blog-proxy-1").is_some()
     });
 }
 
-/// settings-S57 on the live clients: no Colima, one Docker context (arcbox) that does not answer; Skip for Now lands on arcbox's
-/// Containers page, which says it is not running (not on "Colima is not installed"), and the switcher names it.
+/// settings-S57 on the live clients: no Colima, one Docker context (arcbox) that does not answer. The manager's empty state offers
+/// Colima's first run; Skip for Now keeps Colima's window on its "Colima is not installed" page (arcbox is a connection of its own,
+/// ia-S02), and the manager offers arcbox as an engine found on this computer.
 #[test]
-fn case_set_57_skip_with_no_colima_and_arcbox_down_lands_on_arcbox() {
+fn case_set_57_skip_with_no_colima_and_arcbox_down_keeps_colimas_window() {
     let setup = Setup {
         no_machines: true,
         no_colima: true,
@@ -439,19 +455,25 @@ fn case_set_57_skip_with_no_colima_and_arcbox_down_lands_on_arcbox() {
     let Some(rig) = start_with(false, &[], &setup) else {
         return;
     };
+    let s = wait_for(&rig, "the empty manager", |s| {
+        s.find("manager.card.colima").is_some()
+    });
+    assert!(
+        s.find("manager.found.arcbox").is_some(),
+        "{:?}",
+        s.ids.iter().map(|e| &e.id).collect::<Vec<_>>()
+    );
+    Client::new(&rig.ids)
+        .command("press manager.card.colima")
+        .unwrap();
     wait_for(&rig, "the first-run page", |s| {
         s.find("first-run.skip").is_some()
     });
     Client::new(&rig.ids)
         .command("press first-run.skip")
         .unwrap();
-    let s = wait_for(&rig, "arcbox's Containers page", |s| {
-        s.page == "containers" && s.find("containers.engine-off").is_some()
+    wait_for(&rig, "Colima's Containers page", |s| {
+        s.page == "containers" && s.find("containers.no-colima").is_some()
     });
-    let words = s.find("containers.engine-off").unwrap().text.clone();
-    assert!(words.contains("arcbox is not running"), "{words:?}");
-    let line = s.find("shell.switcher-line").map(|e| e.text.clone());
-    eprintln!("switcher line: {line:?}");
-    let _ = line;
     let _ = &rig.dir;
 }

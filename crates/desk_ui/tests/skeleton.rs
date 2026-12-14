@@ -95,6 +95,21 @@ fn case_skel_03_pressing_each_sidebar_item_shows_its_page(cx: &mut TestAppContex
     for group in Group::ALL {
         for page in PageId::in_group(group) {
             let table = ids(vcx);
+            // Only the rows that fit the connection are drawn (ia-S18): Pods and Services need a machine with Kubernetes.
+            let fits = shell.read_with(vcx, |s, _| {
+                desk_state::shell::ShellPage::from_id(page.id())
+                    .is_some_and(|p| s.root().shell.page_fits(p))
+            });
+            if !fits {
+                assert!(
+                    !table
+                        .iter()
+                        .any(|e| e.id == format!("sidebar.{}", page.id())),
+                    "sidebar.{} does not fit and is not drawn",
+                    page.id()
+                );
+                continue;
+            }
             let item = table
                 .iter()
                 .find(|e| e.id == format!("sidebar.{}", page.id()))
@@ -135,7 +150,7 @@ fn case_skel_04_the_target_flag_chooses_the_target_once_loaded(cx: &mut TestAppC
     let id = if on_computer {
         "toolbar.engine"
     } else {
-        "shell.switcher"
+        "shell.connection"
     };
     let chip = ids(vcx)
         .into_iter()

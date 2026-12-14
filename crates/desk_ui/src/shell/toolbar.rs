@@ -3,7 +3,7 @@
 //!
 //! Row (52 high, the page's own background, a hairline under it): the title and under it one line, `connection · engine picker ·
 //! docker chip · the page's subtitle`; the page's round buttons at 356 from the content's left; the page's search field and the round
-//! Open in New Window button at the right end. While the sidebar is folded the compact connection switcher follows the round toggle.
+//! Open in New Window button at the right end. While the sidebar is folded the compact connection head follows the round toggle (ia-S09).
 //! Ids: `toolbar`, `toolbar.title`, `toolbar.connection` (the connection's name in the subtitle), `toolbar.engine` (the picker's label on
 //! this computer; its text is the machine's name), `toolbar.subtitle`, `toolbar.actions`, `toolbar.search`, `toolbar.open-window`,
 //! `toolbar.docker` (the docker chip: its text is what it says), `toolbar.docker.menu`, `toolbar.docker.use`, `toolbar.docker.start`,
@@ -279,7 +279,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         sidebar::toggle_left()
             + metrics::size::TOOLBAR_ROUND
             + 8.0
-            + super::switcher::compact_width()
+            + super::head::compact_width()
             + 15.0
     };
 
@@ -377,7 +377,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
     // The line is `connection · engine · docker chip · count`. The count is whole or absent, never cut; when the line has no room the
     // connection part goes first, piece by piece (the chip, then the connection's name, then the engine), so "12 images" always reads.
     let count = shell.slots.subtitle().filter(|_| !on_notice).map(|words| {
-        // The block is narrow when the sidebar is folded (the compact switcher stands before the title): the page's line gives up its
+        // The block is narrow when the sidebar is folded (the compact head stands before the title): the page's line gives up its
         // trailing parts ("12 images · 3.5 GB" is "12 images") before it is cut.
         let room = title_w;
         let words = words.to_string();
@@ -426,7 +426,9 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         chip.is_some().then_some(chip_w),
     );
     let mut first = true;
-    let dot = |subtitle: gpui::Div, first: &mut bool| {
+    // "Colima on this computer › default ⌄ · 6 containers": the machine is the level under the connection (ia-S12).
+    let mut mark = "·";
+    let dot = |subtitle: gpui::Div, first: &mut bool, mark: &mut &'static str| {
         let subtitle = if *first {
             subtitle
         } else {
@@ -434,14 +436,15 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
                 text_style(div(), TextStyle::Caption)
                     .flex_none()
                     .text_color(theme.color(&color::TEXT3))
-                    .child("·"),
+                    .child(*mark),
             )
         };
         *first = false;
+        *mark = "·";
         subtitle
     };
     if show_name {
-        subtitle = dot(subtitle, &mut first).child(
+        subtitle = dot(subtitle, &mut first, &mut mark).child(
             text_style(div(), TextStyle::Caption)
                 .flex_shrink(1.0)
                 .min_w_0()
@@ -451,15 +454,17 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
                 .test_id("toolbar.connection")
                 .text(name.clone()),
         );
+        mark = "›";
     }
     if let (true, Some(label)) = (show_picker, picker) {
-        subtitle = dot(subtitle, &mut first).child(label);
+        subtitle = dot(subtitle, &mut first, &mut mark).child(label);
         if let (true, Some((chip, _))) = (show_chip, chip) {
             subtitle = subtitle.child(chip);
         }
     }
+    mark = "·";
     if let Some(words) = count {
-        subtitle = dot(subtitle, &mut first).child(
+        subtitle = dot(subtitle, &mut first, &mut mark).child(
             text_style(div(), TextStyle::Caption)
                 .flex_none()
                 .whitespace_nowrap()
@@ -515,7 +520,7 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
                 .items_center()
                 .gap(px(8.0))
                 .child(sidebar::toggle_button(shell, window, cx))
-                .child(super::switcher::button(shell, true, window, cx)),
+                .child(super::head::head(shell, true, window, cx)),
         );
     }
     if show_title {
@@ -801,7 +806,7 @@ pub fn menu(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Opti
         sidebar::toggle_left()
             + metrics::size::TOOLBAR_ROUND
             + 8.0
-            + super::switcher::compact_width()
+            + super::head::compact_width()
             + 15.0
     };
     let left = title_left + name_w - 4.0;

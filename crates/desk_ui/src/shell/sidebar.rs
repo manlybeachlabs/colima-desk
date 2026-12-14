@@ -1,8 +1,9 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
-//! The sidebar (shell-S01, shell-S60): the connection switcher on top (shell-S75; on the Mac under the traffic-light row that holds the
-//! round toggle, elsewhere in the band beside the toggle), the groups Docker, Kubernetes, Colima and General, then About and Settings
-//! at the foot. The connections are not listed here: the switcher chooses among them (design O1). Ids: `sidebar.<page>` for a page
-//! row, `shell.toggle` for the round fold button, `shell.switcher` for the switcher.
+//! The sidebar (shell-S01, shell-S60, ia-S18 to S24): the head naming the window's connection on top (ia-S09; on the Mac under the
+//! traffic-light row that holds the round toggle, elsewhere in the band beside the toggle), the groups Docker, Kubernetes, Colima and
+//! General with only the rows that fit the connection (`ShellState::page_fits`; a group with no row left has no title), then About and
+//! Settings at the foot. Ids: `sidebar.<page>` for a page row, `shell.toggle` for the round fold button, `shell.connection` for the
+//! head.
 
 use super::{act_on_enter, Shell};
 use castle_kit::symbols::Weight;
@@ -244,8 +245,8 @@ fn group_title(text: &str, cx: &Context<Shell>) -> AnyElement {
         .into_any_element()
 }
 
-/// The top of the sidebar. On the Mac: the traffic-light row with the round toggle, then the switcher; elsewhere one band with the
-/// switcher and the toggle to its right.
+/// The top of the sidebar. On the Mac: the traffic-light row with the round toggle, then the head; elsewhere one band with the head and
+/// the toggle to its right.
 fn top(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     if castle_kit::key_chord::Platform::current().is_mac() {
         div()
@@ -266,7 +267,7 @@ fn top(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElemen
                 div()
                     .px(px(12.0))
                     .pb(px(8.0))
-                    .child(super::switcher::button(shell, false, window, cx)),
+                    .child(super::head::head(shell, false, window, cx)),
             )
             .into_any_element()
     } else {
@@ -281,7 +282,7 @@ fn top(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElemen
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(super::switcher::button(shell, false, window, cx)),
+                    .child(super::head::head(shell, false, window, cx)),
             )
             .child(toggle_button(shell, window, cx))
             .into_any_element()
@@ -302,6 +303,10 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         .gap(px(2.0))
         .px(px(metrics::S8));
     for (title, pages) in groups() {
+        let pages: Vec<ShellPage> = pages.into_iter().filter(|p| state.page_fits(*p)).collect();
+        if pages.is_empty() {
+            continue;
+        }
         scroll = scroll.child(group_title(title, cx));
         for page in pages {
             scroll = scroll.child(page_row(

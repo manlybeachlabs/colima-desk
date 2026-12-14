@@ -33,6 +33,10 @@ struct Inner {
     open_add: bool,
     /// The address typed in the switcher's field for that ask ("Add deploy@203.0.113.7 as an SSH host…"): the sheet starts with it.
     add_address: Option<String>,
+    /// The Connection Manager draws only the page's Add connection sheet over itself (ia-S35); the page sets `sheet_closed` when the
+    /// sheet goes.
+    sheet_only: bool,
+    sheet_closed: bool,
 }
 
 /// What a page may put in the toolbar row.
@@ -59,6 +63,29 @@ impl ToolbarSlots {
 
     pub(crate) fn set_add_address(&self, address: Option<String>) {
         self.inner.borrow_mut().add_address = address;
+    }
+
+    /// Only the page's sheet is drawn (the Connection Manager's Add connection sheet, ia-S35).
+    pub(crate) fn set_sheet_only(&self, on: bool) {
+        let mut inner = self.inner.borrow_mut();
+        inner.sheet_only = on;
+        inner.sheet_closed = false;
+    }
+
+    pub fn sheet_only(&self) -> bool {
+        self.inner.borrow().sheet_only
+    }
+
+    /// The page's sheet went (saved or cancelled): the owner draws again and lets go of the page.
+    pub fn close_sheet(&self, cx: &mut App) {
+        let was = std::mem::replace(&mut self.inner.borrow_mut().sheet_closed, true);
+        if !was {
+            self.changed(cx);
+        }
+    }
+
+    pub(crate) fn sheet_closed(&self) -> bool {
+        self.inner.borrow().sheet_closed
     }
 
     /// The address to start the Add connection sheet with (shell-S77): set only with [`ToolbarSlots::open_add_asked`].

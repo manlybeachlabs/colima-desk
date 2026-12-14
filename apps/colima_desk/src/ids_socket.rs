@@ -14,10 +14,12 @@
 
 use castle_kit::test_id;
 use gpui::{
-    point, px, App, KeyUpEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, PlatformInput, Window, WindowHandle,
+    point, px, AnyWindowHandle, App, KeyUpEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, PlatformInput, Window, WindowHandle,
 };
+use std::cell::RefCell;
 use std::io::{BufRead, BufReader, Read, Write};
+use std::rc::Rc;
 use std::sync::mpsc;
 
 enum Request {
@@ -26,6 +28,15 @@ enum Request {
     Key(String, mpsc::Sender<String>),
     Type(String, mpsc::Sender<String>),
     Quit(mpsc::Sender<String>),
+}
+
+impl Request {
+    fn reply(&self) -> Option<&mpsc::Sender<String>> {
+        Some(match self {
+            Request::Snapshot(r) | Request::Quit(r) => r,
+            Request::Press(_, r) | Request::Key(_, r) | Request::Type(_, r) => r,
+        })
+    }
 }
 
 /// Runs `then` after the next frame that draws (GPUI runs a next-frame callback just before that frame draws: the second one runs after).
@@ -144,7 +155,15 @@ fn type_text(w: &mut Window, cx: &mut App, mut chars: Vec<char>, reply: mpsc::Se
     after_frame(w, move |w, cx| type_text(w, cx, chars, reply));
 }
 
+/// The socket on one window (the demo's scenario panel).
 pub fn start<V: 'static>(target: &str, window: WindowHandle<V>, cx: &mut App) {
+    let any: AnyWindowHandle = window.into();
+    start_following(target, Rc::new(RefCell::new(Some(any))), cx);
+}
+
+/// The socket on the window `driven` names when a request comes in: the app points it at the window it opened or brought forward last
+/// (the Connection Manager, then a connection's window), so a flow follows the person from one window to the next.
+pub fn start_following(target: &str, driven: Rc<RefCell<Option<AnyWindowHandle>>>, cx: &mut App) {
     let (tx, rx) = async_channel::unbounded::<Request>();
     if let Err(e) = listen(target, tx) {
         eprintln!("colima_desk: COLIMA_DESK_TEST_IDS: cannot listen on {target}: {e}");
@@ -152,6 +171,12 @@ pub fn start<V: 'static>(target: &str, window: WindowHandle<V>, cx: &mut App) {
     }
     cx.spawn(async move |cx| {
         while let Ok(req) = rx.recv().await {
+            let Some(window) = *driven.borrow() else {
+                if let Some(reply) = req.reply() {
+                    let _ = reply.send("error: no window is open".into());
+                }
+                continue;
+            };
             let _ = window.update(cx, |_, w, cx| match req {
                 Request::Snapshot(reply) => {
                     let id = w.window_handle().window_id().as_u64();

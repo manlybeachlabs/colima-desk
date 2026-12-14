@@ -109,6 +109,15 @@ pub const ENGINE_WORLD_NAMES: [&str; 6] = [
     "engines-picker-linux",
 ];
 
+/// The worlds of the connection-centric redesign (docs/spec-connections-ia.md ia-S40): Docker Desktop alone, and OrbStack beside two
+/// Colima machines, on a Mac and on a Linux host. Made by `fixtures/worlds/gen_ia_worlds.py`.
+pub const IA_WORLD_NAMES: [&str; 4] = [
+    "desktop-only",
+    "orbstack-colima",
+    "desktop-only-linux",
+    "orbstack-colima-linux",
+];
+
 /// The world an app starts with when none is asked for: `busy-20` on a Mac, `busy-20-linux` on Linux.
 pub fn default_world_name() -> &'static str {
     if std::env::consts::OS == "linux" {
@@ -186,6 +195,12 @@ fn embedded(name: &str) -> Option<&'static str> {
         "engines-kiri" => include_str!("../../../fixtures/worlds/engines-kiri.json"),
         "engines-stopped" => include_str!("../../../fixtures/worlds/engines-stopped.json"),
         "engines-picker" => include_str!("../../../fixtures/worlds/engines-picker.json"),
+        "desktop-only" => include_str!("../../../fixtures/worlds/desktop-only.json"),
+        "desktop-only-linux" => include_str!("../../../fixtures/worlds/desktop-only-linux.json"),
+        "orbstack-colima" => include_str!("../../../fixtures/worlds/orbstack-colima.json"),
+        "orbstack-colima-linux" => {
+            include_str!("../../../fixtures/worlds/orbstack-colima-linux.json")
+        }
         "engines-picker-linux" => {
             include_str!("../../../fixtures/worlds/engines-picker-linux.json")
         }
