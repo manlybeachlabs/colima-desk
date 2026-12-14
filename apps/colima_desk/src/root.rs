@@ -79,39 +79,9 @@ pub fn run(args: Args) -> Result<(), String> {
         // The app decides what the last window closing does (stay in the tray, or quit): `Ctl::window_closed`.
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx: &mut App| {
-            if let Err(e) = desk_ui::init(cx, appearance) {
-                eprintln!("colima_desk: {e}");
-                cx.quit();
+            if !prepare(appearance, cx) {
                 return;
             }
-            // The Mac's Liquid Glass under the round buttons (nothing elsewhere).
-            crate::glass::install(cx);
-            // The Mac's own symbols for the icons (nothing elsewhere: Linux keeps Lucide).
-            crate::symbols::install();
-            // The text follows the desktop's UI font and its size (Ubuntu Sans 11 pt on Ubuntu, SF Pro on the Mac); Inter at the
-            // design's size when the desktop names none. `COLIMA_DESK_FONT=<family>` asks for a family by name and
-            // `COLIMA_DESK_TEXT_SCALE=<n>` for a scale (a picture of another font, a desktop that names none).
-            let desktop = desk_platform::font::desktop_ui_font();
-            let by_name = std::env::var("COLIMA_DESK_FONT")
-                .ok()
-                .filter(|f| !f.trim().is_empty());
-            let wanted = by_name
-                .clone()
-                .or(desktop.as_ref().map(|f| f.family.clone()));
-            let chosen = castle_kit::use_text_family(cx.text_system(), wanted.as_deref());
-            let follows_desktop =
-                by_name.is_none() && desktop.as_ref().is_some_and(|f| f.family == chosen);
-            let scale = std::env::var(castle_tokens::TEXT_SCALE_ENV)
-                .ok()
-                .and_then(|v| v.parse::<f32>().ok())
-                .or_else(|| {
-                    follows_desktop
-                        .then(|| desktop.as_ref().and_then(|f| f.body_px()))
-                        .flatten()
-                        .map(castle_tokens::scale_for_desktop_body)
-                })
-                .unwrap_or(1.0);
-            castle_tokens::set_text_scale(scale);
             let ctl = match mode {
                 Mode::Fake { clients, world } => fake_ctl(&args, clients, world, cx),
                 Mode::Live { env, wishes } => live_ctl(&args, env, wishes, cx),
@@ -151,7 +121,45 @@ pub fn run(args: Args) -> Result<(), String> {
     Ok(())
 }
 
-fn fake_ctl(args: &Args, clients: DeskClients, world: WorldInfo, cx: &mut App) -> Rc<Ctl> {
+/// What every start does before its first window: the kit and its look, the Mac's glass and symbols, and the desktop's text font and
+/// size. `false` when the kit could not start (the app has quit). Shared by the app and the demo app.
+pub fn prepare(appearance: castle_tokens::Appearance, cx: &mut App) -> bool {
+    if let Err(e) = desk_ui::init(cx, appearance) {
+        eprintln!("colima_desk: {e}");
+        cx.quit();
+        return false;
+    }
+    // The Mac's Liquid Glass under the round buttons (nothing elsewhere).
+    crate::glass::install(cx);
+    // The Mac's own symbols for the icons (nothing elsewhere: Linux keeps Lucide).
+    crate::symbols::install();
+    // The text follows the desktop's UI font and its size (Ubuntu Sans 11 pt on Ubuntu, SF Pro on the Mac); Inter at the
+    // design's size when the desktop names none. `COLIMA_DESK_FONT=<family>` asks for a family by name and
+    // `COLIMA_DESK_TEXT_SCALE=<n>` for a scale (a picture of another font, a desktop that names none).
+    let desktop = desk_platform::font::desktop_ui_font();
+    let by_name = std::env::var("COLIMA_DESK_FONT")
+        .ok()
+        .filter(|f| !f.trim().is_empty());
+    let wanted = by_name
+        .clone()
+        .or(desktop.as_ref().map(|f| f.family.clone()));
+    let chosen = castle_kit::use_text_family(cx.text_system(), wanted.as_deref());
+    let follows_desktop = by_name.is_none() && desktop.as_ref().is_some_and(|f| f.family == chosen);
+    let scale = std::env::var(castle_tokens::TEXT_SCALE_ENV)
+        .ok()
+        .and_then(|v| v.parse::<f32>().ok())
+        .or_else(|| {
+            follows_desktop
+                .then(|| desktop.as_ref().and_then(|f| f.body_px()))
+                .flatten()
+                .map(castle_tokens::scale_for_desktop_body)
+        })
+        .unwrap_or(1.0);
+    castle_tokens::set_text_scale(scale);
+    true
+}
+
+pub fn fake_ctl(args: &Args, clients: DeskClients, world: WorldInfo, cx: &mut App) -> Rc<Ctl> {
     let env = ShellEnv {
         clients,
         world,
@@ -167,7 +175,7 @@ fn fake_ctl(args: &Args, clients: DeskClients, world: WorldInfo, cx: &mut App) -
             Rc::new(move |c, cx: &mut App| ctl.command(c, cx))
         };
         let tray = TrayHost::start(
-            ctl.env.clients.clone(),
+            ctl.env.borrow().clients.clone(),
             command,
             ctl.tray.clone(),
             false,

@@ -180,6 +180,8 @@ fn embedded(name: &str) -> Option<&'static str> {
         }
         "no-colima-brew" => include_str!("../../../fixtures/worlds/no-colima-brew.json"),
         "no-colima-nobrew" => include_str!("../../../fixtures/worlds/no-colima-nobrew.json"),
+        // Not in the lists of names (the install table loads it by path), but the demo app offers it, and a packaged app has no fixtures.
+        "no-colima-old-macos" => include_str!("../../../fixtures/worlds/no-colima-old-macos.json"),
         "busy-54-linux" => include_str!("../../../fixtures/worlds/busy-54-linux.json"),
         "engines-kiri" => include_str!("../../../fixtures/worlds/engines-kiri.json"),
         "engines-stopped" => include_str!("../../../fixtures/worlds/engines-stopped.json"),

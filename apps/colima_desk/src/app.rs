@@ -7,7 +7,7 @@ use desk_core::backend::Backend;
 use desk_state::menubar::HostCommand;
 use desk_ui::settings::SettingsView;
 use desk_ui::{Shell, ShellEnv};
-use gpui::{prelude::*, px, size, App, Bounds, WindowHandle};
+use gpui::{prelude::*, px, size, App, Bounds, Pixels, WindowHandle};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -18,9 +18,10 @@ pub fn stays_after_last_window(tray: Availability) -> bool {
 }
 
 pub struct Ctl {
-    /// What a new main window starts with; the page and target of a later window are the ones asked for.
-    pub env: ShellEnv,
-    pub page: desk_ui::PageId,
+    /// What a new main window starts with; the page and target of a later window are the ones asked for. The demo app replaces it
+    /// when another scenario is chosen ([`Ctl::replace_world`]).
+    pub env: RefCell<ShellEnv>,
+    pub page: Cell<desk_ui::PageId>,
     pub size: (u32, u32),
     pub tray: Rc<Cell<Availability>>,
     /// What must live as long as the app (the tray host).
@@ -32,6 +33,8 @@ pub struct Ctl {
     pub backend: Option<Backend>,
     /// Called with every new main window (the test driver and the saved target are attached here).
     pub on_window: RefCell<Option<WindowHook>>,
+    /// Where the next main window opens, when it takes the place of one (the demo's scenario switch keeps the window where it was).
+    next_bounds: Cell<Option<Bounds<Pixels>>>,
 }
 
 /// What runs on every new main window.
@@ -45,8 +48,8 @@ impl Ctl {
         backend: Option<Backend>,
     ) -> Rc<Self> {
         Rc::new(Self {
-            env,
-            page,
+            env: RefCell::new(env),
+            page: Cell::new(page),
             size,
             tray: Rc::new(Cell::new(Availability::Unknown)),
             keep: RefCell::new(vec![]),
@@ -54,6 +57,7 @@ impl Ctl {
             settings: RefCell::new(None),
             backend,
             on_window: RefCell::new(None),
+            next_bounds: Cell::new(None),
         })
     }
 
@@ -99,8 +103,8 @@ impl Ctl {
             return Some(handle);
         }
         match desk_ui::settings::open_window(
-            self.env.clients.clone(),
-            self.env.world.clone(),
+            self.env.borrow().clients.clone(),
+            self.env.borrow().world.clone(),
             None,
             cx,
         ) {
@@ -148,16 +152,19 @@ impl Ctl {
                 return;
             }
         }
-        let mut env = self.env.clone();
+        let mut env = self.env.borrow().clone();
         env.state = None;
-        let mut first = page.unwrap_or(self.page);
+        let mut first = page.unwrap_or(self.page.get());
         // Where Settings is a window of its own the main window never opens on it (`--page settings` opens the window beside Containers).
         let settings_too = first == desk_ui::PageId::Settings && Self::settings_is_a_window(cx);
         if settings_too {
             first = desk_ui::PageId::Containers;
         }
         let (w, h) = self.size;
-        let bounds = Bounds::centered(None, size(px(w as f32), px(h as f32)), cx);
+        let bounds = self
+            .next_bounds
+            .take()
+            .unwrap_or_else(|| Bounds::centered(None, size(px(w as f32), px(h as f32)), cx));
         let options = desk_ui::main_window_options(bounds, &first_title(first));
         match cx.open_window(options, move |window, cx| {
             crate::frame_log::start_from_env(window);
@@ -178,6 +185,29 @@ impl Ctl {
                 }
             }
             Err(e) => eprintln!("colima_desk: the window did not open: {e:#}"),
+        }
+    }
+
+    /// The demo app's scenario switch: the windows show `env` from now on. The main window is opened again on `page`, where the old one
+    /// stood and at its size, and the old one goes (the new one opens first, so the app never sees its last window close); the Settings
+    /// window, which shows the old world, closes.
+    pub fn replace_world(self: &Rc<Self>, env: ShellEnv, page: desk_ui::PageId, cx: &mut App) {
+        *self.env.borrow_mut() = env;
+        self.page.set(page);
+        let old = self.main_window(cx);
+        if let Some(old) = old {
+            if let Ok(bounds) = old.update(cx, |_, window, _| window.bounds()) {
+                self.next_bounds.set(Some(bounds));
+            }
+        }
+        if let Some(settings) = self.settings_window(cx) {
+            let _ = settings.update(cx, |_, window, _| window.remove_window());
+            *self.settings.borrow_mut() = None;
+        }
+        *self.main.borrow_mut() = None;
+        self.open_main(Some(page), cx);
+        if let Some(old) = old {
+            let _ = old.update(cx, |_, window, _| window.remove_window());
         }
     }
 

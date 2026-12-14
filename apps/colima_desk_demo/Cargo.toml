@@ -1,0 +1,24 @@
+[package]
+name = "colima_desk_demo"
+description = "Colima Desk Demo: the Rust app on made-up engines, with a Scenarios window and menu to switch the world while it runs. Built and packaged apart from the app."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "colima_desk_demo"
+path = "src/lib.rs"
+
+[[bin]]
+name = "colima_desk_demo"
+path = "src/main.rs"
+
+[dependencies]
+colima_desk = { path = "../colima_desk" }
+castle_kit = { path = "../../crates/castle_kit" }
+castle_tokens = { path = "../../crates/castle_tokens" }
+desk_fakes = { path = "../../crates/desk_fakes" }
+desk_ui = { path = "../../crates/desk_ui" }
+gpui.workspace = true
+gpui_platform.workspace = true

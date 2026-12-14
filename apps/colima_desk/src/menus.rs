@@ -128,7 +128,7 @@ fn chords() -> Vec<(Box<dyn gpui::Action>, KeyChord)> {
 }
 
 /// The menu bar. `None` of the kit's own words are made here: titles are the Swift app's.
-fn menus() -> Vec<Menu> {
+pub fn menus() -> Vec<Menu> {
     let view_pages = pages()
         .into_iter()
         .map(|(_, title, action)| boxed_item(title, action))

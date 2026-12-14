@@ -37,9 +37,10 @@ ALLOWED = {
     "castle_xrun": [],                                      # the UI scenario runner: talks to the app over a socket, links none of it
     "desk_update": [],                                      # self-update: no crate of ours
     "colima_desk": ALL + ["desk_update"],                   # the app binary: everything, and the updater
+    "colima_desk_demo": ["colima_desk", "castle_kit", "castle_tokens", "desk_fakes", "desk_ui"],   # the demo app, built apart
 }
 DEV_EXTRA = ["desk_fakes", "desk_model"]
-GPUI_CRATES = {"castle_tokens", "castle_kit", "castle_render", "desk_ui", "colima_desk"}
+GPUI_CRATES = {"castle_tokens", "castle_kit", "castle_render", "desk_ui", "colima_desk", "colima_desk_demo"}
 GPUI_NAMES = re.compile(r"^gpui([-_].*)?$")
 TARGET_OS = re.compile(r"\bcfg(?:_attr)?!?\s*\(.*\btarget_os\b")
 PLATFORM = "desk_platform"
