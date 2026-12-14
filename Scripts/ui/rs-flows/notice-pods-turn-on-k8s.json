@@ -28,7 +28,7 @@
    "expectText": {
     "id": "pods.switch-cluster",
     "text": "Switch to a Cluster…"
-  }
+   }
   },
   {
    "tabTo": "pods.turn-on"
@@ -61,10 +61,10 @@
    "expectAbsent": "pods.turn-dialog.confirm"
   },
   {
-   "note": "the same page on Services: one view, one set of words"
+   "note": "the same page on Services (by its chord: a machine with Kubernetes off has no Services row, ia-S18): one view, one set of words"
   },
   {
-   "press": "sidebar.services"
+   "key": "cmd+6"
   },
   {
    "waitFor": "pods.off"

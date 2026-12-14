@@ -53,12 +53,6 @@
    "expectAbsent": "toolbar.engine.kind-dev"
   },
   {
-   "pictures": {
-    "out": "tmp/snaps-flow",
-    "world": "remote"
-   }
-  },
-  {
    "note": "choosing a machine changes the machine, never the connection; no other window opens"
   },
   {
