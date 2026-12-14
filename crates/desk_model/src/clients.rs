@@ -292,6 +292,12 @@ pub trait Kube: Send + Sync {
     async fn stop_port_forward(&self, id: &str) -> DeskResult<()>;
     async fn port_forwards(&self) -> DeskResult<Vec<PortForward>>;
     async fn top(&self, target: &TargetId, namespace: &str, pod: &str) -> DeskResult<PodMetrics>;
+    /// Runs the kubeconfig's own sign-in for a cluster whose sign-in expired (its exec plugin, which may open the browser) and waits for
+    /// it for minutes, not seconds (docs/spec-connections-ia.md ia-S62). `Ok` when the cluster answers after it. A client that cannot
+    /// says so.
+    async fn sign_in(&self, _target: &TargetId) -> DeskResult<()> {
+        Err(DeskError::not_built_yet())
+    }
 }
 
 /// The stored connections and what is known about them (`connections.json`, `~/.ssh/config`, kubeconfig files, Docker contexts).

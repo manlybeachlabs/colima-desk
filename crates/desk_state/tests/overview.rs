@@ -1,0 +1,353 @@
+//! The Overview page and the machine picker of part 2 (docs/test-cases-connections-ia.md CASE-IA-29 to CASE-IA-37; spec
+//! docs/spec-connections-ia.md ia-S41 to ia-S67), on the fake worlds, with `TcaStore` over the page's and the shell's own reducers.
+
+use desk_model::*;
+use desk_state::deps::{ConstantDate, NavigationRequest};
+use desk_state::overview::{self, CountKind, OverviewAction as A, OverviewKind, OverviewState};
+use desk_state::shell::{
+    self, ConnId, DockerTarget, PickerAction, PickerDelegate, ShellAction, ShellDelegate,
+    ShellPage, ShellState, TargetsLoad,
+};
+use desk_state::{Deps, Exhaustivity, Navigator, PresentationAction, TcaStore};
+use futures_lite::future::block_on;
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
+
+fn world(name: &str) -> desk_fakes::World {
+    desk_fakes::World::load(name)
+        .unwrap()
+        .with_delay(Duration::ZERO)
+}
+
+fn deps(world: &desk_fakes::World, navigator: &Navigator) -> Deps {
+    Deps::test()
+        .with_clients(world.clients())
+        .with_test_clock()
+        .with_date(Arc::new(ConstantDate(
+            SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000),
+        )))
+        .with_navigator(navigator.clone())
+}
+
+/// Overview of `target` on `world`, every read answered.
+fn overview(world: &desk_fakes::World, target: &str) -> (TcaStore<OverviewState, A>, Navigator) {
+    let navigator = Navigator::new();
+    let mut store = TcaStore::with_reducer(
+        OverviewState::new(Some(TargetId::new(target)), None),
+        overview::reducer(),
+        deps(world, &navigator),
+    );
+    store.exhaustivity(Exhaustivity::Off);
+    store.send(A::OnAppear, |_| {});
+    store.finish_reads();
+    (store, navigator)
+}
+
+trait FinishReads {
+    fn finish_reads(&mut self);
+}
+
+impl FinishReads for TcaStore<OverviewState, A> {
+    fn finish_reads(&mut self) {
+        for _ in 0..20 {
+            self.skip_received();
+            if self.in_flight().iter().all(|l| *l == "overview: toast") {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        self.skip_received();
+    }
+}
+
+fn target_of(world: &desk_fakes::World, name: &str) -> TargetId {
+    block_on(world.clients().connections.list())
+        .unwrap()
+        .into_iter()
+        .find(|t| t.connection.name == name)
+        .unwrap_or_else(|| panic!("{name}"))
+        .connection
+        .id()
+}
+
+/// CASE-IA-29 (ia-S45 to S49): Colima's Overview says the machine, its size and Docker, the counts and the running containers; the
+/// docker command line names the context.
+#[test]
+fn case_ia_29_colima_overview_summarises_the_machine() {
+    let w = world("orbstack-colima-linux");
+    let (store, _) = overview(&w, "colima/default");
+    let s = store.state();
+    assert_eq!(s.kind(), Some(OverviewKind::Colima));
+    assert_eq!(s.headline(), "Machine default is running");
+    let facts = s.facts().join(" · ");
+    assert!(
+        facts.starts_with("4 CPU · 8 GB memory · 100 GB disk · Docker "),
+        "{facts}"
+    );
+    assert!(facts.ends_with("Kubernetes off"), "{facts}");
+    let counts: Vec<(CountKind, String)> =
+        s.counts().into_iter().map(|c| (c.kind, c.value)).collect();
+    assert_eq!(
+        counts,
+        [
+            (CountKind::Containers, "14 of 20".to_string()),
+            (CountKind::Images, "12".to_string()),
+            (CountKind::Volumes, "6".to_string()),
+        ]
+    );
+    let running = s.running();
+    assert_eq!(running.len(), overview::RUNNING_SHOWN);
+    let mut names: Vec<String> = running.iter().map(|r| r.name.to_lowercase()).collect();
+    let sorted = {
+        let mut n = names.clone();
+        n.sort();
+        n
+    };
+    assert_eq!(names, sorted, "by name");
+    names.dedup();
+    assert_eq!(
+        s.docker_line(),
+        Some(("docker commands use default.".to_string(), false))
+    );
+}
+
+/// CASE-IA-30 (ia-S46, S47, S48): Stop and Start go through the machines client and tell the shell; a count and a running container
+/// open their page (the container selected).
+#[test]
+fn case_ia_30_start_stop_and_the_jumps() {
+    let w = world("orbstack-colima-linux");
+    let (mut store, nav) = overview(&w, "colima/default");
+    let first = store.state().running()[0].clone();
+    store.send(A::StopTapped, |s| {
+        s.busy = Some(overview::MachineBusy::Stopping)
+    });
+    assert_eq!(store.state().headline(), "Machine default is stopping…");
+    store.receive(A::MachineDone(Ok(())), |s| s.busy = None);
+    store.finish_reads();
+    assert_eq!(store.state().headline(), "Machine default is stopped");
+    assert!(
+        store.state().counts().is_empty(),
+        "no counts while it is off"
+    );
+    assert!(nav.opened().contains(&NavigationRequest::refresh_targets()));
+    store.send(A::StartTapped, |_| {});
+    store.receive(A::MachineDone(Ok(())), |_| {});
+    store.finish_reads();
+    assert_eq!(store.state().headline(), "Machine default is running");
+    store.send(A::ContainerTapped(first.id.clone()), |_| {});
+    store.send(A::CountTapped(CountKind::Images), |_| {});
+    store.finish_reads();
+    let opened = nav.opened();
+    assert!(opened
+        .contains(&NavigationRequest::page(desk_state::Page::Containers).with_selection(first.id)));
+    assert!(opened.contains(&NavigationRequest::page(desk_state::Page::Images)));
+}
+
+/// CASE-IA-31 (ia-S51, S53): a local engine says its name, socket and Docker; a cluster its context, version and pod counts.
+#[test]
+fn case_ia_31_local_engine_and_cluster_overviews() {
+    let w = world("orbstack-colima-linux");
+    let orb = target_of(&w, "orbstack");
+    let (store, _) = overview(&w, orb.as_str());
+    let s = store.state();
+    assert_eq!(s.kind(), Some(OverviewKind::Local));
+    assert_eq!(s.headline(), "OrbStack is running");
+    let facts = s.facts().join(" · ");
+    assert!(
+        facts.starts_with("~/.orbstack/run/docker.sock · Docker 27.5"),
+        "{facts}"
+    );
+    assert_eq!(
+        s.docker_line(),
+        None,
+        "no docker CLI line for a local engine"
+    );
+    assert_eq!(s.counts()[0].kind, CountKind::Containers);
+
+    let w = world("remote-linux");
+    let eks = target_of(&w, "eks-staging");
+    let (store, _) = overview(&w, eks.as_str());
+    let s = store.state();
+    assert_eq!(s.kind(), Some(OverviewKind::Cluster));
+    assert!(!s.needs_sign_in());
+    let facts = s.facts().join(" · ");
+    assert!(facts.contains("context eks-staging"), "{facts}");
+    let kinds: Vec<CountKind> = s.counts().into_iter().map(|c| c.kind).collect();
+    assert_eq!(kinds, [CountKind::Namespaces, CountKind::Pods]);
+}
+
+/// CASE-IA-32 (ia-S55 to S57): the migration card shows on Colima when Docker Desktop has data; Review and copy asks the shell for the
+/// sheet; closing it is kept in the settings and it does not come back.
+#[test]
+fn case_ia_32_the_migration_card() {
+    let w = world("migrate");
+    let (mut store, nav) = overview(&w, "colima/default");
+    let s = store.state();
+    assert!(s.shows_migrate());
+    let found = s.migrate.clone().unwrap();
+    assert_eq!(
+        found.title(),
+        "Copy your containers, images and volumes from Docker Desktop to Colima"
+    );
+    assert_eq!((found.images, found.volumes, found.containers), (4, 2, 3));
+    assert!(
+        found
+            .line()
+            .starts_with("4 images, 2 volumes and 3 containers ("),
+        "{}",
+        found.line()
+    );
+    assert!(found.line().ends_with("Docker Desktop keeps everything."));
+    store.send(A::MigrateOpenTapped, |_| {});
+    store.finish_reads();
+    assert!(nav.opened().iter().any(|r| r.open_migrate));
+    store.send(A::MigrateDismissTapped, |s| {
+        s.migrate_dismissed = Some(true)
+    });
+    store.finish_reads();
+    assert!(!store.state().shows_migrate());
+    let settings = block_on(w.clients().settings.load()).unwrap();
+    assert!(settings.migrate_card_dismissed);
+    // A new Overview (a restart) reads the setting: no card.
+    let (store, _) = overview(&w, "colima/default");
+    assert!(!store.state().shows_migrate());
+    // No Docker Desktop: no card.
+    let (store, _) = overview(&world("busy-20-linux"), "colima/default");
+    assert!(!store.state().shows_migrate());
+}
+
+/// CASE-IA-33b (ia-S61 to S63): a cluster that needs its sign-in shows only the card; Sign in waits, then the cluster's data shows and
+/// the shell is told to read the list again.
+#[test]
+fn case_ia_35_a_cluster_that_needs_sign_in_shows_only_the_card() {
+    let w = world("remote-linux");
+    let gke = target_of(&w, "gke-prod");
+    let (mut store, nav) = overview(&w, gke.as_str());
+    assert!(store.state().needs_sign_in());
+    assert!(store.state().counts().is_empty());
+    assert!(store.state().pods.is_none());
+    assert!(store.state().headline().ends_with("Sign in needed"));
+    store.send(
+        A::SignIn(PresentationAction::Presented(
+            desk_state::sign_in::SignInAction::StartTapped,
+        )),
+        |_| {},
+    );
+    assert!(store.state().sign_in.as_ref().unwrap().waiting());
+    store.finish_reads();
+    assert!(!store.state().needs_sign_in());
+    assert!(
+        store.state().pods.is_some(),
+        "the cluster shows once signed in"
+    );
+    assert!(nav.opened().contains(&NavigationRequest::refresh_targets()));
+}
+
+/// CASE-IA-36 (ia-S43, S49): "Use for docker command" on Overview switches the context only; picking a machine in the picker changes
+/// the window's machine only, never the context.
+#[test]
+fn case_ia_36_the_docker_context_and_the_scope_are_apart() {
+    let w = world("orbstack-colima-linux");
+    let (mut store, _) = overview(&w, "colima/default");
+    store.send(
+        A::DockerRead(Some(DockerTarget::Colima("work".into()))),
+        |_| {},
+    );
+    assert_eq!(
+        store.state().docker_line(),
+        Some(("docker commands use work.".to_string(), true))
+    );
+    store.send(A::UseForDockerTapped, |_| {});
+    store.receive(A::DockerSwitched(Ok("default".into())), |_| {});
+    assert_eq!(store.state().target, Some(TargetId::colima("default")));
+    let current = block_on(w.clients().system.docker_contexts())
+        .unwrap()
+        .into_iter()
+        .find(|c| c.is_current)
+        .unwrap();
+    assert_eq!(current.name, "colima");
+
+    // The picker: choose work; the context stays colima (default), the window's connection stays.
+    let s = ShellState {
+        load: TargetsLoad::Loaded,
+        targets: block_on(w.clients().connections.list()).unwrap(),
+        ..Default::default()
+    };
+    s.target.set(s.window_choice());
+    let nav = Navigator::new();
+    let mut shell_store = TcaStore::with_reducer(s, shell::reducer(), deps(&w, &nav));
+    shell_store.exhaustivity(Exhaustivity::Off);
+    shell_store.send(ShellAction::PickerTapped, |_| {});
+    shell_store.send(
+        ShellAction::Picker(PresentationAction::Presented(PickerAction::Picked(
+            TargetId::colima("work"),
+        ))),
+        |_| {},
+    );
+    shell_store.receive(
+        ShellAction::Picker(PresentationAction::Presented(PickerAction::Delegate(
+            PickerDelegate::Picked(TargetId::colima("work")),
+        ))),
+        |_| {},
+    );
+    shell_store.skip_received();
+    assert_eq!(
+        shell_store.state().target_id(),
+        Some(TargetId::colima("work"))
+    );
+    assert_eq!(shell_store.state().current_conn(), ConnId::Computer);
+    let current = block_on(w.clients().system.docker_contexts())
+        .unwrap()
+        .into_iter()
+        .find(|c| c.is_current)
+        .unwrap();
+    assert_eq!(current.name, "colima", "the picker never moves docker");
+}
+
+/// CASE-IA-37 (ia-S45, ia-S56, ia-S65): Overview is in every window's sidebar and fits every kind; the Migrate ask opens the sheet; leaving
+/// the first run for another connection moves this window to Overview.
+#[test]
+fn case_ia_37_overview_fits_every_window_and_the_first_run_moves_on() {
+    let w = world("orbstack-colima-linux");
+    let targets = block_on(w.clients().connections.list()).unwrap();
+    let orb = target_of(&w, "orbstack");
+    for conn in [ConnId::Computer, ConnId::Target(orb.clone())] {
+        let s = ShellState {
+            load: TargetsLoad::Loaded,
+            targets: targets.clone(),
+            ..Default::default()
+        }
+        .locked_to(conn);
+        assert!(s.page_fits(ShellPage::Overview));
+    }
+    assert_eq!(ShellPage::from_id("overview"), Some(ShellPage::Overview));
+    let s = ShellState {
+        load: TargetsLoad::Loaded,
+        targets,
+        page: ShellPage::FirstRun,
+        ..Default::default()
+    };
+    s.target.set(s.window_choice());
+    let nav = Navigator::new();
+    let mut store = TcaStore::with_reducer(s, shell::reducer(), deps(&w, &nav));
+    store.exhaustivity(Exhaustivity::Off);
+    store.send(
+        ShellAction::Navigate(
+            NavigationRequest::page(desk_state::Page::Containers).with_target(orb.clone()),
+        ),
+        |s| s.page = ShellPage::Overview,
+    );
+    store.receive(
+        ShellAction::Delegate(ShellDelegate::OpenConnection {
+            conn: ConnId::Target(orb),
+            page: Some(ShellPage::Containers),
+        }),
+        |_| {},
+    );
+    store.send(
+        ShellAction::Navigate(NavigationRequest::open_migrate()),
+        |_| {},
+    );
+    store.receive(ShellAction::Delegate(ShellDelegate::OpenMigrate), |_| {});
+    assert_eq!(store.state().current_conn(), ConnId::Computer);
+}

@@ -563,21 +563,27 @@ fn case_ia_13_a_cluster_that_needs_sign_in_has_the_button() {
         ManagerAction::SignInTapped(TargetId::new("kube/gke-prod")),
         |_| {},
     );
-    store.receive(
-        ManagerAction::Testing(vec![TargetId::new("kube/gke-prod")]),
-        |_| {},
-    );
-    store.skip_received();
-    // The fake cluster's login is still expired: the row says so again.
-    let l = store.state().list();
-    assert_eq!(
-        l.remote
-            .iter()
+    // While the sign-in runs the row says so and has no button (ia-S62).
+    let row = |store: &TcaStore<ManagerState, ManagerAction>| {
+        store
+            .state()
+            .list()
+            .remote
+            .into_iter()
             .find(|r| r.name == "gke-prod")
             .unwrap()
-            .place,
-        "~/.kube/config · sign in needed"
+    };
+    assert_eq!(row(&store).place, "~/.kube/config · signing in…");
+    assert_eq!(row(&store).sign_in, None);
+    store.receive_where(|a| matches!(a, ManagerAction::Tested { .. }), |_| {});
+    // The fake world signs in (ia-S64): the cluster answers, the row reads its version and has no button.
+    let gke = row(&store);
+    assert!(
+        gke.place.starts_with("~/.kube/config · Kubernetes"),
+        "{}",
+        gke.place
     );
+    assert_eq!(gke.sign_in, None);
 }
 
 #[test]

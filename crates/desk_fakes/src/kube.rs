@@ -11,6 +11,35 @@ fn pod_not_found(ns: &str, name: &str) -> DeskError {
 
 #[async_trait]
 impl Kube for World {
+    /// The made-up sign-in (ia-S64): a few steps of the world's delay stand for the browser, then the cluster answers. No browser opens.
+    async fn sign_in(&self, target: &TargetId) -> DeskResult<()> {
+        self.with(|i| {
+            i.check()?;
+            i.find(target).map(|_| ())
+        })?;
+        for _ in 0..5 {
+            self.pause().await;
+        }
+        self.with(|i| {
+            let n = i.find(target)?;
+            let TargetKind::Kube { context, .. } = i.nodes[n].conn.kind.clone() else {
+                return Err(DeskError::invalid_input("Only a cluster signs in"));
+            };
+            for ctx in i.kubeconfig.contexts.iter_mut() {
+                if ctx.name == context {
+                    ctx.auth_expired = false;
+                }
+            }
+            let node = &mut i.nodes[n];
+            node.reach = Reachability::Reachable { latency_ms: 40 };
+            if node.kube_version.is_none() {
+                node.kube_version = Some("v1.31.2".into());
+            }
+            node.last_seen = Some(i.now);
+            Ok(())
+        })
+    }
+
     async fn namespaces(&self, target: &TargetId) -> DeskResult<Vec<String>> {
         self.with(|i| {
             let n = &i.nodes[i.kube(target)?];

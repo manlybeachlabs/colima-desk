@@ -59,6 +59,8 @@ pub struct DeskSettings {
     pub last_connection: Option<String>,
     /// The local engines the person added as connections, by target id; the others are only suggested (ia-S32, ia-S33).
     pub added_engines: Vec<String>,
+    /// The person closed Overview's card "Copy your containers, images and volumes from Docker Desktop to Colima" (ia-S57).
+    pub migrate_card_dismissed: bool,
 }
 
 impl Default for DeskSettings {
@@ -79,6 +81,7 @@ impl Default for DeskSettings {
             show_manager_on_start: yes(),
             last_connection: None,
             added_engines: vec![],
+            migrate_card_dismissed: false,
         }
     }
 }

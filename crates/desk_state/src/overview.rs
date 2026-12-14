@@ -1,0 +1,838 @@
+// Colima Desk's own: written for the v0.3 Rust app (MIT).
+//! The Overview page (docs/spec-connections-ia.md ia-S45 to S58, ia-S61; cases CASE-IA-29 to CASE-IA-34): the first page of every
+//! connection window. It says what the connection is and how it stands, from the clients the other pages read (machines, containers,
+//! images, volumes, Kubernetes, connections, the Docker contexts); it fetches nothing a second way.
+//!
+//! The kind of connection follows from the target the window shows ([`OverviewKind::of`]): a Colima machine, a local engine (a unix
+//! socket), a remote Docker host, or a cluster. On Colima it also offers the copy from Docker Desktop (the migration card, ia-S55 to
+//! S57) and the docker command's context (ia-S49). A cluster that needs its sign-in shows only the sign-in card ([`crate::sign_in`]).
+
+use crate::app::Page;
+use crate::case_path;
+use crate::compose::{PresentationAction, Presents, ReducerExt};
+use crate::deps::NavigationRequest;
+use crate::shell::{needs_sign_in, short_version, DockerTarget, NoTarget};
+use crate::sign_in::{self, SignInAction, SignInDelegate, SignInState};
+use crate::{Effect, Reduce, Reducer};
+use desk_model::{
+    Connection, ConnectionStatus, Container, DeskError, DockerDesktopStatus, DockerEndpoint,
+    EngineInfo, Machine, MachineStatus, MigrationInventory, Pod, TargetId, TargetKind,
+};
+
+/// What kind of connection the window shows, from its target alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OverviewKind {
+    /// A Colima machine of Colima on this computer.
+    Colima,
+    /// Another engine on this computer (a unix socket).
+    Local,
+    /// An SSH, TLS or TCP Docker host.
+    Remote,
+    Cluster,
+}
+
+impl OverviewKind {
+    pub fn of(target: &TargetId) -> OverviewKind {
+        let s = target.as_str();
+        if s.starts_with("colima/") {
+            OverviewKind::Colima
+        } else if s.starts_with("kube/") {
+            OverviewKind::Cluster
+        } else if s.starts_with("docker/unix://") {
+            OverviewKind::Local
+        } else {
+            OverviewKind::Remote
+        }
+    }
+
+    pub fn has_docker(self) -> bool {
+        !matches!(self, OverviewKind::Cluster)
+    }
+}
+
+/// How many running containers the list shows (ia-S48).
+pub const RUNNING_SHOWN: usize = 6;
+
+/// A Start or Stop under way (ia-S46).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MachineBusy {
+    Starting,
+    Stopping,
+}
+
+/// One count of the counts row; each opens its page (ia-S47, S53).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CountKind {
+    Containers,
+    Images,
+    Volumes,
+    Pods,
+    Namespaces,
+}
+
+impl CountKind {
+    /// The part of the test id after `overview.count.`.
+    pub fn slug(self) -> &'static str {
+        match self {
+            CountKind::Containers => "containers",
+            CountKind::Images => "images",
+            CountKind::Volumes => "volumes",
+            CountKind::Pods => "pods",
+            CountKind::Namespaces => "namespaces",
+        }
+    }
+
+    fn page(self) -> Page {
+        match self {
+            CountKind::Containers => Page::Containers,
+            CountKind::Images => Page::Images,
+            CountKind::Volumes => Page::Volumes,
+            CountKind::Pods | CountKind::Namespaces => Page::Kubernetes,
+        }
+    }
+}
+
+/// One count as the row shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Count {
+    pub kind: CountKind,
+    /// "14 of 20", "12", "…" while it is read.
+    pub value: String,
+    /// "containers running", "images".
+    pub label: String,
+}
+
+/// One running container (ia-S48).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunningRow {
+    pub id: String,
+    pub name: String,
+    pub image: String,
+    /// ":8080 → 80", when it publishes a port.
+    pub port: Option<String>,
+}
+
+/// What Docker Desktop has to copy, for the migration card (ia-S55).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MigrateFound {
+    /// "Docker Desktop".
+    pub source: String,
+    pub images: usize,
+    pub volumes: usize,
+    pub containers: usize,
+    pub bytes: i64,
+}
+
+impl MigrateFound {
+    pub fn from_inventory(source: &str, inventory: &MigrationInventory) -> Option<MigrateFound> {
+        if inventory.is_empty() {
+            return None;
+        }
+        let bytes = inventory.images.iter().map(|i| i.size).sum::<i64>()
+            + inventory.volumes.iter().map(|v| v.size).sum::<i64>();
+        Some(MigrateFound {
+            source: source.to_string(),
+            images: inventory.images.len(),
+            volumes: inventory.volumes.len(),
+            containers: inventory.containers.len(),
+            bytes,
+        })
+    }
+
+    /// "Copy your containers, images and volumes from Docker Desktop to Colima".
+    pub fn title(&self) -> String {
+        format!(
+            "Copy your containers, images and volumes from {} to Colima",
+            self.source
+        )
+    }
+
+    /// "4 images, 2 volumes and 3 containers (790 MB). Docker Desktop keeps everything."
+    pub fn line(&self) -> String {
+        let mut parts = vec![];
+        for (n, one, many) in [
+            (self.images, "image", "images"),
+            (self.volumes, "volume", "volumes"),
+            (self.containers, "container", "containers"),
+        ] {
+            if n > 0 {
+                parts.push(format!("{n} {}", if n == 1 { one } else { many }));
+            }
+        }
+        let list = match parts.as_slice() {
+            [] => String::new(),
+            [one] => one.clone(),
+            [a, b] => format!("{a} and {b}"),
+            [a, b, c] => format!("{a}, {b} and {c}"),
+            _ => parts.join(", "),
+        };
+        format!(
+            "{list} ({}). {} keeps everything.",
+            crate::images::fmt::size_text(self.bytes),
+            self.source
+        )
+    }
+}
+
+pub const REVIEW_AND_COPY: &str = "Review and copy…";
+pub const USE_FOR_DOCKER: &str = "Use for docker command";
+pub const NO_RUNNING: &str = "No container is running.";
+pub const RUNNING_TITLE: &str = "Running containers";
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct OverviewState {
+    /// The target the window shows (none: there is none, [`OverviewState::no_target`] says why).
+    pub target: Option<TargetId>,
+    pub no_target: Option<NoTarget>,
+    /// The connection as the list says it (reachability, versions).
+    pub status: Option<ConnectionStatus>,
+    pub machine: Option<Machine>,
+    pub engine: Option<EngineInfo>,
+    pub containers: Option<Vec<Container>>,
+    pub images: Option<usize>,
+    pub volumes: Option<usize>,
+    pub namespaces: Option<usize>,
+    pub pods: Option<Vec<Pod>>,
+    /// A read failed: its words (the page shows what it has, and this line).
+    pub error: Option<String>,
+    pub docker: DockerTarget,
+    pub busy: Option<MachineBusy>,
+    pub migrate: Option<MigrateFound>,
+    /// The settings say the migration card was closed (ia-S57); `None` until they are read.
+    pub migrate_dismissed: Option<bool>,
+    /// The sign-in card of a cluster that needs it (ia-S61).
+    pub sign_in: Presents<SignInState>,
+    pub toast: Option<String>,
+    /// The reads under way (the Refresh button turns while there are some).
+    pub reading: u32,
+}
+
+impl OverviewState {
+    pub fn new(target: Option<TargetId>, no_target: Option<NoTarget>) -> Self {
+        Self {
+            target,
+            no_target,
+            status: None,
+            machine: None,
+            engine: None,
+            containers: None,
+            images: None,
+            volumes: None,
+            namespaces: None,
+            pods: None,
+            error: None,
+            docker: DockerTarget::Unknown,
+            busy: None,
+            migrate: None,
+            migrate_dismissed: None,
+            sign_in: Presents::none(),
+            toast: None,
+            reading: 0,
+        }
+    }
+
+    pub fn kind(&self) -> Option<OverviewKind> {
+        self.target.as_ref().map(OverviewKind::of)
+    }
+
+    /// The machine on show, when it is a Colima machine.
+    pub fn machine_name(&self) -> Option<String> {
+        match self.target.as_ref()?.as_str().strip_prefix("colima/") {
+            Some(name) => Some(name.to_string()),
+            None => None,
+        }
+    }
+
+    /// A cluster whose sign-in expired: nothing of it shows but the sign-in card (ia-S61).
+    pub fn needs_sign_in(&self) -> bool {
+        self.sign_in.is_presented()
+            && self
+                .sign_in
+                .as_ref()
+                .is_some_and(|s| s.phase != sign_in::SignInPhase::Done)
+    }
+
+    pub fn reachable(&self) -> bool {
+        match (&self.machine, &self.status) {
+            (Some(m), _) => m.status == MachineStatus::Running,
+            (None, Some(s)) => s.reachability.is_reachable(),
+            _ => false,
+        }
+    }
+
+    /// The headline: "Machine default is running", "OrbStack is running", "deploy@prod-1 · Docker 29.1", "Kubernetes v1.31".
+    pub fn headline(&self) -> String {
+        let Some(kind) = self.kind() else {
+            return String::new();
+        };
+        match kind {
+            OverviewKind::Colima => {
+                let name = self.machine_name().unwrap_or_default();
+                let state = match (self.busy, self.machine.as_ref().map(|m| m.status)) {
+                    (Some(MachineBusy::Starting), _) => "is starting…",
+                    (Some(MachineBusy::Stopping), _) => "is stopping…",
+                    (_, Some(MachineStatus::Running)) => "is running",
+                    (_, Some(MachineStatus::Stopped)) => "is stopped",
+                    (_, Some(_)) => "is changing",
+                    (_, None) => "",
+                };
+                format!("Machine {name} {state}").trim_end().to_string()
+            }
+            OverviewKind::Local | OverviewKind::Remote => {
+                let name = self
+                    .status
+                    .as_ref()
+                    .map(crate::shell::engine_name)
+                    .unwrap_or_default();
+                if self.reachable() {
+                    format!("{name} is running")
+                } else if self.status.is_some() {
+                    format!("{name} is not running")
+                } else {
+                    name
+                }
+            }
+            OverviewKind::Cluster => {
+                let name = self
+                    .status
+                    .as_ref()
+                    .map(|s| s.connection.name.clone())
+                    .unwrap_or_default();
+                if self.needs_sign_in() {
+                    format!("{name} · {}", crate::shell::SIGN_IN_NEEDED)
+                } else if self.reachable() {
+                    format!("{name} answers")
+                } else if self.status.is_some() {
+                    format!("{name} does not answer")
+                } else {
+                    name
+                }
+            }
+        }
+    }
+
+    /// The facts under the headline (ia-S46, S51 to S53): "2 CPU · 4 GB memory · 60 GB disk · Docker 28.4 · Kubernetes on".
+    pub fn facts(&self) -> Vec<String> {
+        let mut out = vec![];
+        let Some(kind) = self.kind() else {
+            return out;
+        };
+        let gb = |b: i64| format!("{} GB", (b as f64 / (1u64 << 30) as f64).round() as i64);
+        if let (OverviewKind::Colima, Some(m)) = (kind, &self.machine) {
+            out.push(format!("{} CPU", m.cpus));
+            out.push(format!("{} memory", gb(m.memory_bytes)));
+            out.push(format!("{} disk", gb(m.disk_bytes)));
+        }
+        if kind == OverviewKind::Local {
+            if let Some(TargetKind::Docker {
+                endpoint: DockerEndpoint::Unix { path },
+            }) = self.status.as_ref().map(|s| &s.connection.kind)
+            {
+                out.push(desk_model::engine_names::home_short(path));
+            }
+        }
+        if kind == OverviewKind::Remote {
+            if let Some(s) = &self.status {
+                out.push(crate::shell::address_of(&s.connection.kind));
+            }
+        }
+        if kind.has_docker() {
+            let version = self
+                .engine
+                .as_ref()
+                .map(|e| e.version.clone())
+                .or_else(|| self.status.as_ref().and_then(|s| s.engine_version.clone()));
+            if let Some(v) = version {
+                out.push(format!("Docker {}", short_version(&v)));
+            }
+            if kind == OverviewKind::Remote {
+                if let Some(e) = &self.engine {
+                    if !e.os.is_empty() {
+                        out.push(e.os.clone());
+                    }
+                }
+            }
+        }
+        if kind == OverviewKind::Colima {
+            let on = self.machine.as_ref().is_some_and(|m| m.kubernetes);
+            out.push(
+                if on {
+                    "Kubernetes on"
+                } else {
+                    "Kubernetes off"
+                }
+                .to_string(),
+            );
+        }
+        if kind == OverviewKind::Cluster && !self.needs_sign_in() {
+            if let Some(TargetKind::Kube {
+                kubeconfig,
+                context,
+                ..
+            }) = self.status.as_ref().map(|s| &s.connection.kind)
+            {
+                out.push(format!("context {context}"));
+                out.push(desk_model::engine_names::home_short(kubeconfig));
+            }
+            if let Some(v) = self.status.as_ref().and_then(|s| s.kube_version.clone()) {
+                let v = short_version(&v);
+                out.push(format!(
+                    "Kubernetes {}",
+                    if v.starts_with('v') {
+                        v
+                    } else {
+                        format!("v{v}")
+                    }
+                ));
+            }
+        }
+        out
+    }
+
+    /// The counts row (ia-S47, S53): nothing while sign-in is needed or the connection does not answer.
+    pub fn counts(&self) -> Vec<Count> {
+        let Some(kind) = self.kind() else {
+            return vec![];
+        };
+        if self.needs_sign_in() || !self.reachable() {
+            return vec![];
+        }
+        let n = |v: Option<usize>| v.map_or("…".to_string(), |v| v.to_string());
+        let plural = |v: Option<usize>, one: &str, many: &str| {
+            if v == Some(1) {
+                one.to_string()
+            } else {
+                many.to_string()
+            }
+        };
+        if kind == OverviewKind::Cluster {
+            let pods = self.pods.as_ref().map(|p| p.len());
+            let running = self
+                .pods
+                .as_ref()
+                .map(|p| p.iter().filter(|p| p.phase == "Running").count());
+            return vec![
+                Count {
+                    kind: CountKind::Namespaces,
+                    value: n(self.namespaces),
+                    label: plural(self.namespaces, "namespace", "namespaces"),
+                },
+                Count {
+                    kind: CountKind::Pods,
+                    value: match (running, pods) {
+                        (Some(r), Some(p)) => format!("{r} of {p}"),
+                        _ => "…".into(),
+                    },
+                    label: "pods running".into(),
+                },
+            ];
+        }
+        let total = self.containers.as_ref().map(|c| c.len());
+        let running = self
+            .containers
+            .as_ref()
+            .map(|c| c.iter().filter(|c| c.state.is_running()).count());
+        vec![
+            Count {
+                kind: CountKind::Containers,
+                value: match (running, total) {
+                    (Some(r), Some(t)) => format!("{r} of {t}"),
+                    _ => "…".into(),
+                },
+                label: "containers running".into(),
+            },
+            Count {
+                kind: CountKind::Images,
+                value: n(self.images),
+                label: plural(self.images, "image", "images"),
+            },
+            Count {
+                kind: CountKind::Volumes,
+                value: n(self.volumes),
+                label: plural(self.volumes, "volume", "volumes"),
+            },
+        ]
+    }
+
+    /// Up to [`RUNNING_SHOWN`] running containers, by name (ia-S48).
+    pub fn running(&self) -> Vec<RunningRow> {
+        let Some(list) = &self.containers else {
+            return vec![];
+        };
+        let mut rows: Vec<RunningRow> = list
+            .iter()
+            .filter(|c| c.state.is_running())
+            .map(|c| RunningRow {
+                id: c.id.clone(),
+                name: c.name.clone(),
+                image: c.image.clone(),
+                port: c
+                    .ports
+                    .iter()
+                    .find_map(|p| p.host_port.map(|h| format!(":{h} → {}", p.container_port))),
+            })
+            .collect();
+        rows.sort_by_key(|r| r.name.to_lowercase());
+        rows.truncate(RUNNING_SHOWN);
+        rows
+    }
+
+    /// The docker command line of a Colima machine (ia-S49): the sentence and whether "Use for docker command" is offered.
+    pub fn docker_line(&self) -> Option<(String, bool)> {
+        let machine = self.machine_name()?;
+        let running = self
+            .machine
+            .as_ref()
+            .is_some_and(|m| m.status == MachineStatus::Running);
+        Some(match &self.docker {
+            DockerTarget::Unknown => return None,
+            DockerTarget::Colima(n) if *n == machine => {
+                (format!("docker commands use {machine}."), false)
+            }
+            DockerTarget::Colima(n) => (format!("docker commands use {n}."), running),
+            DockerTarget::Engine(e) => (format!("docker commands use {e}, not Colima."), running),
+            DockerTarget::Other => ("docker commands do not use Colima.".to_string(), running),
+        })
+    }
+
+    /// The migration card shows (ia-S55, S57): Colima, the machine runs, Docker Desktop has something, and it was not closed.
+    pub fn shows_migrate(&self) -> bool {
+        self.kind() == Some(OverviewKind::Colima)
+            && self.reachable()
+            && self.migrate.is_some()
+            && self.migrate_dismissed == Some(false)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum OverviewAction {
+    OnAppear,
+    RefreshTapped,
+    StatusLoaded(Option<ConnectionStatus>),
+    MachineLoaded(Option<Machine>),
+    EngineLoaded(Result<EngineInfo, DeskError>),
+    ContainersLoaded(Result<Vec<Container>, DeskError>),
+    ImagesLoaded(Result<usize, DeskError>),
+    VolumesLoaded(Result<usize, DeskError>),
+    KubeLoaded(Result<(usize, Vec<Pod>), DeskError>),
+    DockerRead(Option<DockerTarget>),
+    SettingsRead(bool),
+    MigrateFound(Option<MigrateFound>),
+    StartTapped,
+    StopTapped,
+    MachineDone(Result<(), DeskError>),
+    UseForDockerTapped,
+    DockerSwitched(Result<String, DeskError>),
+    CountTapped(CountKind),
+    ContainerTapped(String),
+    NewMachineTapped,
+    MigrateOpenTapped,
+    MigrateDismissTapped,
+    SignIn(PresentationAction<SignInAction>),
+    DismissToast,
+}
+
+#[derive(Hash, PartialEq, Eq, Debug)]
+enum CancelId {
+    Read,
+    Machine,
+    Toast,
+}
+
+pub fn reducer() -> impl Reducer<State = OverviewState, Action = OverviewAction> {
+    Reduce::new(logic).presents(
+        |s: &mut OverviewState| &mut s.sign_in,
+        case_path!(OverviewAction::SignIn),
+        sign_in::reducer(),
+    )
+}
+
+fn toast(state: &mut OverviewState, line: String) -> Effect<OverviewAction> {
+    state.toast = Some(line);
+    Effect::run_with("overview: toast", |deps, send| async move {
+        deps.clock
+            .sleep(std::time::Duration::from_secs(crate::shell::TOAST_SECONDS))
+            .await;
+        send.send(OverviewAction::DismissToast);
+    })
+    .cancellable(CancelId::Toast, true)
+}
+
+/// Every read of the page, at once: the list's status, then what the kind of connection has.
+fn read_all(state: &mut OverviewState) -> Effect<OverviewAction> {
+    let Some(target) = state.target.clone() else {
+        return Effect::none();
+    };
+    let kind = OverviewKind::of(&target);
+    state.reading += 1;
+    state.error = None;
+    let first_read = state.migrate_dismissed.is_none();
+    Effect::run_with("overview: read", move |deps, send| async move {
+        use OverviewAction as A;
+        let c = &deps.clients;
+        let status = c
+            .connections
+            .list()
+            .await
+            .ok()
+            .and_then(|l| l.into_iter().find(|t| t.connection.id() == target));
+        let signed_out = status.as_ref().is_some_and(needs_sign_in);
+        let up = status
+            .as_ref()
+            .is_some_and(|s| s.reachability.is_reachable());
+        send.send(A::StatusLoaded(status));
+        if kind == OverviewKind::Colima {
+            let name = target.as_str().trim_start_matches("colima/").to_string();
+            let machine = c
+                .machines
+                .list()
+                .await
+                .ok()
+                .and_then(|l| l.into_iter().find(|m| m.name == name));
+            send.send(A::MachineLoaded(machine));
+            send.send(A::DockerRead(
+                c.system
+                    .docker_contexts()
+                    .await
+                    .ok()
+                    .map(|l| DockerTarget::of_contexts(&l)),
+            ));
+        }
+        if kind == OverviewKind::Cluster {
+            if signed_out || !up {
+                return;
+            }
+            let answer = async {
+                let ns = c.kube.namespaces(&target).await?.len();
+                let pods = c.kube.pods(&target, None).await?;
+                Ok::<_, DeskError>((ns, pods))
+            }
+            .await;
+            send.send(A::KubeLoaded(answer));
+            return;
+        }
+        if !up {
+            return;
+        }
+        send.send(A::EngineLoaded(c.system.engine_info(&target).await));
+        send.send(A::ContainersLoaded(c.containers.list(&target).await));
+        send.send(A::ImagesLoaded(
+            c.images.list(&target).await.map(|l| l.len()),
+        ));
+        send.send(A::VolumesLoaded(
+            c.volumes.list(&target).await.map(|l| l.len()),
+        ));
+        if kind == OverviewKind::Colima && first_read {
+            let dismissed = c
+                .settings
+                .load()
+                .await
+                .map(|s| s.migrate_card_dismissed)
+                .unwrap_or(false);
+            send.send(A::SettingsRead(dismissed));
+            if !dismissed {
+                let found = match c.migration.find().await {
+                    DockerDesktopStatus::Running { socket } => c
+                        .migration
+                        .inventory(&socket)
+                        .await
+                        .ok()
+                        .and_then(|i| MigrateFound::from_inventory("Docker Desktop", &i)),
+                    _ => None,
+                };
+                send.send(A::MigrateFound(found));
+            }
+        }
+    })
+    .cancellable(CancelId::Read, true)
+}
+
+fn navigate(request: NavigationRequest) -> Effect<OverviewAction> {
+    Effect::run_with("overview: open a page", move |deps, _send| async move {
+        deps.navigator.open(request);
+    })
+}
+
+fn logic(state: &mut OverviewState, action: OverviewAction) -> Effect<OverviewAction> {
+    use OverviewAction as A;
+    match action {
+        A::OnAppear | A::RefreshTapped => read_all(state),
+        A::StatusLoaded(status) => {
+            state.reading = state.reading.saturating_sub(1);
+            // A cluster whose sign-in expired: the card, and nothing of the cluster (ia-S61).
+            match &status {
+                Some(s) if needs_sign_in(s) => {
+                    if !state.sign_in.is_presented() {
+                        state
+                            .sign_in
+                            .present(SignInState::new(s.connection.clone()));
+                    }
+                    state.pods = None;
+                    state.namespaces = None;
+                }
+                _ => {
+                    if state
+                        .sign_in
+                        .as_ref()
+                        .is_some_and(|s| s.phase != sign_in::SignInPhase::Waiting)
+                    {
+                        state.sign_in.dismiss();
+                    }
+                }
+            }
+            state.status = status;
+            Effect::none()
+        }
+        A::MachineLoaded(machine) => {
+            state.machine = machine;
+            Effect::none()
+        }
+        A::EngineLoaded(r) => {
+            match r {
+                Ok(e) => state.engine = Some(e),
+                Err(e) => state.error = Some(e.plain_text()),
+            }
+            Effect::none()
+        }
+        A::ContainersLoaded(r) => {
+            match r {
+                Ok(l) => state.containers = Some(l),
+                Err(e) => state.error = Some(e.plain_text()),
+            }
+            Effect::none()
+        }
+        A::ImagesLoaded(r) => {
+            match r {
+                Ok(n) => state.images = Some(n),
+                Err(e) => state.error = Some(e.plain_text()),
+            }
+            Effect::none()
+        }
+        A::VolumesLoaded(r) => {
+            match r {
+                Ok(n) => state.volumes = Some(n),
+                Err(e) => state.error = Some(e.plain_text()),
+            }
+            Effect::none()
+        }
+        A::KubeLoaded(r) => {
+            match r {
+                Ok((ns, pods)) => {
+                    state.namespaces = Some(ns);
+                    state.pods = Some(pods);
+                }
+                Err(e) => state.error = Some(e.plain_text()),
+            }
+            Effect::none()
+        }
+        A::DockerRead(read) => {
+            if let Some(d) = read {
+                state.docker = d;
+            }
+            Effect::none()
+        }
+        A::SettingsRead(dismissed) => {
+            state.migrate_dismissed = Some(dismissed);
+            Effect::none()
+        }
+        A::MigrateFound(found) => {
+            state.migrate = found;
+            Effect::none()
+        }
+        A::StartTapped | A::StopTapped => {
+            let (Some(target), None) = (state.target.clone(), state.busy) else {
+                return Effect::none();
+            };
+            if state.kind() != Some(OverviewKind::Colima) {
+                return Effect::none();
+            }
+            let start = action == A::StartTapped;
+            state.busy = Some(if start {
+                MachineBusy::Starting
+            } else {
+                MachineBusy::Stopping
+            });
+            Effect::run_with("overview: start or stop", move |deps, send| async move {
+                let m = &deps.clients.machines;
+                let r = if start {
+                    m.start(&target).await
+                } else {
+                    m.stop(&target).await
+                };
+                send.send(OverviewAction::MachineDone(r));
+            })
+            .cancellable(CancelId::Machine, true)
+        }
+        A::MachineDone(r) => {
+            state.busy = None;
+            // The window's head and picker read the list again (the machine's state changed).
+            let refresh = Effect::run_with("overview: tell the shell", |deps, _| async move {
+                deps.navigator.open(NavigationRequest::refresh_targets());
+            });
+            match r {
+                Ok(()) => Effect::merge([read_all(state), refresh]),
+                Err(e) => Effect::merge([toast(state, e.plain_text()), read_all(state), refresh]),
+            }
+        }
+        A::UseForDockerTapped => {
+            let Some(machine) = state.machine_name() else {
+                return Effect::none();
+            };
+            Effect::run_with("overview: use for docker", move |deps, send| async move {
+                let context = DockerTarget::context_of(&machine);
+                let r = deps.clients.system.use_docker_context(&context).await;
+                send.send(OverviewAction::DockerSwitched(r.map(|_| machine)));
+            })
+        }
+        A::DockerSwitched(Ok(name)) => {
+            state.docker = DockerTarget::Colima(name.clone());
+            toast(state, format!("docker commands now go to {name}."))
+        }
+        A::DockerSwitched(Err(e)) => toast(state, e.plain_text()),
+        A::CountTapped(kind) => {
+            let mut request = NavigationRequest::page(kind.page());
+            if kind == CountKind::Pods || kind == CountKind::Namespaces {
+                request = request.with_selection("pods");
+            }
+            navigate(request)
+        }
+        A::ContainerTapped(id) => {
+            navigate(NavigationRequest::page(Page::Containers).with_selection(id))
+        }
+        A::NewMachineTapped => navigate(NavigationRequest::page(Page::Machines)),
+        A::MigrateOpenTapped => navigate(NavigationRequest::open_migrate()),
+        A::MigrateDismissTapped => {
+            state.migrate_dismissed = Some(true);
+            Effect::run_with("overview: keep the card closed", |deps, _| async move {
+                let s = &deps.clients.settings;
+                if let Ok(mut settings) = s.load().await {
+                    settings.migrate_card_dismissed = true;
+                    let _ = s.save(settings).await;
+                }
+            })
+        }
+        A::SignIn(PresentationAction::Presented(SignInAction::Delegate(
+            SignInDelegate::SignedIn(report),
+        ))) => {
+            if let Some(s) = &mut state.status {
+                s.reachability = report.reachability;
+                s.kube_version = report.kube_version.or(s.kube_version.take());
+            }
+            state.sign_in.dismiss();
+            let refresh = Effect::run_with("overview: tell the shell", |deps, _| async move {
+                deps.navigator.open(NavigationRequest::refresh_targets());
+            });
+            Effect::merge([read_all(state), refresh])
+        }
+        A::SignIn(_) => Effect::none(),
+        A::DismissToast => {
+            state.toast = None;
+            Effect::none()
+        }
+    }
+}
+
+/// The connection a cluster's sign-in card is for (the view asks while it draws).
+pub fn sign_in_connection(state: &OverviewState) -> Option<&Connection> {
+    state.sign_in.as_ref().map(|s| &s.connection)
+}

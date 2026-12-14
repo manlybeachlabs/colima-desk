@@ -547,6 +547,9 @@ impl Kube for AgentKube {
     async fn top(&self, target: &TargetId, namespace: &str, pod: &str) -> DeskResult<PodMetrics> {
         self.base.top(target, namespace, pod).await
     }
+    async fn sign_in(&self, target: &TargetId) -> DeskResult<()> {
+        self.base.sign_in(target).await
+    }
 }
 
 // ---- Logs, terminals, files ---------------------------------------------------------------------------------------------------------

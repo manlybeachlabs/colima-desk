@@ -129,7 +129,10 @@ impl Ctl {
     pub fn open_manager(self: &Rc<Self>, cx: &mut App) {
         if let Some(handle) = self.manager_window(cx) {
             if handle
-                .update(cx, |_, window, _| window.activate_window())
+                .update(cx, |view, window, cx| {
+                    view.brought_forward(window, cx);
+                    window.activate_window()
+                })
                 .is_ok()
             {
                 *self.driven.borrow_mut() = Some(handle.into());

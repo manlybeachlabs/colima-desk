@@ -148,6 +148,8 @@ pub struct ManagerState {
     /// "Use an engine you already have" was pressed: the view gives the keyboard to the first Add, or says nothing was found. A count, so
     /// every press is seen.
     pub found_asked: u32,
+    /// The clusters whose "Sign in" runs now (ia-S62): their row says "signing in…".
+    pub signing_in: Vec<TargetId>,
 }
 
 impl Default for ManagerState {
@@ -163,6 +165,7 @@ impl Default for ManagerState {
             settings_read: false,
             tested_at: vec![],
             found_asked: 0,
+            signing_in: vec![],
         }
     }
 }
@@ -230,10 +233,11 @@ impl ManagerState {
             return self.colima_place();
         };
         let state = match &t.reachability {
+            _ if self.signing_in.contains(&t.connection.id()) => Some("signing in…".to_string()),
             Reachability::Reachable { .. } => None,
             Reachability::Connecting => Some("connecting…".to_string()),
             Reachability::Unreachable { error, .. } if error.code == ErrorCode::KubeAuthExpired => {
-                Some("sign in needed".to_string())
+                Some(shell::SIGN_IN_NEEDED.to_lowercase())
             }
             Reachability::Unreachable { .. } if row.kind == ConnKind::Local => {
                 Some("not running".to_string())
@@ -342,6 +346,7 @@ impl ManagerState {
                 continue;
             }
             let sign_in = status
+                .filter(|t| !self.signing_in.contains(&t.connection.id()))
                 .filter(|t| {
                     matches!(&t.reachability, Reachability::Unreachable { error, .. }
                         if error.code == ErrorCode::KubeAuthExpired)
@@ -451,6 +456,8 @@ pub enum ManagerAction {
     OnAppear,
     /// Read the list again (a connection was added, edited or removed).
     Refresh,
+    /// The window came to the front again: the search is cleared (ia-S66) and the list read again.
+    BroughtForward,
     Loaded(Result<Vec<ConnectionStatus>, DeskError>),
     ColimaRead(Option<DeskError>),
     SettingsRead(Result<DeskSettings, DeskError>),
@@ -548,6 +555,11 @@ fn logic(state: &mut ManagerState, action: ManagerAction) -> Effect<ManagerActio
             ])
         }
         ManagerAction::Refresh => load_list(),
+        ManagerAction::BroughtForward => {
+            state.search.clear();
+            state.highlight = None;
+            load_list()
+        }
         ManagerAction::Loaded(Ok(targets)) => {
             let first = !matches!(state.load, TargetsLoad::Loaded);
             state.load = TargetsLoad::Loaded;
@@ -636,10 +648,27 @@ fn logic(state: &mut ManagerState, action: ManagerAction) -> Effect<ManagerActio
             save(state)
         }
         ManagerAction::SignInTapped(id) => {
-            match state.targets.iter().find(|t| t.connection.id() == id) {
-                Some(t) => test(vec![t.connection.clone()], vec![]),
-                None => Effect::none(),
+            let Some(connection) = state
+                .targets
+                .iter()
+                .find(|t| t.connection.id() == id)
+                .map(|t| t.connection.clone())
+            else {
+                return Effect::none();
+            };
+            if state.signing_in.contains(&id) {
+                return Effect::none();
             }
+            // The kubeconfig's own sign-in, then a test (ia-S36, ia-S62): the row says "signing in…" until it answers.
+            state.signing_in.push(id.clone());
+            Effect::run_with("manager: sign in", move |deps, send| async move {
+                let result = crate::sign_in::sign_in_then_test(&deps, &connection).await;
+                send.send(ManagerAction::Tested {
+                    id,
+                    at: deps.date.now(),
+                    result: Box::new(result),
+                });
+            })
         }
         ManagerAction::ShowOnStartToggled => {
             state.settings.show_manager_on_start = !state.settings.show_manager_on_start;
@@ -654,6 +683,7 @@ fn logic(state: &mut ManagerState, action: ManagerAction) -> Effect<ManagerActio
             Effect::none()
         }
         ManagerAction::Tested { id, at, result } => {
+            state.signing_in.retain(|i| i != &id);
             state.tested_at.retain(|(i, _)| i != &id);
             state.tested_at.push((id.clone(), at));
             if let Some(t) = state.targets.iter_mut().find(|t| t.connection.id() == id) {

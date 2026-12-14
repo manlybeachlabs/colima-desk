@@ -171,6 +171,14 @@ impl ManagerView {
         &self.state
     }
 
+    /// The manager came to the front again (ia-S66): the search starts empty, with the keyboard in it.
+    pub fn brought_forward(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.search.set_value("", window, cx);
+        self.dispatch(ManagerAction::BroughtForward, cx);
+        let search = self.search.clone();
+        window.defer(cx, move |window, cx| search.focus(window, cx));
+    }
+
     /// Whether the Add connection sheet is drawn over the window.
     pub fn add_open(&self) -> bool {
         self.add.is_some()
@@ -335,9 +343,13 @@ fn left_pane(
     cx: &mut Context<ManagerView>,
 ) -> AnyElement {
     let theme = cx.theme();
+    // With no saved connection the right pane's cards are the only ways in (ia-S67): the left pane keeps the app and the checkbox.
+    let empty = state.list().empty && state.search.trim().is_empty();
     let mut actions = div().flex().flex_col().gap(px(8.0));
-    for a in StartAction::ALL {
-        actions = actions.child(action_view(a, false, window, cx));
+    if !empty {
+        for a in StartAction::ALL {
+            actions = actions.child(action_view(a, false, window, cx));
+        }
     }
     let on = state.settings.show_manager_on_start;
     let me = cx.entity().downgrade();

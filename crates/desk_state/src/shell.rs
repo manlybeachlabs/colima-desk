@@ -23,6 +23,8 @@ use std::time::{Duration, SystemTime};
 /// A page of the app, by the id the sidebar, `--page` and the test driver use. `desk_ui::PageId` has the same ids (a test there proves it).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ShellPage {
+    /// The summary of the connection, the first row of every window and the page it opens on (ia-S45).
+    Overview,
     Containers,
     Volumes,
     Images,
@@ -56,6 +58,7 @@ impl ShellPage {
 
     pub fn id(self) -> &'static str {
         match self {
+            ShellPage::Overview => "overview",
             ShellPage::Containers => "containers",
             ShellPage::Volumes => "volumes",
             ShellPage::Images => "images",
@@ -75,6 +78,7 @@ impl ShellPage {
     /// The title the sidebar shows (`desk_ui::PageId::title`: a test there proves it is the same).
     pub fn title(self) -> &'static str {
         match self {
+            ShellPage::Overview => "Overview",
             ShellPage::Containers => "Containers",
             ShellPage::Volumes => "Volumes",
             ShellPage::Images => "Images",
@@ -94,7 +98,12 @@ impl ShellPage {
     pub fn from_id(id: &str) -> Option<ShellPage> {
         Self::NUMBERED
             .into_iter()
-            .chain([ShellPage::Settings, ShellPage::About, ShellPage::FirstRun])
+            .chain([
+                ShellPage::Settings,
+                ShellPage::About,
+                ShellPage::FirstRun,
+                ShellPage::Overview,
+            ])
             .find(|p| p.id() == id)
     }
 
@@ -117,7 +126,8 @@ impl ShellPage {
             ShellPage::Pods | ShellPage::Services => caps.kubernetes,
             ShellPage::Machines | ShellPage::Commands => caps.machine_lifecycle,
             ShellPage::Monitor => caps.stats,
-            ShellPage::Connections
+            ShellPage::Overview
+            | ShellPage::Connections
             | ShellPage::Settings
             | ShellPage::About
             | ShellPage::FirstRun => true,
@@ -219,6 +229,15 @@ impl NoticeAction {
             NoticeAction::SwitchHost => "switch",
         }
     }
+}
+
+/// How a cluster whose sign-in expired reads in the head, the manager and Overview (ia-S61).
+pub const SIGN_IN_NEEDED: &str = "Sign in needed";
+
+/// A cluster whose test said its sign-in expired (`kube-auth-expired`, ia-S61).
+pub fn needs_sign_in(t: &ConnectionStatus) -> bool {
+    matches!(&t.reachability, desk_model::Reachability::Unreachable { error, .. }
+        if error.code == ErrorCode::KubeAuthExpired)
 }
 
 /// How a notice names this computer's own engine (a local engine's connection, ia-S02).
@@ -648,7 +667,7 @@ pub struct SwitcherRow {
     pub kind: ConnKind,
     pub name: String,
     pub dot: DotTone,
-    /// The state at the row's right, in short words ("38 ms", "Unreachable", "Connecting…", "Sign in again", "v1.31", "Colima").
+    /// The state at the row's right, in short words ("38 ms", "Unreachable", "Connecting…", "Sign in needed", "v1.31", "Colima").
     pub words: String,
     /// The words are orange.
     pub warn: bool,
@@ -733,7 +752,7 @@ fn remote_words(t: &ConnectionStatus, kind: ConnKind) -> (String, bool, String) 
         }
         Reachability::Unreachable { error, .. } => {
             let words = if error.code == ErrorCode::KubeAuthExpired {
-                "Sign in again"
+                SIGN_IN_NEEDED
             } else {
                 "Unreachable"
             };
@@ -1014,7 +1033,7 @@ impl ShellState {
         use ShellPage as P;
         let docker = matches!(page, P::Containers | P::Volumes | P::Images | P::Networks);
         match page {
-            P::Settings | P::About => true,
+            P::Settings | P::About | P::Overview => true,
             P::Connections | P::FirstRun => false,
             _ => match self.conn_kind() {
                 ConnKind::Computer => match page {
@@ -1246,6 +1265,10 @@ impl ShellState {
             return None;
         }
         let t = self.selected()?;
+        // A cluster that needs its sign-in: Overview draws the sign-in card itself (ia-S61); the other pages say so.
+        if page == ShellPage::Overview && needs_sign_in(t) {
+            return None;
+        }
         if ConnKind::of(&t.connection.kind).is_local() {
             return None;
         }
@@ -1482,6 +1505,8 @@ pub enum ShellDelegate {
     },
     /// Open the Connection Manager (Switch Host…, the switcher chords, ia-S10).
     OpenManager,
+    /// Open the Migrate sheet over this window (Overview's "Review and copy…", ia-S56).
+    OpenMigrate,
     /// Open the window of another connection, or bring it to the front (ia-S07), on `page` when one is named: the window itself never
     /// changes connection.
     OpenConnection {
@@ -1787,6 +1812,9 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
             Effect::none()
         }
         ShellAction::Navigate(request) if request.reload_targets => reload_targets(state),
+        ShellAction::Navigate(request) if request.open_migrate => {
+            Effect::send(ShellAction::Delegate(ShellDelegate::OpenMigrate))
+        }
         // The connections changed: read the list again, keeping what is on show (shell-S70).
         ShellAction::Navigate(request) if request.refresh_targets => load_targets(),
         ShellAction::Navigate(request) => {
@@ -1800,6 +1828,11 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
             if let Some(id) = &request.target {
                 let conn = state.conn_of(id);
                 if conn != state.conn {
+                    // The first run of this window is over: it moves on to Overview rather than staying on a page that has done its job
+                    // (ia-S65).
+                    if state.page == ShellPage::FirstRun {
+                        show_page(state, ShellPage::Overview);
+                    }
                     return Effect::send(ShellAction::Delegate(ShellDelegate::OpenConnection {
                         conn,
                         page: page_of_request(&request),

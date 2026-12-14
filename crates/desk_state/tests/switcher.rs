@@ -139,7 +139,7 @@ fn case_shell_100_a_cluster_whose_login_expired_says_sign_in_again_and_a_compute
         since: Default::default(),
     };
     let row = w.current_row();
-    assert_eq!((row.line.as_str(), row.warn), ("Sign in again", true));
+    assert_eq!((row.line.as_str(), row.warn), ("Sign in needed", true));
     // No Colima machine on this computer: the Colima head says why, in words.
     let (mut s, _) = loaded_state("remote");
     s.targets

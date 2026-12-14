@@ -37,11 +37,13 @@ pub mod menubar;
 pub mod migrate;
 pub mod monitor;
 pub mod networks;
+pub mod overview;
 pub mod permissions;
 pub mod pods;
 pub mod services;
 pub mod settings;
 pub mod shell;
+pub mod sign_in;
 pub mod volumes;
 
 pub use app::{AppAction, AppState, Page};

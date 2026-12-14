@@ -504,7 +504,41 @@ impl Kube for KubeAdapter {
             Err(e) => Err(e),
         }
     }
+
+    /// `kubectl --context <c> version`: the kubeconfig's exec plugin runs (and opens its browser page when it has to). The person needs
+    /// time for that, so the deadline is [`SIGN_IN_TIMEOUT`], not the 30 s of a read (ia-S62). Dropping the future kills kubectl.
+    async fn sign_in(&self, target: &TargetId) -> DeskResult<()> {
+        let kube = KubeTarget::from_id(target)?;
+        let args = vec![
+            "version".to_string(),
+            "-o".to_string(),
+            "json".to_string(),
+            format!("--request-timeout={}s", SIGN_IN_TIMEOUT.as_secs()),
+        ];
+        let mut spec = self.inner.prepare(&kube, args).await?;
+        spec.deadline = Some(SIGN_IN_TIMEOUT);
+        let output = proc::run(spec).await.map_err(Inner::spawn_error)?;
+        if output.exit.killed {
+            return Err(DeskError::new(
+                ErrorCode::Timeout,
+                "The sign-in did not finish in three minutes",
+            )
+            .with_recovery("Sign in again and finish it in the browser"));
+        }
+        if !output.exit.success() {
+            let said = if output.stderr.trim().is_empty() {
+                &output.stdout
+            } else {
+                &output.stderr
+            };
+            return Err(classify(said, &kube));
+        }
+        Ok(())
+    }
 }
+
+/// How long a sign-in may take: the browser page of an exec plugin waits for the person (ia-S62).
+pub const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(180);
 
 // ---- logs ----------------------------------------------------------------------------------------------------------------------
 

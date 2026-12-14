@@ -407,6 +407,8 @@ pub struct NavigationRequest {
     /// Not a jump: the connections changed (added, removed, edited); the shell reads the list again at once, keeping what it shows, so
     /// the sidebar rows and the chip's menu follow.
     pub refresh_targets: bool,
+    /// Not a jump: open the Migrate sheet over the window (Overview's "Review and copy…", ia-S56).
+    pub open_migrate: bool,
 }
 
 impl NavigationRequest {
@@ -417,6 +419,14 @@ impl NavigationRequest {
             target: None,
             reload_targets: false,
             refresh_targets: false,
+            open_migrate: false,
+        }
+    }
+    /// "Open the Migrate sheet": the shell opens it over the window (ia-S56).
+    pub fn open_migrate() -> Self {
+        NavigationRequest {
+            open_migrate: true,
+            ..Self::page(Page::Containers)
         }
     }
     /// "The connections changed": the shell reads the list of targets again without a loading state in between.
