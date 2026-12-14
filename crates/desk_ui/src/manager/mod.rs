@@ -3,7 +3,7 @@
 //! `desk_state::manager` (`ManagerState`, its reducer); this file draws them, carries out the effects and hands what leaves the window
 //! to the app through [`ConnectionOpener`].
 //!
-//! Left pane: the app's icon and name, one line, the three actions and the "Show this window when Colima Desk opens" checkbox. Right
+//! Left pane: the app's icon and name, one line, the three actions and the "Show this window at startup" checkbox. Right
 //! pane: the search field and "+ New", then "This computer" and "Remote", the engines found on this computer with Add, or the empty
 //! state with the three actions as cards. "Connect to a remote host" and "+ New" draw the Connections page's Add connection sheet over
 //! the window (the page built with `ToolbarSlots::set_sheet_only`).
@@ -347,7 +347,7 @@ fn left_pane(
     });
     let check = checkbox(
         "manager-show-on-start",
-        "Show this window when Colima Desk opens",
+        "Show this window at startup",
         on,
         CheckState::default(),
         &theme,

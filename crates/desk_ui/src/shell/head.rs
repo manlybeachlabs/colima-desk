@@ -100,10 +100,11 @@ pub fn head(
         .when(!compact, |d| d.w_full())
         .when(compact, |d| d.w(px(compact_width())).flex_none())
         .min_w_0()
-        .px(px(if compact { 4.0 } else { 8.0 }))
+        // Tight sides: on Linux the head shares the band with the round toggle, and "Colima on this computer" reads whole there.
+        .px(px(4.0))
         .flex()
         .items_center()
-        .gap(px(8.0))
+        .gap(px(if compact { 8.0 } else { 6.0 }))
         .child(kind_tile(
             row.kind,
             row.dot,

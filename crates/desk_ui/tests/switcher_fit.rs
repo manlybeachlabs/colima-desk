@@ -12,7 +12,7 @@ use gpui::{px, size, TestAppContext};
 
 /// Inter at 13 pt semibold: "Colima on this computer" is about 160 pt; at 11 pt: "Docker 29.1 · no Colima" is about 130 pt.
 const LONGEST_LINE: f32 = 132.0;
-const NAME: f32 = 150.0;
+const NAME: f32 = 160.0;
 
 #[gpui::test]
 fn case_shell_118_the_switcher_button_shows_this_computer_and_its_line_whole(

@@ -169,7 +169,7 @@ impl Ctl {
     }
 
     /// The start (ia-S38): a start that names a page, a target or a state opens that connection's window; else the manager, or the last
-    /// connection when the person unticked "Show this window when Colima Desk opens".
+    /// connection when the person unticked "Show this window at startup".
     pub fn start(self: &Rc<Self>, direct: bool, cx: &mut App) {
         if direct {
             let conn = self.start_conn();
@@ -378,17 +378,14 @@ impl Ctl {
             first = desk_ui::PageId::Containers;
         }
         let (w, h) = self.size;
-        let bounds = self
-            .next_bounds
-            .take()
-            .unwrap_or_else(|| {
-                // Each further window steps down and right from the centred one, as new windows cascade on the Mac.
-                let step = px(28.0 * self.mains.borrow().len() as f32);
-                let mut b = Bounds::centered(None, size(px(w as f32), px(h as f32)), cx);
-                b.origin.x += step;
-                b.origin.y += step;
-                b
-            });
+        let bounds = self.next_bounds.take().unwrap_or_else(|| {
+            // Each further window steps down and right from the centred one, as new windows cascade on the Mac.
+            let step = px(28.0 * self.mains.borrow().len() as f32);
+            let mut b = Bounds::centered(None, size(px(w as f32), px(h as f32)), cx);
+            b.origin.x += step;
+            b.origin.y += step;
+            b
+        });
         let options = desk_ui::main_window_options(bounds, &first_title(first));
         match cx.open_window(options, move |window, cx| {
             crate::frame_log::start_from_env(window);

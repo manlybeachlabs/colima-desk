@@ -1,7 +1,7 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
 //! The Connection Manager's state (`docs/spec-connections-ia.md` ia-S26 to S38; cases `docs/test-cases-connections-ia.md`): the saved
 //! connections in two groups, the engines found on this computer as suggestions, the search, the keys, the three ways to start, and the
-//! "Show this window when Colima Desk opens" choice. The rows come from the shell's own model of a connection
+//! "Show this window at startup" choice. The rows come from the shell's own model of a connection
 //! ([`ShellState::all_connections`]), so a connection reads the same in the manager and in its window.
 //!
 //! The manager never opens a window itself: what it asks of the app is a [`ManagerDelegate`].

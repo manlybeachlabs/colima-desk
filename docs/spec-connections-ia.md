@@ -82,7 +82,7 @@ State: `crates/desk_state/src/shell.rs` (the window), `crates/desk_state/src/man
 
 - ia-S26. The Connection Manager is a window of its own, at most one (id `manager`). Its title is "Colima Desk". The left pane has the
   app's icon, "Colima Desk", one line "Containers and Kubernetes, without Docker Desktop", three large actions and, at the foot, the
-  checkbox "Show this window when Colima Desk opens" (`manager.show-on-start`).
+  checkbox "Show this window at startup" (`manager.show-on-start`).
 - ia-S27. The three actions: "Run Colima on this computer" ("Replace Docker Desktop or OrbStack", `manager.action.colima`), "Use an
   engine you already have" ("Docker Desktop, OrbStack, Podman", `manager.action.local`), "Connect to a remote host" ("SSH, TLS,
   Kubernetes cluster", `manager.action.remote`).
@@ -111,7 +111,7 @@ State: `crates/desk_state/src/shell.rs` (the window), `crates/desk_state/src/man
 
 ## Start and menus
 
-- ia-S38. The app starts on the Connection Manager. When the person has unticked "Show this window when Colima Desk opens" and has
+- ia-S38. The app starts on the Connection Manager. When the person has unticked "Show this window at startup" and has
   opened a connection before, it starts on that connection's window instead. A start that names a page or a target (`--page`,
   `--target`, `--state`) opens that connection's window, as before.
 - ia-S39. The menus (the Mac's menu bar; Linux has the same keys) have "Connection Manager" (⇧⌘1, Ctrl+Shift+1) and "Open
