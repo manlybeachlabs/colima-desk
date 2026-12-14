@@ -10,3 +10,5 @@ Spec: [spec-demo.md](spec-demo.md). Crate: `apps/colima_desk_demo`.
 | demo-S01 (CASE-DEMO-04) | `--scenario` takes a known id and refuses an unknown one in words | P1 | `case_demo_04_scenario_flag_takes_known_ids_only` |
 | demo-S06 (CASE-DEMO-05) | The Scenarios menu: two actions, then groups with the current scenario checked | P1 | `case_demo_05_the_scenarios_menu_checks_the_current_one` |
 | demo-S03, demo-S04, demo-S05 | Choose a scenario in the Scenarios window, the window opens on its page; Start Again | P0 | explore run on Linux (Xvfb, test socket) and on the Mac; no automated flow yet |
+| demo-S09 (CASE-DEMO-06) | The Connection Manager's four scenarios are offered on a Mac and on Linux | P0 | `case_demo_06_the_connection_manager_scenarios_are_offered_on_both_hosts` |
+| demo-S04, demo-S07, demo-S10 | The demo starts on the Connection Manager; a scenario reopens it; closing the last window quits | P1 | explore run on Linux (Xvfb, test socket); gap: no test |
