@@ -552,7 +552,11 @@ impl MigrationRun {
     pub fn check(&self, names: &MigrationTargetNames) -> (usize, Vec<String>) {
         let mut found = 0;
         let mut missing = vec![];
-        for item in self.items.iter().filter(|i| self.outcomes.get(&i.id()) == Some(&Outcome::Copied)) {
+        for item in self
+            .items
+            .iter()
+            .filter(|i| self.outcomes.get(&i.id()) == Some(&Outcome::Copied))
+        {
             let there = match &item.source {
                 desk_model::MigrationSource::Image(im) => {
                     im.tags.is_empty() || im.tags.iter().any(|t| names.image_tags.contains(t))

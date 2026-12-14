@@ -221,8 +221,12 @@ fn embedded(name: &str) -> Option<&'static str> {
         "migrate-not-running" => include_str!("../../../fixtures/worlds/migrate-not-running.json"),
         "migrate-fail-one" => include_str!("../../../fixtures/worlds/migrate-fail-one.json"),
         "migrate-linux" => include_str!("../../../fixtures/worlds/migrate-linux.json"),
-        "migrate-skipped-linux" => include_str!("../../../fixtures/worlds/migrate-skipped-linux.json"),
-        "migrate-low-disk-linux" => include_str!("../../../fixtures/worlds/migrate-low-disk-linux.json"),
+        "migrate-skipped-linux" => {
+            include_str!("../../../fixtures/worlds/migrate-skipped-linux.json")
+        }
+        "migrate-low-disk-linux" => {
+            include_str!("../../../fixtures/worlds/migrate-low-disk-linux.json")
+        }
         _ => return None,
     })
 }

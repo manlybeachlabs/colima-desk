@@ -126,9 +126,18 @@
    "expectPage": "about"
   },
   {
+   "press": "sidebar.overview"
+  },
+  {
+   "waitFor": "page.overview"
+  },
+  {
+   "expectPage": "overview"
+  },
+  {
    "expectCount": {
     "prefix": "sidebar.",
-    "count": 9
+    "count": 10
    }
   },
   {

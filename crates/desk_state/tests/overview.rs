@@ -380,7 +380,10 @@ fn case_ia_43_the_disk_check_and_the_check_after_the_copy() {
         ..MigrateState::default()
     };
     let short = state.disk_short().expect("the copy does not fit");
-    assert!(short.starts_with("Not enough room on default: the copy needs "), "{short}");
+    assert!(
+        short.starts_with("Not enough room on default: the copy needs "),
+        "{short}"
+    );
     assert!(short.contains("209.7 MB free"), "{short}");
     assert!(!state.can_copy());
     assert!(state.request().is_none());
@@ -417,6 +420,9 @@ fn case_ia_43_the_disk_check_and_the_check_after_the_copy() {
     assert_eq!(found, run.items.len() - 1);
     assert_eq!(
         desk_state::migrate::words::checked("default", found, run.items.len(), &missing),
-        format!("Checked: {found} of {} items are on default. Not found: uploads.", run.items.len())
+        format!(
+            "Checked: {found} of {} items are on default. Not found: uploads.",
+            run.items.len()
+        )
     );
 }

@@ -298,10 +298,19 @@ fn open_from_manager(rig: &Rig, row: &str) {
     client.command("key enter").unwrap();
 }
 
+/// The window opens on Overview (ia-S45): its Containers row.
+fn to_containers(rig: &Rig) {
+    wait_for(rig, "the window's Overview", |s| s.page == "overview");
+    Client::new(&rig.ids)
+        .command("press sidebar.containers")
+        .unwrap();
+}
+
 #[test]
 fn case_wire_90_no_flag_starts_on_live_clients_and_lists_the_fake_tools_containers() {
     let Some(rig) = start(true, &[]) else { return };
     open_from_manager(&rig, "row.colima");
+    to_containers(&rig);
     let s = wait_for(&rig, "the fake engine's container rows", |s| {
         s.find("containers.row.shop-web-1").is_some()
     });
@@ -437,6 +446,7 @@ fn case_wire_93_the_demo_still_runs_on_a_fake_world() {
         _one: None,
     };
     open_from_manager(&rig, "row.colima");
+    to_containers(&rig);
     wait_for(&rig, "the busy-20 world's rows", |s| {
         s.find("containers.row.blog-proxy-1").is_some()
     });

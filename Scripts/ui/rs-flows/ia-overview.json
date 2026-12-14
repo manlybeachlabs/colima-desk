@@ -12,7 +12,16 @@
    }
   },
   {
-   "note": "ia-S45: the window opens on Overview, its first sidebar row"
+   "note": "ia-S45: a connection's window opens on Overview, its first sidebar row"
+  },
+  {
+   "waitFor": "manager.row.colima"
+  },
+  {
+   "press": "manager.row.colima"
+  },
+  {
+   "key": "enter"
   },
   {
    "waitFor": "overview.headline"

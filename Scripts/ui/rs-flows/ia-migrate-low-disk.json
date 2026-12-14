@@ -35,9 +35,6 @@
    }
   },
   {
-   "press": "migrate-copy"
-  },
-  {
    "waitFor": "migrate-disk"
   },
   {

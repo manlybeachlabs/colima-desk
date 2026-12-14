@@ -51,8 +51,14 @@ pub fn picker_width(shell: &Shell, window: &mut Window) -> Option<f32> {
 }
 
 /// The compact head's width in this window: the head, then the picker when Colima's window has one (ia-S41).
+/// It never reaches past the room the toolbar leaves before the page's buttons and the title's least room: the name is cut first.
 pub fn compact_width_of(shell: &Shell, window: &mut Window) -> f32 {
-    compact_width() + picker_width(shell, window).map_or(0.0, |w| w + 4.0)
+    let want = compact_width() + picker_width(shell, window).map_or(0.0, |w| w + 4.0);
+    let room = super::toolbar::actions_left()
+        - 12.0
+        - super::toolbar::TITLE_MIN
+        - (super::sidebar::toggle_left() + metrics::size::TOOLBAR_ROUND + 8.0 + 15.0);
+    want.min(room.max(compact_width()))
 }
 
 /// The machine picker: "› default ⌄" (ia-S41). A press opens the list of the machines (ia-S42).

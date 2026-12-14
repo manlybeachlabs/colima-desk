@@ -74,7 +74,7 @@ fn case_skel_07_the_skeleton_flow_presses_every_sidebar_item_and_finds_its_page(
     let _one = serial();
     let Some(o) = options() else { return };
     let report = run(&scenario("skeleton.json"), &o).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(report.steps, 41);
+    assert_eq!(report.steps, 44);
 }
 
 #[test]

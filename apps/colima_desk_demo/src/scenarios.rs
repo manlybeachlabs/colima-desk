@@ -305,11 +305,19 @@ mod tests {
     /// connection's window open there too.
     #[test]
     fn case_demo_07_migration_and_sign_in_scenarios_open_on_overview() {
-        for id in ["migration", "migration-skipped", "migration-low-disk", "cluster-sign-in"] {
+        for id in [
+            "migration",
+            "migration-skipped",
+            "migration-low-disk",
+            "cluster-sign-in",
+        ] {
             let s = find(id, Host::Linux).unwrap_or_else(|| panic!("{id}"));
             assert_eq!(s.page, Overview, "{id}");
         }
-        assert_eq!(find("cluster-sign-in", Host::Linux).unwrap().target, Some("kube/gke-prod"));
+        assert_eq!(
+            find("cluster-sign-in", Host::Linux).unwrap().target,
+            Some("kube/gke-prod")
+        );
         for id in ["docker-desktop-only", "orbstack-and-colima"] {
             assert_eq!(find(id, Host::Linux).unwrap().page, Overview, "{id}");
         }

@@ -33,10 +33,10 @@ pub const HEIGHT: f32 = sidebar::BAND;
 pub fn actions_left() -> f32 {
     castle_kit::list_detail::list_width() + 4.0
 }
-/// The picker's width (the Swift popover, x 190 to 568).
-pub const PICKER_WIDTH: f32 = 380.0;
+/// The picker's width: room for the name, the docker CLI mark, the state and "Use for docker".
+pub const PICKER_WIDTH: f32 = 430.0;
 /// The least room the title block keeps when the page's buttons over the list column take theirs.
-const TITLE_MIN: f32 = 110.0;
+pub const TITLE_MIN: f32 = 110.0;
 /// What the open-window button and its inset take at the right end (40 wide, 4 from the edge, 8 of space).
 const TRAILING_RESERVE: f32 = 52.0;
 /// The room the page's search field takes at the right end.
@@ -700,7 +700,9 @@ fn picker_panel(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
             window,
             cx,
         ));
-    body.test_id("toolbar.engine.menu").into_any_element()
+    body.test_id("toolbar.engine.menu")
+        .text("Machines")
+        .into_any_element()
 }
 
 fn machine_uses_docker(
@@ -824,5 +826,4 @@ mod tests {
         );
         assert_eq!(fit_count("12 images", |w| width(w) <= 3.0), "12 images");
     }
-
 }

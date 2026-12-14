@@ -9,14 +9,14 @@ use castle_kit::{
     ButtonRole, ButtonSize, Theme, ThemeExt as _, Tone,
 };
 use castle_tokens::{color, metrics, TextStyle};
+use desk_model::MachineStatus;
 use desk_state::overview::{
-    self, OverviewAction as A, OverviewKind, OverviewState, NO_RUNNING,
-    REVIEW_AND_COPY, RUNNING_TITLE, USE_FOR_DOCKER,
+    self, OverviewAction as A, OverviewKind, OverviewState, NO_RUNNING, REVIEW_AND_COPY,
+    RUNNING_TITLE, USE_FOR_DOCKER,
 };
 use desk_state::shell::NoTarget;
 use desk_state::sign_in::{self, SignInAction, SignInPhase};
 use desk_state::{PresentationAction, Reducer};
-use desk_model::MachineStatus;
 use gpui::{
     div, prelude::*, px, AnyElement, Context, ElementId, FontWeight, IntoElement, Render,
     ScrollHandle, SharedString, Window,
@@ -64,12 +64,14 @@ impl OverviewView {
             let n = list.iter().filter(|c| c.state.is_running()).count();
             return Some(format!("{n} running"));
         }
-        s.pods
-            .as_ref()
-            .map(|p| format!("{} pods", p.len()))
+        s.pods.as_ref().map(|p| format!("{} pods", p.len()))
     }
 
-    fn press(&self, action: A, cx: &mut Context<Self>) -> impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static {
+    fn press(
+        &self,
+        action: A,
+        cx: &mut Context<Self>,
+    ) -> impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static {
         let this = cx.entity().downgrade();
         move |_, _, cx| {
             this.update(cx, |v, cx| v.dispatch(action.clone(), cx)).ok();
@@ -110,8 +112,15 @@ fn card(theme: &Theme) -> gpui::Div {
         .border_color(theme.color(&color::SEP))
 }
 
-fn line(theme: &Theme, style: TextStyle, ink: &'static castle_tokens::ColorToken, t: impl Into<SharedString>) -> gpui::Div {
-    text_style(div(), style).text_color(theme.color(ink)).child(t.into())
+fn line(
+    theme: &Theme,
+    style: TextStyle,
+    ink: &'static castle_tokens::ColorToken,
+    t: impl Into<SharedString>,
+) -> gpui::Div {
+    text_style(div(), style)
+        .text_color(theme.color(ink))
+        .child(t.into())
 }
 
 fn slug(name: &str) -> String {
@@ -138,13 +147,29 @@ impl OverviewView {
                 .is_some_and(|m| m.status == MachineStatus::Running);
             let busy = s.busy;
             let (id, label, action) = match (busy, running) {
-                (Some(overview::MachineBusy::Starting), _) => ("overview.start", "Starting…", A::StartTapped),
-                (Some(overview::MachineBusy::Stopping), _) => ("overview.stop", "Stopping…", A::StopTapped),
+                (Some(overview::MachineBusy::Starting), _) => {
+                    ("overview.start", "Starting…", A::StartTapped)
+                }
+                (Some(overview::MachineBusy::Stopping), _) => {
+                    ("overview.stop", "Stopping…", A::StopTapped)
+                }
                 (None, true) => ("overview.stop", "Stop", A::StopTapped),
                 (None, false) => ("overview.start", "Start", A::StartTapped),
             };
-            let role = if running { ButtonRole::Secondary } else { ButtonRole::Primary };
-            buttons = buttons.child(button(id, label, role, busy.is_some(), self.press(action, cx), window, cx));
+            let role = if running {
+                ButtonRole::Secondary
+            } else {
+                ButtonRole::Primary
+            };
+            buttons = buttons.child(button(
+                id,
+                label,
+                role,
+                busy.is_some(),
+                self.press(action, cx),
+                window,
+                cx,
+            ));
         }
         buttons = buttons.child(button(
             "overview.refresh",
@@ -186,11 +211,20 @@ impl OverviewView {
                     )
                     .child(buttons),
             )
-            .test_id(if s.kind() == Some(OverviewKind::Colima) { "overview.machine" } else { "overview.connection" })
+            .test_id(if s.kind() == Some(OverviewKind::Colima) {
+                "overview.machine"
+            } else {
+                "overview.connection"
+            })
             .into_any_element()
     }
 
-    fn sign_in_card(&self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn sign_in_card(
+        &self,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let si = self.state.sign_in.as_ref()?;
         if si.phase == SignInPhase::Done {
             return None;
@@ -209,7 +243,11 @@ impl OverviewView {
                 cx,
             ));
         } else {
-            let label = if matches!(si.phase, SignInPhase::Failed(_)) { sign_in::SIGN_IN_AGAIN } else { sign_in::SIGN_IN };
+            let label = if matches!(si.phase, SignInPhase::Failed(_)) {
+                sign_in::SIGN_IN_AGAIN
+            } else {
+                sign_in::SIGN_IN
+            };
             row = row.child(button(
                 "overview.sign-in.start",
                 label,
@@ -220,7 +258,11 @@ impl OverviewView {
                 cx,
             ));
         }
-        let ink = if matches!(si.phase, SignInPhase::Failed(_)) { &color::ORANGE_INK } else { &color::TEXT2 };
+        let ink = if matches!(si.phase, SignInPhase::Failed(_)) {
+            &color::ORANGE_INK
+        } else {
+            &color::TEXT2
+        };
         Some(
             card(theme)
                 .child(
@@ -243,7 +285,11 @@ impl OverviewView {
                                 .font_weight(FontWeight::SEMIBOLD),
                         ),
                 )
-                .child(line(theme, TextStyle::Body, ink, si.line()).test_id("overview.sign-in.line").text(si.line()))
+                .child(
+                    line(theme, TextStyle::Body, ink, si.line())
+                        .test_id("overview.sign-in.line")
+                        .text(si.line()),
+                )
                 .child(row)
                 .test_id("overview.sign-in")
                 .text(si.title())
@@ -251,7 +297,12 @@ impl OverviewView {
         )
     }
 
-    fn migrate_card(&self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn migrate_card(
+        &self,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         if !self.state.shows_migrate() {
             return None;
         }
@@ -270,9 +321,18 @@ impl OverviewView {
                 .hover(|d| d.bg(theme.color(&color::HOVER)))
                 .child(icon("x", 14.0, theme.color(&color::TEXT2)))
                 .on_click(press);
-            with_focus_ring(el, "overview-migrate-dismiss", 12.0, false, false, theme, window, cx)
-                .test_id("overview.migrate.dismiss")
-                .text("Close")
+            with_focus_ring(
+                el,
+                "overview-migrate-dismiss",
+                12.0,
+                false,
+                false,
+                theme,
+                window,
+                cx,
+            )
+            .test_id("overview.migrate.dismiss")
+            .text("Close")
         };
         Some(
             div()
@@ -301,7 +361,10 @@ impl OverviewView {
                         .flex()
                         .flex_col()
                         .gap(px(6.0))
-                        .child(line(theme, TextStyle::BodyMedium, &color::TEXT, found.title()).font_weight(FontWeight::SEMIBOLD))
+                        .child(
+                            line(theme, TextStyle::BodyMedium, &color::TEXT, found.title())
+                                .font_weight(FontWeight::SEMIBOLD),
+                        )
                         .child(line(theme, TextStyle::Caption, &color::TEXT2, found.line()))
                         .child(div().pt(px(4.0)).flex().child(button(
                             "overview.migrate.open",
@@ -320,7 +383,12 @@ impl OverviewView {
         )
     }
 
-    fn docker_line(&self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn docker_line(
+        &self,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let (sentence, offer) = self.state.docker_line()?;
         Some(
             div()
@@ -342,7 +410,11 @@ impl OverviewView {
                         .text_color(theme.color(&color::TEXT2))
                         .child(">_ docker CLI"),
                 )
-                .child(line(theme, TextStyle::Body, &color::TEXT2, sentence.clone()).flex_1().min_w_0())
+                .child(
+                    line(theme, TextStyle::Body, &color::TEXT2, sentence.clone())
+                        .flex_1()
+                        .min_w_0(),
+                )
                 .when(offer, |d| {
                     d.child(button(
                         "overview.use-docker",
@@ -360,7 +432,12 @@ impl OverviewView {
         )
     }
 
-    fn counts(&self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn counts(
+        &self,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let counts = self.state.counts();
         if counts.is_empty() {
             return None;
@@ -384,28 +461,64 @@ impl OverviewView {
                 .border_color(theme.color(&color::SEP))
                 .cursor_pointer()
                 .hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
-                .child(line(theme, TextStyle::Title, &color::TEXT, c.value.clone()).font_weight(FontWeight::SEMIBOLD))
-                .child(line(theme, TextStyle::Caption, &color::TEXT2, c.label.clone()))
+                .child(
+                    line(theme, TextStyle::Title, &color::TEXT, c.value.clone())
+                        .font_weight(FontWeight::SEMIBOLD),
+                )
+                .child(line(
+                    theme,
+                    TextStyle::Caption,
+                    &color::TEXT2,
+                    c.label.clone(),
+                ))
                 .on_click(press);
-            let tile = with_focus_ring(tile, key, metrics::RADIUS_CARD, false, false, theme, window, cx);
+            let tile = with_focus_ring(
+                tile,
+                key,
+                metrics::RADIUS_CARD,
+                false,
+                false,
+                theme,
+                window,
+                cx,
+            );
             let open = self.press(A::CountTapped(c.kind), cx);
-            let tile = crate::shell::act_on_enter(tile, move |_, w, cx| open(&gpui::ClickEvent::default(), w, cx));
+            let tile = crate::shell::act_on_enter(tile, move |_, w, cx| {
+                open(&gpui::ClickEvent::default(), w, cx)
+            });
             row = row.child(tile.test_id(id).text(format!("{} {}", c.value, c.label)));
         }
         Some(row.test_id("overview.counts").into_any_element())
     }
 
-    fn running(&self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn running(
+        &self,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let s = &self.state;
         if !s.kind().is_some_and(|k| k.has_docker()) || s.containers.is_none() || !s.reachable() {
             return None;
         }
         let rows = s.running();
         let mut list = card(theme).gap(px(2.0)).p(px(8.0)).child(
-            line(theme, TextStyle::CaptionSemibold, &color::TEXT3, RUNNING_TITLE).px(px(8.0)).pt(px(4.0)).pb(px(4.0)),
+            line(
+                theme,
+                TextStyle::CaptionSemibold,
+                &color::TEXT3,
+                RUNNING_TITLE,
+            )
+            .px(px(8.0))
+            .pt(px(4.0))
+            .pb(px(4.0)),
         );
         if rows.is_empty() {
-            list = list.child(line(theme, TextStyle::Body, &color::TEXT2, NO_RUNNING).px(px(8.0)).pb(px(6.0)));
+            list = list.child(
+                line(theme, TextStyle::Body, &color::TEXT2, NO_RUNNING)
+                    .px(px(8.0))
+                    .pb(px(6.0)),
+            );
         }
         for r in rows {
             let key = format!("overview-running-{}", slug(&r.name));
@@ -432,20 +545,39 @@ impl OverviewView {
                         .min_w_0()
                         .flex()
                         .flex_col()
-                        .child(line(theme, TextStyle::Body, &color::TEXT, r.name.clone()).truncate())
+                        .child(
+                            line(theme, TextStyle::Body, &color::TEXT, r.name.clone()).truncate(),
+                        )
                         .child(line(theme, TextStyle::Caption, &color::TEXT3, second).truncate()),
                 )
                 .child(icon("chevron-right", 12.0, theme.color(&color::TEXT3)))
                 .on_click(press);
-            let row = with_focus_ring(row, key, metrics::RADIUS_CONTROL, false, false, theme, window, cx);
+            let row = with_focus_ring(
+                row,
+                key,
+                metrics::RADIUS_CONTROL,
+                false,
+                false,
+                theme,
+                window,
+                cx,
+            );
             let open = self.press(A::ContainerTapped(r.id.clone()), cx);
-            let row = crate::shell::act_on_enter(row, move |_, w, cx| open(&gpui::ClickEvent::default(), w, cx));
+            let row = crate::shell::act_on_enter(row, move |_, w, cx| {
+                open(&gpui::ClickEvent::default(), w, cx)
+            });
             list = list.child(row.test_id(id).text(r.name.clone()));
         }
         Some(list.test_id("overview.running").into_any_element())
     }
 
-    fn empty(&self, why: &NoTarget, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn empty(
+        &self,
+        why: &NoTarget,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let (title, text) = match why {
             NoTarget::Loading => ("Looking at this connection…", String::new()),
             NoTarget::NoMachine => (
@@ -463,12 +595,21 @@ impl OverviewView {
             .flex_col()
             .items_center()
             .gap(px(10.0))
-            .child(line(theme, TextStyle::Title, &color::TEXT, title).font_weight(FontWeight::SEMIBOLD))
-            .when(!text.is_empty(), |d| d.child(line(theme, TextStyle::Body, &color::TEXT2, text.clone()).text_center()));
+            .child(
+                line(theme, TextStyle::Title, &color::TEXT, title)
+                    .font_weight(FontWeight::SEMIBOLD),
+            )
+            .when(!text.is_empty(), |d| {
+                d.child(line(theme, TextStyle::Body, &color::TEXT2, text.clone()).text_center())
+            });
         if matches!(why, NoTarget::NoMachine | NoTarget::NoColima) {
             col = col.child(button(
                 "overview.new-machine",
-                if matches!(why, NoTarget::NoColima) { "Machines…" } else { "New Machine…" },
+                if matches!(why, NoTarget::NoColima) {
+                    "Machines…"
+                } else {
+                    "New Machine…"
+                },
                 ButtonRole::Primary,
                 false,
                 self.press(A::NewMachineTapped, cx),
@@ -499,6 +640,7 @@ impl Render for OverviewView {
                 .bg(page_bg)
                 .child(self.empty(&why, &theme, window, cx))
                 .test_id("page.overview")
+                .text("Overview")
                 .into_any_element();
         }
         let mut column = div()
@@ -524,7 +666,12 @@ impl Render for OverviewView {
                 column = column.child(c);
             }
             if let Some(e) = &self.state.error {
-                column = column.child(line(&theme, TextStyle::Caption, &color::ORANGE_INK, e.clone()));
+                column = column.child(line(
+                    &theme,
+                    TextStyle::Caption,
+                    &color::ORANGE_INK,
+                    e.clone(),
+                ));
             }
         }
         let body = div()
@@ -535,14 +682,17 @@ impl Render for OverviewView {
             .pt(px(metrics::S16))
             .pb(px(metrics::S24))
             .child(column);
-        let mut root = div()
-            .relative()
-            .size_full()
-            .bg(page_bg)
-            .child(scroll_area("overview.scroll", &self.scroll, Some(page_bg), [body.into_any_element()]));
+        let mut root = div().relative().size_full().bg(page_bg).child(scroll_area(
+            "overview.scroll",
+            &self.scroll,
+            Some(page_bg),
+            [body.into_any_element()],
+        ));
         if let Some(t) = &self.state.toast {
             root = root.child(ui::toast_overlay(t, &theme));
         }
-        root.test_id("page.overview").into_any_element()
+        root.test_id("page.overview")
+            .text("Overview")
+            .into_any_element()
     }
 }

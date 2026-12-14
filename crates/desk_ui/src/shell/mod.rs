@@ -411,14 +411,7 @@ impl Shell {
             .chain([ShellPage::About, ShellPage::Settings, ShellPage::Overview])
             .map(|p| format!("sidebar.{}", p.id()))
             .collect();
-        ids.extend(
-            [
-                "toolbar-engine",
-                "toolbar-open-window",
-                "shell-toggle",
-            ]
-            .map(String::from),
-        );
+        ids.extend(["toolbar-engine", "toolbar-open-window", "shell-toggle"].map(String::from));
         ids.into_iter().any(|id| {
             castle_kit::focus_ring::keyed_focus_handle(
                 gpui::ElementId::from((gpui::ElementId::from(id), "focus")),

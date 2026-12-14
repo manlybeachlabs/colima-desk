@@ -40,7 +40,7 @@
    }
   },
   {
-   "expectPage": "containers"
+   "expectPage": "overview"
   },
   {
    "waitFor": "sidebar.images"

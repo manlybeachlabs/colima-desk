@@ -237,10 +237,11 @@ impl OverviewState {
 
     /// The machine on show, when it is a Colima machine.
     pub fn machine_name(&self) -> Option<String> {
-        match self.target.as_ref()?.as_str().strip_prefix("colima/") {
-            Some(name) => Some(name.to_string()),
-            None => None,
-        }
+        self.target
+            .as_ref()?
+            .as_str()
+            .strip_prefix("colima/")
+            .map(str::to_string)
     }
 
     /// A cluster whose sign-in expired: nothing of it shows but the sign-in card (ia-S61).
