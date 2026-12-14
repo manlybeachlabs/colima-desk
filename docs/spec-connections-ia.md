@@ -117,3 +117,88 @@ State: `crates/desk_state/src/shell.rs` (the window), `crates/desk_state/src/man
 - ia-S39. The menus (the Mac's menu bar; Linux has the same keys) have "Connection Manager" (⇧⌘1, Ctrl+Shift+1) and "Open
   Connection…" (⇧⌘K, Ctrl+Shift+K), both open the manager. Closing the last window leaves the app in the tray, as before.
 - ia-S40. The demo's scenario switch closes every window and opens the manager on the new world.
+
+# Part 2 (round R06): the picker in the head, Overview, migration, sign in
+
+Ids `ia-S41` to `ia-S70`; cases continue at `CASE-IA-29`. State: `crates/desk_state/src/overview.rs` (the Overview page),
+`crates/desk_state/src/sign_in.rs` (the sign-in state machine), `crates/desk_state/src/shell.rs` (the picker), `crates/desk_state/src/manager.rs`.
+Views: `crates/desk_ui/src/overview/`, `crates/desk_ui/src/shell/head.rs`, `crates/desk_ui/src/shell/toolbar.rs` (the open picker),
+`crates/desk_ui/src/manager/`. This part replaces ia-S12 and ia-S13 (the picker in the page subtitle, "Use for docker" in its rows).
+
+## The machine picker: scope only, in the head
+
+- ia-S41. The picker sits in the window head, right under the connection's name, so the two read as one path: "Colima on this computer"
+  then "› default ⌄" (id `toolbar.engine`, its text the machine's name, and the state in words when it does not run). While the sidebar
+  is folded the compact head reads "Colima on this computer › default ⌄" in one line after the toggle; the name is cut with an ellipsis
+  first, the machine never overlaps the page title. The page subtitle no longer names the connection or the machine: it is the page's own
+  count ("14 running").
+- ia-S42. The open picker is titled "Machines" (`toolbar.engine.menu`). Its rows are the Colima machines of this connection, each with its
+  dot, its state in words and a check on the machine on show. A click on a row (`toolbar.engine.<slug>`) changes what the window shows
+  (toast "Showing work") and nothing else: the docker command's context stays as it was. No row names another engine (Docker Desktop,
+  OrbStack, Podman, a host or a cluster), and there is no "docker goes to …" row. New Machine… and Manage Machines… stay at its foot.
+- ia-S43. Which machine the `docker` command uses is a separate, quieter thing: the machine that is the Docker context has the mark
+  ">_ docker CLI" in its row (`toolbar.engine.<slug>.docker`); a running machine that is not has a small "Use for docker" at its end
+  (`toolbar.engine.use.<slug>`), which switches the context only (toast "docker commands now go to work."), never the window's machine.
+  The Overview page says the same with its own button (ia-S49).
+- ia-S44. A window of a local engine, a host or a cluster has no picker; its head's second line is the connection's state.
+
+## Overview
+
+- ia-S45. Every connection window has Overview as the first row of its sidebar (`sidebar.overview`, no group title) and opens on it. The
+  window title reads "<connection> — Overview". Overview reads only what the other pages read (the clients of machines, containers,
+  images, volumes, Kubernetes, connections); nothing is fetched a second way.
+- ia-S46. Colima on this computer, a machine chosen: a card for the machine (`overview.machine`): "Machine default is running" (or
+  stopped, starting…), its CPU, memory and disk ("2 CPU · 4 GB memory · 60 GB disk"), Docker's version, Kubernetes on or off, and Start or
+  Stop (`overview.start`, `overview.stop`). Stop asks nothing (the Machines page has the other actions). While it starts or stops the
+  button says "Starting…" / "Stopping…" and is off.
+- ia-S47. Counts (`overview.counts`): containers "<running> of <total> running", images, volumes; for a machine with Kubernetes, the
+  pods. Each count is a button that opens its page (`overview.count.containers`, `…images`, `…volumes`, `…pods`).
+- ia-S48. "Running containers" (`overview.running`): up to six running containers, each with its name, image and first published port
+  (`overview.running.<slug of the name>`); a click opens Containers with that container selected. "No container is running." when none.
+- ia-S49. The docker command line (`overview.docker`): "docker commands use default." when the context is the machine on show; else
+  "docker commands use <other>." with "Use for docker command" (`overview.use-docker`), which switches the context only (ia-S43).
+- ia-S50. Colima with no machine (or not installed): Overview says why, as the other pages do, with New Machine… (opens Machines) or
+  Install Colima (the first run).
+- ia-S51. A local engine: its name, the socket, "Docker 28.0 · running" or "Not running" with what to do ("Open OrbStack, then press
+  Refresh."), the counts and running containers as above (no machine card, no docker CLI line).
+- ia-S52. A remote Docker host: the address, "Docker 29.1 · Ubuntu 24.04", the counts and running containers. Unreachable: the
+  shell's notice (shell-S71) as on its other pages.
+- ia-S53. A cluster: the context, the kubeconfig, "Kubernetes v1.31", the namespaces and pods counts ("3 namespaces · 12 pods, 10
+  running"); Pods and Services open from the counts. When sign-in is needed: only the sign-in card (ia-S61), no cluster data.
+- ia-S54. Refresh (`overview.refresh`, Ctrl+R) reads everything again. The page reads nothing while it is not on show.
+
+## Copy from Docker Desktop or OrbStack (the migration card)
+
+- ia-S55. On Overview of Colima on this computer, when a running machine is on show and Docker Desktop is found with something to copy, a
+  card says "Copy your containers, images and volumes from Docker Desktop to Colima" with what was found: "4 images, 2 volumes and 3
+  containers (790 MB). Docker Desktop keeps everything." (`overview.migrate`), with "Review and copy…" (`overview.migrate.open`) and a
+  close button (`overview.migrate.dismiss`). The source is named as found: Docker Desktop, or OrbStack.
+- ia-S56. "Review and copy…" opens the Migrate sheet (the same as File > Migrate from Docker Desktop…, docs/spec-migrate.md).
+- ia-S57. The close button hides the card and the settings keep it (`migrate_card_dismissed`): it does not come back after a restart.
+- ia-S58. The first run's last step, when it made or started a machine and Docker Desktop has data, offers the same card.
+- ia-S59. The Migrate sheet lists everything before it copies (migrate-S03), compares the size with the machine's free disk and says
+  "Not enough room on default: the copy needs 3.4 GB and default has 1.2 GB free. Give it a bigger disk in Machines, then Check Again."
+  (`migrate.disk`) with Copy off. When the machine's free space cannot be read nothing is said.
+- ia-S60. The result after a copy: each item skipped with why (already there, not copied), a check ("Checked on default: 4 of 4 images,
+  2 of 2 volumes and 3 of 3 containers are there." or what is missing), and how to go back: "Docker Desktop still has everything. To use it
+  again: docker context use desktop-linux" (`orbstack` for OrbStack). The source is never changed or deleted.
+
+## Sign in needed (clusters)
+
+- ia-S61. A cluster whose test says its sign-in expired (`kube-auth-expired`, the kubeconfig user is a sign-in plugin) reads "Sign in
+  needed" everywhere: the manager's row, the window head's second line, and Overview, which shows only a card "Sign in to gke-prod"
+  (`overview.sign-in`) with "Sign in" (`overview.sign-in.start`). No pods, services or counts show while sign-in is needed.
+- ia-S62. Sign in runs the kubeconfig's own sign-in (the live app runs `kubectl version` for that context, which starts the plugin and
+  its browser page), and allows it three minutes, not the usual 30 seconds. Meanwhile the card says "Waiting for sign-in in your
+  browser…" with Cancel (`overview.sign-in.cancel`); the manager's row says "Signing in…".
+- ia-S63. When it succeeds the connection is tested again, the head and the manager say its state, and Overview shows the cluster.
+  When it fails: "Sign-in did not finish: <cause>" with Sign in again. Cancel stops it and goes back to "Sign in needed".
+- ia-S64. The demo and the fakes sign in after a short wait (a few steps of the world's delay) with no browser.
+
+## Leftovers of part 1
+
+- ia-S65. Picking an engine that is another connection on the first-run page (for example "Use OrbStack") opens that connection's
+  window and moves the Colima window from the first run to Overview.
+- ia-S66. The Connection Manager clears its search each time it comes to the front.
+- ia-S67. With no saved connection the manager's left pane shows only the app (icon, name, one line) and the startup checkbox; the three
+  ways in are only the right pane's cards. With saved connections both panes stay as ia-S26 to S28.
