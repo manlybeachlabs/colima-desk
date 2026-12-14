@@ -91,6 +91,7 @@ case "${FAKE_SCENARIO:-ok}" in
   forbidden) echo 'Error from server (Forbidden): pods is forbidden: User "kim" cannot list resource "pods" in API group "" in the namespace "default"' >&2; exit 1;;
   plugin) echo "Unable to connect to the server: getting credentials: exec: executable gke-gcloud-auth-plugin not found" >&2; exit 1;;
   hang) sleep 30; exit 0;;
+  signin-hang) [ "$verb" = version ] && { sleep "${FAKE_SLEEP:-300}"; exit 0; };;
 esac
 file="${kc:-${KUBECONFIG%%:*}}"
 [ -r "$file" ] || { echo "error: no configuration has been provided, try setting KUBERNETES_MASTER environment variable" >&2; exit 1; }
@@ -1222,4 +1223,38 @@ fn case_ekube_31_fallback_needs_a_colima_cluster_and_no_port_forward() {
     ));
     assert_eq!(e.code, ErrorCode::KubectlMissing);
     assert!(lab.calls().is_empty(), "{:?}", lab.calls());
+}
+
+/// CASE-EKUBE-32 (ia-S63): a sign-in that waits (the fake's `version` runs a `sleep` child, as a plugin waiting for the browser would)
+/// is cancelled by dropping its future: kubectl and the sleep it started end at once, not at the three-minute deadline.
+#[test]
+fn case_ekube_32_cancelled_sign_in_kills_the_process_group() {
+    let lab = Lab::new("sign-in-cancel").scenario("FAKE_SCENARIO", "signin-hang");
+    let kube = lab.adapter();
+    let target = default_target("colima");
+    let mut future = Box::pin(kube.sign_in(&target));
+    let waker = Waker::from(Arc::new(ThreadWaker(std::thread::current())));
+    let mut cx = Context::from_waker(&waker);
+    let start = Instant::now();
+    loop {
+        assert!(
+            future.as_mut().poll(&mut cx).is_pending(),
+            "the sign-in waits"
+        );
+        if !sleepers(&lab.tag).is_empty() {
+            break;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "the plugin's sleep started"
+        );
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    let ours = sleepers(&lab.tag);
+    drop(future);
+    wait_for(
+        "the sign-in's process group to end after the cancel",
+        || ours.iter().all(|pid| !process_alive(*pid)) && sleepers(&lab.tag).is_empty(),
+    );
+    assert!(start.elapsed() < Duration::from_secs(15));
 }

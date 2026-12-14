@@ -61,10 +61,25 @@ pub struct Running {
     child: Arc<Mutex<Child>>,
 }
 
+/// Kills the program and, on Unix, its process group (it was started as the leader of a new one), so a plugin or helper it started
+/// (an auth plugin's browser wait, a `sleep`) ends with it (ia-S63).
+fn kill_tree(child: &mut Child) {
+    #[cfg(unix)]
+    {
+        if let Ok(pid) = i32::try_from(child.id()) {
+            // SAFETY: kill(2) with a negative pid signals the process group; it touches no memory.
+            unsafe {
+                libc::kill(-pid, libc::SIGKILL);
+            }
+        }
+    }
+    let _ = child.kill();
+}
+
 impl Running {
     pub fn kill(&self) {
         if let Ok(mut child) = self.child.lock() {
-            let _ = child.kill();
+            kill_tree(&mut child);
         }
     }
 
@@ -85,14 +100,21 @@ impl Running {
 
 /// Starts the program with exactly `env` (nothing inherited). The error is the OS error text.
 pub fn spawn(spec: Spawn) -> std::io::Result<Running> {
-    let mut child = Command::new(&spec.program)
+    let mut command = Command::new(&spec.program);
+    command
         .args(&spec.args)
         .env_clear()
         .envs(&spec.env)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn_retrying()?;
+        .stderr(Stdio::piped());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt as _;
+        // Its own process group, so a kill reaches what it started too (`kill_tree`).
+        command.process_group(0);
+    }
+    let mut child = command.spawn_retrying()?;
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
     let (line_tx, lines) = async_channel::bounded::<Line>(1024);
@@ -129,7 +151,7 @@ pub fn spawn(spec: Spawn) -> std::io::Result<Running> {
                     let cancelled = spec.cancel.as_ref().is_some_and(|check| check());
                     if late || cancelled {
                         killed = true;
-                        let _ = child.kill();
+                        kill_tree(&mut child);
                     }
                 }
             }
@@ -169,9 +191,27 @@ pub struct Output {
     pub stderr: String,
 }
 
-/// Runs to the end (or the deadline) and collects both streams.
+/// Kills the program when the future that waits for it is dropped before it ended (a cancelled sign-in, ia-S63).
+struct KillOnDrop<'a> {
+    running: &'a Running,
+    ended: bool,
+}
+
+impl Drop for KillOnDrop<'_> {
+    fn drop(&mut self) {
+        if !self.ended {
+            self.running.kill();
+        }
+    }
+}
+
+/// Runs to the end (or the deadline) and collects both streams. Dropping the future kills the program and its process group.
 pub async fn run(spec: Spawn) -> std::io::Result<Output> {
     let running = spawn(spec)?;
+    let mut guard = KillOnDrop {
+        running: &running,
+        ended: false,
+    };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     while let Ok(line) = running.lines.recv().await {
         if line.stderr {
@@ -181,6 +221,7 @@ pub async fn run(spec: Spawn) -> std::io::Result<Output> {
         }
     }
     let exit = running.wait().await;
+    guard.ended = true;
     Ok(Output {
         exit,
         stdout: out.join("\n"),
