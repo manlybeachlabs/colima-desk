@@ -409,7 +409,7 @@ impl Shell {
     fn window_control_focused(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let mut ids: Vec<String> = ShellPage::NUMBERED
             .into_iter()
-            .chain([ShellPage::About, ShellPage::Settings])
+            .chain([ShellPage::About, ShellPage::Settings, ShellPage::Overview])
             .map(|p| format!("sidebar.{}", p.id()))
             .collect();
         ids.extend(
@@ -565,6 +565,13 @@ impl Shell {
         match &action {
             RootAction::Shell(ShellAction::Delegate(ShellDelegate::OpenManager)) => {
                 crate::manager::ask(crate::manager::Ask::Manager, cx)
+            }
+            // Overview's "Review and copy…" (ia-S56): the Migrate sheet over this window.
+            RootAction::Shell(ShellAction::Delegate(ShellDelegate::OpenMigrate)) => {
+                let this = cx.entity().downgrade();
+                cx.defer(move |cx| {
+                    this.update(cx, |shell, cx| shell.open_migrate(cx)).ok();
+                });
             }
             RootAction::Shell(ShellAction::Delegate(ShellDelegate::OpenConnection {
                 conn,

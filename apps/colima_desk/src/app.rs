@@ -365,20 +365,16 @@ impl Ctl {
         if first_run {
             self.page.set(desk_ui::PageId::Containers);
         }
+        // Every connection's window opens on Overview (ia-S45), Colima's first window on the first run while it is not done.
         let mut first = page.unwrap_or(if first_run {
             desk_ui::PageId::FirstRun
         } else {
-            desk_ui::PageId::Containers
+            desk_ui::PageId::Overview
         });
-        // A cluster's window opens on Pods (ia-S22).
-        if page.is_none() && matches!(&conn, ConnId::Target(id) if id.as_str().starts_with("kube/"))
-        {
-            first = desk_ui::PageId::Pods;
-        }
         // Where Settings is a window of its own the main window never opens on it (`--page settings` opens the window beside Containers).
         let settings_too = first == desk_ui::PageId::Settings && Self::settings_is_a_window(cx);
         if settings_too {
-            first = desk_ui::PageId::Containers;
+            first = desk_ui::PageId::Overview;
         }
         let (w, h) = self.size;
         let bounds = self.next_bounds.take().unwrap_or_else(|| {

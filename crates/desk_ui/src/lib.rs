@@ -31,6 +31,7 @@ pub mod menubar;
 pub mod migrate;
 pub mod monitor;
 pub mod networks;
+pub mod overview;
 mod notices;
 pub mod permissions;
 pub mod pods;

@@ -34,8 +34,10 @@ pub fn toggle_left() -> f32 {
 pub const TOGGLE_RIGHT_GAP: f32 = 30.0;
 
 /// The pages of each group, in the order the sidebar draws them (the Swift app's order: Volumes before Images).
-pub fn groups() -> [(&'static str, Vec<ShellPage>); 4] {
+pub fn groups() -> [(&'static str, Vec<ShellPage>); 5] {
     [
+        // Overview first, with no group title (ia-S45).
+        ("", vec![ShellPage::Overview]),
         (
             "Docker",
             vec![
@@ -307,7 +309,9 @@ pub fn render(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         if pages.is_empty() {
             continue;
         }
-        scroll = scroll.child(group_title(title, cx));
+        if !title.is_empty() {
+            scroll = scroll.child(group_title(title, cx));
+        }
         for page in pages {
             scroll = scroll.child(page_row(
                 page,

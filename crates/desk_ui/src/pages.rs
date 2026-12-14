@@ -14,8 +14,8 @@
 
 use crate::shell::ToolbarSlots;
 use crate::{
-    about, commands, connections, containers, first_run, images, machines, monitor, networks, pods,
-    services, settings, volumes, WorldInfo,
+    about, commands, connections, containers, first_run, images, machines, monitor, networks,
+    overview, pods, services, settings, volumes, WorldInfo,
 };
 use desk_model::{DeskClients, TargetId};
 use desk_state::shell::NoTarget;
@@ -25,6 +25,8 @@ use gpui::{AnyView, App, Window};
 /// A page of the app. The shell is not a page. The id strings are what `--page`, the test driver and the pictures use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum PageId {
+    /// The summary of the connection: the first row and the page a window opens on (docs/spec-connections-ia.md ia-S45).
+    Overview,
     Containers,
     Images,
     Volumes,
@@ -69,7 +71,8 @@ impl Group {
 
 impl PageId {
     /// Every page, in sidebar order; the first-run page last (it has no sidebar item).
-    pub const ALL: [PageId; 13] = [
+    pub const ALL: [PageId; 14] = [
+        PageId::Overview,
         PageId::Containers,
         PageId::Images,
         PageId::Volumes,
@@ -88,6 +91,7 @@ impl PageId {
     /// The id of `--page`, the folder name, `sidebar.<id>` and `page.<id>`.
     pub fn id(self) -> &'static str {
         match self {
+            PageId::Overview => "overview",
             PageId::Containers => "containers",
             PageId::Images => "images",
             PageId::Volumes => "volumes",
@@ -111,6 +115,7 @@ impl PageId {
     /// The title the sidebar and the page head show.
     pub fn title(self) -> &'static str {
         match self {
+            PageId::Overview => "Overview",
             PageId::Containers => "Containers",
             PageId::Images => "Images",
             PageId::Volumes => "Volumes",
@@ -137,13 +142,14 @@ impl PageId {
             PageId::Pods | PageId::Services => Group::Kubernetes,
             PageId::Machines | PageId::Commands => Group::Colima,
             PageId::Monitor | PageId::Settings | PageId::About => Group::General,
-            PageId::Connections | PageId::FirstRun => return None,
+            PageId::Overview | PageId::Connections | PageId::FirstRun => return None,
         })
     }
 
     /// The kit icon of the sidebar item.
     pub fn icon(self) -> &'static str {
         match self {
+            PageId::Overview => "layout-grid",
             PageId::Containers => "box",
             PageId::Images => "layers",
             PageId::Volumes => "hard-drive",
@@ -233,6 +239,7 @@ macro_rules! entry_of {
 /// The entry point of a page.
 pub fn entry(id: PageId) -> PageEntry {
     match id {
+        PageId::Overview => entry_of!(id, overview),
         PageId::Containers => entry_of!(id, containers),
         PageId::Images => entry_of!(id, images),
         PageId::Volumes => entry_of!(id, volumes),
