@@ -215,8 +215,9 @@ Views: `crates/desk_ui/src/overview/`, `crates/desk_ui/src/shell/head.rs`, `crat
   browser…" with Cancel (`overview.sign-in.cancel`); the manager's row says "Signing in…".
 - ia-S63. When it succeeds the connection is tested again, the head and the manager say its state, and Overview shows the cluster.
   When it fails: "Sign-in did not finish: <cause>" with Sign in again. Cancel stops it and goes back to "Sign in needed": in the live
-  app Cancel kills `kubectl version` and everything it started (its process group: the sign-in plugin, its helpers) at once, not at
-  the three-minute deadline.
+  app Cancel kills `kubectl version` and the sign-in plugins it started (its direct children) at once, not at the three-minute
+  deadline. Nothing further down is signalled: a browser the plugin opened (on Linux through `xdg-open`, which may leave it a
+  descendant) stays open. kubectl keeps the app's process group, so a port forward or a followed log still ends with the app.
 - ia-S64. The demo and the fakes sign in after a short wait (a few steps of the world's delay) with no browser.
 
 ## Leftovers of part 1

@@ -91,7 +91,7 @@ case "${FAKE_SCENARIO:-ok}" in
   forbidden) echo 'Error from server (Forbidden): pods is forbidden: User "kim" cannot list resource "pods" in API group "" in the namespace "default"' >&2; exit 1;;
   plugin) echo "Unable to connect to the server: getting credentials: exec: executable gke-gcloud-auth-plugin not found" >&2; exit 1;;
   hang) sleep 30; exit 0;;
-  signin-hang) [ "$verb" = version ] && { sleep "${FAKE_SLEEP:-300}"; exit 0; };;
+  signin-hang) [ "$verb" = version ] && { sh -c "sleep ${FAKE_BROWSER:-301} & exec sleep ${FAKE_SLEEP:-300}"; exit 0; };;
 esac
 file="${kc:-${KUBECONFIG%%:*}}"
 [ -r "$file" ] || { echo "error: no configuration has been provided, try setting KUBERNETES_MASTER environment variable" >&2; exit 1; }
@@ -245,8 +245,17 @@ fn first_error<T>(result: Result<T, desk_model::DeskError>) -> desk_model::DeskE
     }
 }
 
-/// A process with this id still runs (via `kill -0`).
+/// A process with this id still runs (via `kill -0`); on Linux a zombie (state `Z` in `/proc/<pid>/stat`) counts as ended.
 fn process_alive(pid: u32) -> bool {
+    if let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+        let state = stat
+            .rsplit(')')
+            .next()
+            .and_then(|r| r.split_whitespace().next());
+        if state == Some("Z") {
+            return false;
+        }
+    }
     std::process::Command::new("kill")
         .arg("-0")
         .arg(pid.to_string())
@@ -1225,11 +1234,14 @@ fn case_ekube_31_fallback_needs_a_colima_cluster_and_no_port_forward() {
     assert!(lab.calls().is_empty(), "{:?}", lab.calls());
 }
 
-/// CASE-EKUBE-32 (ia-S63): a sign-in that waits (the fake's `version` runs a `sleep` child, as a plugin waiting for the browser would)
-/// is cancelled by dropping its future: kubectl and the sleep it started end at once, not at the three-minute deadline.
+/// CASE-EKUBE-32 (ia-S63): a sign-in that waits (the fake's `version` starts a plugin that waits, and the plugin starts a "browser" in
+/// the background) is cancelled by dropping its future: kubectl and the plugin end at once, not at the three-minute deadline; the
+/// browser is not killed.
 #[test]
-fn case_ekube_32_cancelled_sign_in_kills_the_process_group() {
+fn case_ekube_32_cancelled_sign_in_kills_kubectl_and_its_plugin_not_the_browser() {
     let lab = Lab::new("sign-in-cancel").scenario("FAKE_SCENARIO", "signin-hang");
+    let browser_tag = format!("{}1", lab.tag);
+    let lab = lab.scenario("FAKE_BROWSER", &browser_tag);
     let kube = lab.adapter();
     let target = default_target("colima");
     let mut future = Box::pin(kube.sign_in(&target));
@@ -1241,20 +1253,29 @@ fn case_ekube_32_cancelled_sign_in_kills_the_process_group() {
             future.as_mut().poll(&mut cx).is_pending(),
             "the sign-in waits"
         );
-        if !sleepers(&lab.tag).is_empty() {
+        if !sleepers(&lab.tag).is_empty() && !sleepers(&browser_tag).is_empty() {
             break;
         }
         assert!(
             start.elapsed() < Duration::from_secs(10),
-            "the plugin's sleep started"
+            "the plugin and the browser started"
         );
         std::thread::sleep(Duration::from_millis(25));
     }
-    let ours = sleepers(&lab.tag);
+    let plugin = sleepers(&lab.tag);
+    let browser = sleepers(&browser_tag);
     drop(future);
-    wait_for(
-        "the sign-in's process group to end after the cancel",
-        || ours.iter().all(|pid| !process_alive(*pid)) && sleepers(&lab.tag).is_empty(),
-    );
+    wait_for("kubectl's plugin to end after the cancel", || {
+        plugin.iter().all(|pid| !process_alive(*pid))
+    });
     assert!(start.elapsed() < Duration::from_secs(15));
+    // The browser stays open.
+    std::thread::sleep(Duration::from_millis(300));
+    let alive = browser.iter().all(|pid| process_alive(*pid));
+    for pid in &browser {
+        let _ = std::process::Command::new("kill")
+            .arg(pid.to_string())
+            .status();
+    }
+    assert!(alive, "the browser was killed");
 }

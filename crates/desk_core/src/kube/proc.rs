@@ -61,19 +61,62 @@ pub struct Running {
     child: Arc<Mutex<Child>>,
 }
 
-/// Kills the program and, on Unix, its process group (it was started as the leader of a new one), so a plugin or helper it started
-/// (an auth plugin's browser wait, a `sleep`) ends with it (ia-S63).
+/// Kills the program and its direct children (kubectl's exec plugins: a sign-in plugin waiting for the browser), so a cancelled
+/// sign-in ends at once (ia-S63). Nothing further down is signalled: a browser a plugin opened (`xdg-open` may leave it a descendant)
+/// stays open. A program that has ended already is left alone (its id may belong to another process by now).
 fn kill_tree(child: &mut Child) {
+    if !matches!(child.try_wait(), Ok(None)) {
+        return;
+    }
     #[cfg(unix)]
-    {
-        if let Ok(pid) = i32::try_from(child.id()) {
-            // SAFETY: kill(2) with a negative pid signals the process group; it touches no memory.
+    let plugins = children_of(child.id());
+    let _ = child.kill();
+    #[cfg(unix)]
+    for pid in plugins {
+        if let Ok(pid) = i32::try_from(pid) {
+            // SAFETY: kill(2) signals one process by its id; it touches no memory.
             unsafe {
-                libc::kill(-pid, libc::SIGKILL);
+                libc::kill(pid, libc::SIGKILL);
             }
         }
     }
-    let _ = child.kill();
+}
+
+/// The ids of a process's direct children: `/proc/<pid>/task/*/children` on Linux, else `ps -A -o pid= -o ppid=` (macOS).
+#[cfg(unix)]
+pub fn children_of(pid: u32) -> Vec<u32> {
+    let mut found = vec![];
+    if let Ok(tasks) = std::fs::read_dir(format!("/proc/{pid}/task")) {
+        for task in tasks.flatten() {
+            if let Ok(text) = std::fs::read_to_string(task.path().join("children")) {
+                found.extend(
+                    text.split_whitespace()
+                        .filter_map(|w| w.parse::<u32>().ok()),
+                );
+            }
+        }
+        return found;
+    }
+    let Ok(out) = Command::new("ps")
+        .args(["-A", "-o", "pid=", "-o", "ppid="])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+    else {
+        return found;
+    };
+    for line in String::from_utf8_lossy(&out.stdout).lines() {
+        let mut words = line.split_whitespace();
+        if let (Some(Ok(child)), Some(Ok(parent))) = (
+            words.next().map(str::parse::<u32>),
+            words.next().map(str::parse::<u32>),
+        ) {
+            if parent == pid {
+                found.push(child);
+            }
+        }
+    }
+    found
 }
 
 impl Running {
@@ -108,12 +151,6 @@ pub fn spawn(spec: Spawn) -> std::io::Result<Running> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt as _;
-        // Its own process group, so a kill reaches what it started too (`kill_tree`).
-        command.process_group(0);
-    }
     let mut child = command.spawn_retrying()?;
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
@@ -191,7 +228,7 @@ pub struct Output {
     pub stderr: String,
 }
 
-/// Kills the program when the future that waits for it is dropped before it ended (a cancelled sign-in, ia-S63).
+/// Kills the program (and its plugins) when the future that waits for it is dropped before it ended (a cancelled sign-in, ia-S63).
 struct KillOnDrop<'a> {
     running: &'a Running,
     ended: bool,
@@ -205,7 +242,7 @@ impl Drop for KillOnDrop<'_> {
     }
 }
 
-/// Runs to the end (or the deadline) and collects both streams. Dropping the future kills the program and its process group.
+/// Runs to the end (or the deadline) and collects both streams. Dropping the future kills the program and its direct children.
 pub async fn run(spec: Spawn) -> std::io::Result<Output> {
     let running = spawn(spec)?;
     let mut guard = KillOnDrop {
