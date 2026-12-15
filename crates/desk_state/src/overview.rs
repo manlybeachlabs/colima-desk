@@ -476,7 +476,20 @@ impl OverviewState {
             .containers
             .as_ref()
             .map(|c| c.iter().filter(|c| c.state.is_running()).count());
-        vec![
+        // A Colima machine with Kubernetes on: its pods too, once read (ia-S47).
+        let pods = match (&self.machine, &self.pods) {
+            (Some(m), Some(pods)) if kind == OverviewKind::Colima && m.kubernetes => Some(Count {
+                kind: CountKind::Pods,
+                value: format!(
+                    "{} of {}",
+                    pods.iter().filter(|p| p.phase == "Running").count(),
+                    pods.len()
+                ),
+                label: "pods running".into(),
+            }),
+            _ => None,
+        };
+        let mut list = vec![
             Count {
                 kind: CountKind::Containers,
                 value: match (running, total) {
@@ -495,7 +508,9 @@ impl OverviewState {
                 value: n(self.volumes),
                 label: plural(self.volumes, "volume", "volumes"),
             },
-        ]
+        ];
+        list.extend(pods);
+        list
     }
 
     /// Up to [`RUNNING_SHOWN`] running containers, by name (ia-S48).
@@ -559,6 +574,8 @@ pub enum OverviewAction {
     ImagesLoaded(Result<usize, DeskError>),
     VolumesLoaded(Result<usize, DeskError>),
     KubeLoaded(Result<(usize, Vec<Pod>), DeskError>),
+    /// A Colima machine with Kubernetes on: its pods (ia-S47); an error leaves the count out.
+    PodsLoaded(Result<Vec<Pod>, DeskError>),
     DockerRead(Option<DockerTarget>),
     SettingsRead(bool),
     MigrateFound(Option<MigrateFound>),
@@ -617,6 +634,7 @@ fn read_all(state: &mut OverviewState) -> Effect<OverviewAction> {
     Effect::run_with("overview: read", move |deps, send| async move {
         use OverviewAction as A;
         let c = &deps.clients;
+        let mut pods_of: Option<TargetId> = None;
         let status = c
             .connections
             .list()
@@ -636,7 +654,18 @@ fn read_all(state: &mut OverviewState) -> Effect<OverviewAction> {
                 .await
                 .ok()
                 .and_then(|l| l.into_iter().find(|m| m.name == name));
+            let kube_on = machine
+                .as_ref()
+                .is_some_and(|m| m.kubernetes && m.status == MachineStatus::Running);
             send.send(A::MachineLoaded(machine));
+            if kube_on {
+                // The machine's own cluster (its kube context in the default kubeconfig, as the Pods page reads it), after the
+                // Docker counts below.
+                pods_of = Some(TargetId::kube(
+                    desk_model::DEFAULT_KUBECONFIG,
+                    &crate::kube::colima_kube_context(&name),
+                ));
+            }
             send.send(A::DockerRead(
                 c.system
                     .docker_contexts()
@@ -669,6 +698,9 @@ fn read_all(state: &mut OverviewState) -> Effect<OverviewAction> {
         send.send(A::VolumesLoaded(
             c.volumes.list(&target).await.map(|l| l.len()),
         ));
+        if let Some(t) = &pods_of {
+            send.send(A::PodsLoaded(c.kube.pods(t, None).await));
+        }
         if kind == OverviewKind::Colima && !dismissed_before {
             // The settings once; what is left to copy at every read (a copy that ended makes the card smaller or hides it, ia-S60).
             let dismissed = if first_read {
@@ -774,7 +806,14 @@ fn logic(state: &mut OverviewState, action: OverviewAction) -> Effect<OverviewAc
             Effect::none()
         }
         A::MachineLoaded(machine) => {
+            if !machine.as_ref().is_some_and(|m| m.kubernetes) {
+                state.pods = None;
+            }
             state.machine = machine;
+            Effect::none()
+        }
+        A::PodsLoaded(r) => {
+            state.pods = r.ok();
             Effect::none()
         }
         A::EngineLoaded(r) => {

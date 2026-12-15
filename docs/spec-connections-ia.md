@@ -152,8 +152,9 @@ Views: `crates/desk_ui/src/overview/`, `crates/desk_ui/src/shell/head.rs`, `crat
   Stop (`overview.start`, `overview.stop`). Stop asks nothing (the Machines page has the other actions). While it starts or stops the
   button says "Starting…" / "Stopping…" and is off.
 - ia-S47. Counts (`overview.counts`): containers "<running> of <total> running", images, volumes. Each count is a button that opens its
-  page (`overview.count.containers`, `…images`, `…volumes`; a cluster's `…namespaces`, `…pods`). Not yet: a pods count for a Colima machine
-  with Kubernetes (its Pods row is in the sidebar).
+  page (`overview.count.containers`, `…images`, `…volumes`; a cluster's `…namespaces`, `…pods`). A running Colima machine with
+  Kubernetes on also counts its pods ("10 of 12 pods running", `overview.count.pods`, opening Pods), read from the machine's own
+  cluster (in the live app too); the count is left out while Kubernetes is off or its pods cannot be read.
 - ia-S48. "Running containers" (`overview.running`): up to six running containers, each with its name, image and first published port
   (`overview.running.<slug of the name>`); a click opens Containers with that container selected. "No container is running." when none.
 - ia-S49. The docker command line (`overview.docker`): "docker commands use default." when the context is the machine on show; else

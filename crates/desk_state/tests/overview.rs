@@ -707,3 +707,40 @@ fn copy_from(
     }
     panic!("the copy did not end");
 }
+
+/// CASE-IA-49 (ia-S47): a running Colima machine with Kubernetes on counts its pods after the Docker counts, and the count opens Pods;
+/// a machine with Kubernetes off has no pods count.
+#[test]
+fn case_ia_49_a_colima_machine_with_kubernetes_counts_its_pods() {
+    let w = world("k8s-on-linux");
+    let (mut store, nav) = overview(&w, "colima/default");
+    let counts = store.state().counts();
+    let kinds: Vec<CountKind> = counts.iter().map(|c| c.kind).collect();
+    assert_eq!(
+        kinds,
+        [
+            CountKind::Containers,
+            CountKind::Images,
+            CountKind::Volumes,
+            CountKind::Pods
+        ]
+    );
+    let pods = counts.last().unwrap();
+    assert_eq!(
+        (pods.value.as_str(), pods.label.as_str()),
+        ("7 of 10", "pods running")
+    );
+    store.send(A::CountTapped(CountKind::Pods), |_| {});
+    store.finish_reads();
+    assert!(nav
+        .opened()
+        .iter()
+        .any(|r| r.page == desk_state::app::Page::Kubernetes));
+    // Kubernetes off: the Docker counts only.
+    let (store, _) = overview(&world("busy-20-linux"), "colima/default");
+    assert!(!store
+        .state()
+        .counts()
+        .iter()
+        .any(|c| c.kind == CountKind::Pods));
+}
