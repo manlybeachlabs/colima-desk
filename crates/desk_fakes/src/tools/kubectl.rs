@@ -9,6 +9,10 @@
 //! `FAKE_KUBE_SCENARIO` (a world name, default `empty`; the pods and services are those of the world's Kubernetes machine, or, when the
 //! context names one of its Kubernetes connections, that connection's), `FAKE_KUBECTL_METRICS=1` (`top` answers),
 //! `FAKE_KUBECTL_FORWARD_DELAY_MS` (default 300). What was deleted is kept in `fake-kube-state.json` next to the kubeconfig.
+//! `FAKE_KUBECTL_SIGNIN=<context>`: that context's sign-in expired: every command on it answers "You must be logged in to the server
+//! (Unauthorized)" until a `version` (the exec plugin's sign-in) runs; that takes `FAKE_KUBECTL_SIGNIN_MS` (default 1000) and leaves
+//! `fake-kube-signed-in-<context>` next to the kubeconfig, after which the context answers as usual (that context needs no line in the
+//! kubeconfig).
 
 use crate::{World, WorldFile};
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
@@ -648,7 +652,9 @@ fn connect_or_fail(o: &Opts, ctx: &Ctx, scenario: &str) {
         kfail("The connection to the server localhost:8080 was refused - did you specify the right host or port?");
     };
     if let Some(c) = &o.context {
-        if !cfg.contexts.contains(c) {
+        // The context of FAKE_KUBECTL_SIGNIN is a cluster signed into elsewhere: it exists without a line in the fake kubeconfig.
+        let signin = std::env::var("FAKE_KUBECTL_SIGNIN").ok();
+        if !cfg.contexts.contains(c) && signin.as_deref() != Some(c.as_str()) {
             kfail(&format!("error: context \"{c}\" does not exist"));
         }
     }
@@ -661,6 +667,37 @@ fn connect_or_fail(o: &Opts, ctx: &Ctx, scenario: &str) {
 }
 
 /// The context the command runs on: `--context`, else the kubeconfig's current one.
+/// `FAKE_KUBECTL_SIGNIN=<context>`: an expired sign-in on that context, which `version` renews (see the module's words).
+fn signed_out_until_version(o: &Opts, context: Option<&str>) {
+    let Ok(expired) = std::env::var("FAKE_KUBECTL_SIGNIN") else {
+        return;
+    };
+    if expired.is_empty() || context != Some(expired.as_str()) {
+        return;
+    }
+    let Some(flag) = kubeconfig_path(o).map(|k| {
+        Path::new(&k)
+            .parent()
+            .unwrap_or(Path::new("."))
+            .join(format!("fake-kube-signed-in-{expired}"))
+    }) else {
+        return;
+    };
+    if flag.exists() {
+        return;
+    }
+    if o.positional.first().map(String::as_str) == Some("version") {
+        let ms = std::env::var("FAKE_KUBECTL_SIGNIN_MS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(1000);
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+        let _ = std::fs::write(&flag, "");
+        return;
+    }
+    kfail("error: You must be logged in to the server (Unauthorized)");
+}
+
 fn context_of(o: &Opts) -> Option<String> {
     o.context
         .clone()
@@ -678,6 +715,7 @@ pub fn main() -> i32 {
         Err(e) => kfail(&format!("fake-kubectl: {e}")),
     };
     let context = context_of(&o);
+    signed_out_until_version(&o, context.as_deref());
     let ctx = Ctx {
         now: Utc::now(),
         cluster: cluster_of(&file, &scenario, context.as_deref()),

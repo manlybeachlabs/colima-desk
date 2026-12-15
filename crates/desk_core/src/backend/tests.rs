@@ -439,6 +439,48 @@ fn case_bkd_46_connections_show_backend_reachability() {
 }
 
 #[test]
+fn case_bkd_52_a_test_that_answers_is_the_reachability_at_once() {
+    let p = remote_target("gke-prod");
+    let engine = FakeEngine::new(vec![p.clone()]);
+    // A long back-off: the poller does not try again during the test, as after an expired sign-in.
+    let mut cfg = fast();
+    cfg.backoff = Backoff {
+        initial: Duration::from_secs(60),
+        max: Duration::from_secs(60),
+    };
+    let b = started(&engine, cfg);
+    let host = engine.host("gke-prod");
+    host.go_down(DeskError::new(
+        ErrorCode::KubeAuthExpired,
+        "The credentials for gke-prod have expired",
+    ));
+    b.kick(&p.id);
+    wait_until("auth expired", || is_unreachable(&b, &p.id));
+    let live = DeskClients::live(&b);
+    let connection = Connection::new(p.name.clone(), p.kind.clone());
+    // Signed in: the test answers, and the list says so at once (it used to keep "sign in needed" until the back-off ended).
+    host.come_back();
+    let calls = host.calls();
+    let report = block_on(live.connections.test(&connection)).unwrap();
+    assert!(report.reachability.is_reachable());
+    let list = block_on(live.connections.list()).unwrap();
+    let row = list.iter().find(|s| s.connection.id() == p.id).unwrap();
+    assert!(row.reachability.is_reachable(), "{:?}", row.reachability);
+    assert_eq!(b.store().tracker(&p.id).failures(), 0);
+    wait_until("its lists are read now", || host.calls() > calls);
+    // A test that says the host does not answer: unreachable at once too.
+    host.go_down(DeskError::new(ErrorCode::KubeAuthExpired, "expired again"));
+    block_on(live.connections.test(&connection)).unwrap();
+    assert!(is_unreachable(&b, &p.id));
+    // An unsaved connection's test leaves the store alone.
+    let other = remote_target("not-saved");
+    let unsaved = Connection::new(other.name.clone(), other.kind.clone());
+    let _ = block_on(live.connections.test(&unsaved));
+    assert!(b.store().snapshot(&other.id).is_none());
+    b.stop();
+}
+
+#[test]
 fn case_bkd_47_live_clients_use_the_queue_and_store() {
     let t = local_target("alpha");
     let engine = FakeEngine::new(vec![t.clone()]);

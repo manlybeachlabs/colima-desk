@@ -1,0 +1,60 @@
+{
+ "name": "live-ia-manager-sign-in",
+ "tags": [
+  "live",
+  "ia",
+  "manager",
+  "kube"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "backend": "live",
+    "world": "k8s-on",
+    "firstRunDone": true,
+    "appearance": "light",
+    "env": {
+     "FAKE_KUBECTL_SIGNIN": "gke-prod",
+     "FAKE_KUBECTL_SIGNIN_MS": "1500"
+    },
+    "connections": [
+     {
+      "name": "gke-prod",
+      "kind": {
+       "kind": "kube",
+       "kubeconfig": "~/.kube/config",
+       "context": "gke-prod"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "note": "ia-S36, backend-S20, CASE-BKD-52: the manager row's Sign in on the live app: the badge leaves and does not come back on the next read"
+  },
+  {
+   "waitFor": {
+    "id": "manager.row.gke-prod.sign-in",
+    "timeout": 25
+   }
+  },
+  {
+   "press": "manager.row.gke-prod.sign-in"
+  },
+  {
+   "pause": 4.0
+  },
+  {
+   "expectAbsent": "manager.row.gke-prod.sign-in"
+  },
+  {
+   "pause": 12.0
+  },
+  {
+   "expectAbsent": "manager.row.gke-prod.sign-in"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

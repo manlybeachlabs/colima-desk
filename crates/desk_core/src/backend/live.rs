@@ -594,8 +594,14 @@ impl Connections for LiveConnections {
         self.b.sync_soon();
         result
     }
+    /// The answer is also the target's reachability at once (backend-S20): after Sign in the list no longer says the sign-in expired
+    /// while the poller waits out its back-off.
     async fn test(&self, connection: &Connection) -> DeskResult<TestReport> {
-        self.inner.test(connection).await
+        let report = self.inner.test(connection).await;
+        if let Ok(r) = &report {
+            self.b.record_test(&connection.id(), &r.reachability);
+        }
+        report
     }
     async fn remove(&self, target: &TargetId) -> DeskResult<()> {
         let result = self.inner.remove(target).await;

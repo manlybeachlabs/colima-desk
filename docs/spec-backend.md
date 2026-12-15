@@ -111,4 +111,10 @@ Feature: Live clients over the ports
     Given the backend runs on the Colima, Docker, kubectl and host ports
     Then machines, containers, exec, stats, files, images, volumes, networks, Kubernetes, contexts, settings, system and operations
     all answer from those ports, each Docker call on the machine's own socket
+
+  Scenario: backend-S20 A test that answers is the target's reachability at once
+    Given a saved target the poller saw unreachable (a cluster whose sign-in expired), waiting out its back-off
+    When a test of that connection answers (the Test button, or the test after Sign in)
+    Then the connection list says it is reachable at once, the back-off ends and its lists are read now
+    And a test that says the host does not answer makes it unreachable the same way; testing an unsaved connection changes nothing
 ```

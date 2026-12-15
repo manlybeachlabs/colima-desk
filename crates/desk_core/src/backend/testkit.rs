@@ -367,8 +367,21 @@ impl Connections for FakeEngine {
     async fn update(&self, _: Connection) -> DeskResult<()> {
         Ok(())
     }
-    async fn test(&self, _: &Connection) -> DeskResult<TestReport> {
-        Err(DeskError::not_built_yet())
+    /// The host's own answer: reachable when it is up, unreachable with its error when it is down (no store is touched here).
+    async fn test(&self, c: &Connection) -> DeskResult<TestReport> {
+        let reachability = match self.find(&c.id())?.check() {
+            Ok(()) => Reachability::Reachable { latency_ms: 1 },
+            Err(error) => Reachability::Unreachable {
+                error,
+                since: chrono::Utc::now(),
+            },
+        };
+        Ok(TestReport {
+            reachability,
+            engine: None,
+            kube_version: None,
+            namespaces: vec![],
+        })
     }
     async fn remove(&self, _: &TargetId) -> DeskResult<()> {
         Ok(())

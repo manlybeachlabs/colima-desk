@@ -197,6 +197,30 @@ impl Backend {
         let _ = self.inner.sync_tx.try_send(());
     }
 
+    /// A test of a saved target answered (the Test button, or the test after Sign in): its reachability now, not when the poller's
+    /// back-off ends (backend-S20). Reachable: the back-off ends and the target's lists are read now. Unreachable for a reason of
+    /// connectivity: the same as a failed poll. A target the backend does not follow (an unsaved connection) is left alone.
+    pub fn record_test(&self, target: &TargetId, reachability: &Reachability) {
+        if self.inner.store.snapshot(target).is_none() {
+            return;
+        }
+        match reachability {
+            Reachability::Reachable { latency_ms } => {
+                let latency = Duration::from_millis(u64::from(*latency_ms));
+                self.inner
+                    .store
+                    .update(target, |e| e.reach.ok(latency, chrono::Utc::now()));
+                self.kick(target);
+            }
+            Reachability::Unreachable { error, .. } if error::is_connectivity(error.code) => {
+                self.inner.store.update(target, |e| {
+                    e.reach.failed(error.clone(), chrono::Utc::now())
+                });
+            }
+            _ => {}
+        }
+    }
+
     /// Asks for the list of targets to be read again soon (after a connection or a machine changed).
     pub fn sync_soon(&self) {
         let _ = self.inner.sync_tx.try_send(());

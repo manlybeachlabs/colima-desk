@@ -1,0 +1,93 @@
+{
+ "name": "live-ia-sign-in",
+ "tags": [
+  "live",
+  "ia",
+  "overview",
+  "kube"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "backend": "live",
+    "world": "k8s-on",
+    "firstRunDone": true,
+    "appearance": "light",
+    "env": {
+     "FAKE_KUBECTL_SIGNIN": "gke-prod",
+     "FAKE_KUBECTL_SIGNIN_MS": "1500"
+    },
+    "connections": [
+     {
+      "name": "gke-prod",
+      "kind": {
+       "kind": "kube",
+       "kubeconfig": "~/.kube/config",
+       "context": "gke-prod"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "note": "ia-S61 to S63, backend-S20, CASE-BKD-52: the live app over fake-kubectl whose gke-prod sign-in expired; Cancel, then Sign in: the card leaves and the cluster shows, and stays"
+  },
+  {
+   "waitFor": "manager.row.gke-prod.sign-in"
+  },
+  {
+   "press": "manager.row.gke-prod"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": {
+    "id": "overview.sign-in",
+    "timeout": 25
+   }
+  },
+  {
+   "expectText": {
+    "id": "overview.headline",
+    "contains": "Sign in needed"
+   }
+  },
+  {
+   "press": "overview.sign-in.start"
+  },
+  {
+   "waitFor": "overview.sign-in.cancel"
+  },
+  {
+   "press": "overview.sign-in.cancel"
+  },
+  {
+   "waitFor": "overview.sign-in.start"
+  },
+  {
+   "press": "overview.sign-in.start"
+  },
+  {
+   "waitFor": {
+    "id": "overview.counts",
+    "timeout": 20
+   }
+  },
+  {
+   "expectAbsent": "overview.sign-in"
+  },
+  {
+   "pause": 12.0
+  },
+  {
+   "expectAbsent": "overview.sign-in"
+  },
+  {
+   "expectAbsent": "overview.sign-in.start"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}
