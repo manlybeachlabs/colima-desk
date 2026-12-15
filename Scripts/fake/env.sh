@@ -61,5 +61,9 @@ export FAKE_KUBE_SCENARIO='$_fake_scenario'
 export DESK_FAKE_HUB=\"\${DESK_FAKE_HUB:-canned}\"
 export FAKE_COLIMA_SPEED=\"\${FAKE_COLIMA_SPEED:-fast}\"
 export PATH='$_fake_dir/bin':\"\$PATH\""
+# no-colima with FAKE_EXTRA_CONTEXTS: nothing runs fake-colima, which writes those contexts, so it runs once here (as `colima list` would).
+if [[ "$_fake_scenario" == "no-colima" && -n "${FAKE_EXTRA_CONTEXTS:-}" ]]; then
+  (eval "$_fake_exports"; "$_fake_bin_src/fake-colima" list >/dev/null 2>&1) || true
+fi
 if (return 0 2>/dev/null); then eval "$_fake_exports"; else echo "$_fake_exports"; fi
 unset _fake_bin_default _fake_src _fake_root _fake_id _fake_scenario _fake_dir _fake_bin_src _p _t _fake_exports

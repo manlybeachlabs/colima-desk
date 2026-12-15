@@ -193,6 +193,18 @@ impl Live {
                 envs.push((k.clone(), v.as_str().unwrap_or_default().to_string()));
             }
         }
+        // The other engines' contexts (FAKE_EXTRA_CONTEXTS) are written when fake-colima runs; with no Colima installed nothing runs it,
+        // so it runs once here (as `colima list` would), and kiri's context and engine are there as on a computer without Colima.
+        if world.starts_with("no-colima") && envs.iter().any(|(k, _)| k == "FAKE_EXTRA_CONTEXTS") {
+            let mut once = Command::new(&colima);
+            once.arg("list")
+                .env_clear()
+                .envs(envs.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            let _ = once.status();
+        }
         Ok(Live {
             dir,
             envs,

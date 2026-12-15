@@ -1,0 +1,48 @@
+{
+ "name": "live-ia-manager-found",
+ "tags": [
+  "live",
+  "ia",
+  "manager"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "backend": "live",
+    "world": "no-colima",
+    "firstRunDone": false,
+    "appearance": "light",
+    "env": {
+     "FAKE_EXTRA_CONTEXTS": "kiri:running,arcbox"
+    }
+   }
+  },
+  {
+   "note": "ia-S67: Colima is not installed and kiri runs: the empty manager lists kiri under Found on this computer with Add"
+  },
+  {
+   "waitFor": "manager.empty"
+  },
+  {
+   "waitFor": {
+    "id": "manager.found.kiri",
+    "timeout": 15
+   }
+  },
+  {
+   "expectText": {
+    "id": "manager.found.kiri",
+    "contains": "kiri"
+   }
+  },
+  {
+   "press": "manager.found.kiri.add"
+  },
+  {
+   "waitFor": "manager.row.kiri"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

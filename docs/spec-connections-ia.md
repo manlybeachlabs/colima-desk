@@ -232,4 +232,6 @@ Views: `crates/desk_ui/src/overview/`, `crates/desk_ui/src/shell/head.rs`, `crat
   window and moves the Colima window from the first run to Overview.
 - ia-S66. The Connection Manager clears its search each time it comes to the front.
 - ia-S67. With no saved connection the manager's left pane shows only the app (icon, name, one line) and the startup checkbox; the three
-  ways in are only the right pane's cards. With saved connections both panes stay as ia-S26 to S28.
+  ways in are only the right pane's cards, and under them "Found on this computer" lists every engine found that is not a connection
+  yet (kiri, OrbStack, Docker Desktop) with Add (ia-S33), also when Colima is not installed, so one press adds it. With saved
+  connections both panes stay as ia-S26 to S28.
