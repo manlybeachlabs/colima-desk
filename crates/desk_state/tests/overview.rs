@@ -773,3 +773,46 @@ fn case_ia_49_a_colima_machine_with_kubernetes_counts_its_pods() {
         .iter()
         .any(|c| c.kind == CountKind::Pods));
 }
+
+/// CASE-IA-50 (ia-S59): ten images on one 1 GB base, 4 GB free: the sizes add up to 11 GB, but the shared base counts once, so the
+/// sheet warns and Copy stays on; below the least room Copy is off.
+#[test]
+fn case_ia_50_the_sheet_warns_when_shared_layers_may_fit() {
+    use desk_state::migrate::{MigrateState, Phase};
+    let inventory = MigrationInventory {
+        images: (0..10)
+            .map(|n| MigrationImage {
+                id: format!("sha256:{n}"),
+                tags: vec![format!("app{n}:1")],
+                size: 1100 << 20,
+                shared: 1000 << 20,
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let mut state = MigrateState {
+        phase: Phase::Ready,
+        socket: Some("s".into()),
+        inventory: Some(inventory),
+        machines: vec!["default".into()],
+        machine: Some("default".into()),
+        target_names: MigrationTargetNames {
+            free_bytes: Some(4096 << 20),
+            ..Default::default()
+        },
+        ..MigrateState::default()
+    };
+    assert_eq!(state.disk_short(), None);
+    let tight = state.disk_tight().expect("a warning");
+    assert!(tight.starts_with("The copy may need up to "), "{tight}");
+    assert!(tight.ends_with("Images that share layers take less room."));
+    assert!(state.can_copy());
+    // Less than the least room: Copy is off.
+    state.target_names.free_bytes = Some(1024 << 20);
+    assert!(state.disk_short().is_some());
+    assert_eq!(state.disk_tight(), None);
+    assert!(!state.can_copy());
+    // Room for everything: nothing is said.
+    state.target_names.free_bytes = Some(20_000 << 20);
+    assert_eq!((state.disk_short(), state.disk_tight()), (None, None));
+}

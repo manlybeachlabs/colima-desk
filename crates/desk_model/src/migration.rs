@@ -84,6 +84,9 @@ pub struct MigrationImage {
     pub id: String,
     pub tags: Vec<String>,
     pub size: i64,
+    /// The part of `size` in layers other images share (`SharedSize` of `system df`); 0 when unknown (ia-S59).
+    #[serde(default)]
+    pub shared: i64,
 }
 
 impl MigrationImage {
@@ -320,6 +323,24 @@ impl MigrationPlan {
     pub fn total_bytes(&self) -> i64 {
         self.items.iter().map(|i| i.size()).sum()
     }
+
+    /// The least room the copy takes (ia-S59): every image's own layers, the largest shared part once, the volumes. Equal to
+    /// [`MigrationPlan::total_bytes`] when no image shares layers.
+    pub fn least_bytes(&self) -> i64 {
+        let mut own = 0;
+        let mut shared = 0;
+        for item in &self.items {
+            match &item.source {
+                MigrationSource::Image(image) => {
+                    let part = image.shared.clamp(0, image.size.max(0));
+                    own += image.size - part;
+                    shared = shared.max(part);
+                }
+                _ => own += item.size(),
+            }
+        }
+        own + shared
+    }
 }
 
 /// The progress of one item's copy: bytes moved so far (images and volumes).
@@ -330,6 +351,36 @@ pub enum MigrationProgress {
 
 #[cfg(test)]
 mod tests {
+
+    /// Ten images on one shared 1 GB base layer, 100 MB of their own each.
+    pub(crate) fn shared_base() -> MigrationInventory {
+        MigrationInventory {
+            images: (0..10)
+                .map(|n| MigrationImage {
+                    id: format!("sha256:{n}"),
+                    tags: vec![format!("app{n}:1")],
+                    size: 1100 << 20,
+                    shared: 1000 << 20,
+                })
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    /// CASE-IA-50 (ia-S59): the least room counts the shared layers once; with nothing shared it is the plain sum.
+    #[test]
+    fn case_ia_50_shared_layers_are_counted_once() {
+        let all = MigrationKind::ALL.into_iter().collect();
+        let plan = MigrationPlan::make(&shared_base(), &MigrationTargetNames::default(), &all);
+        assert_eq!(plan.total_bytes(), 11_000 << 20);
+        assert_eq!(plan.least_bytes(), 2000 << 20);
+        let mut plain = shared_base();
+        for image in &mut plain.images {
+            image.shared = 0;
+        }
+        let plan = MigrationPlan::make(&plain, &MigrationTargetNames::default(), &all);
+        assert_eq!(plan.least_bytes(), plan.total_bytes());
+    }
     use super::*;
 
     fn inventory() -> MigrationInventory {
@@ -339,16 +390,19 @@ mod tests {
                     id: "sha256:a2".into(),
                     tags: vec!["postgres:16".into()],
                     size: 438 << 20,
+                    shared: 0,
                 },
                 MigrationImage {
                     id: "sha256:a1".into(),
                     tags: vec!["nginx:1.27".into(), "nginx:latest".into()],
                     size: 192 << 20,
+                    shared: 0,
                 },
                 MigrationImage {
                     id: "sha256:a4".into(),
                     tags: vec!["alpine:3.20".into()],
                     size: 8 << 20,
+                    shared: 0,
                 },
             ],
             volumes: vec![
@@ -454,6 +508,7 @@ mod tests {
             id: "sha256:0123456789abcdef".into(),
             tags: vec![],
             size: 1,
+            shared: 0,
         };
         assert_eq!(image.name(), "0123456789ab");
     }

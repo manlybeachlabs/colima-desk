@@ -151,6 +151,7 @@ async fn images(engine: &DockerEngine) -> DeskResult<Vec<MigrationImage>> {
                 id: row.id,
                 tags,
                 size: row.size.unwrap_or(0),
+                shared: 0,
             })
         })
         .collect())
@@ -215,11 +216,33 @@ async fn containers(engine: &DockerEngine) -> DeskResult<Vec<MigrationContainer>
 
 /// What Docker Desktop has: tagged images, volumes with their sizes, containers.
 pub async fn inventory(source: &DockerEngine) -> DeskResult<MigrationInventory> {
+    let mut images = images(source).await?;
+    // The shared part of each image, so the disk check counts shared layers once (ia-S59); unknown stays 0.
+    if let Ok(df) = source.get_json::<Value>("/system/df").await {
+        let shared = shared_sizes(&df);
+        for image in &mut images {
+            image.shared = shared.get(&image.id).copied().unwrap_or(0);
+        }
+    }
     Ok(MigrationInventory {
-        images: images(source).await?,
+        images,
         volumes: volumes(source).await?,
         containers: containers(source).await?,
     })
+}
+
+/// `SharedSize` of each image in a `system df` answer, by id (a missing or negative size is left out).
+pub fn shared_sizes(df: &Value) -> BTreeMap<String, i64> {
+    df.get("Images")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|row| {
+            let id = row.get("Id")?.as_str()?.to_string();
+            let shared = row.get("SharedSize")?.as_i64()?;
+            (shared > 0).then_some((id, shared))
+        })
+        .collect()
 }
 
 /// The names already on the Colima machine.
@@ -865,6 +888,20 @@ mod tests {
             ("localhost:5000/app".into(), "2".into())
         );
         assert_eq!(split_reference("redis"), ("redis".into(), "latest".into()));
+    }
+
+    /// CASE-IA-50 (ia-S59): the shared part of each image comes from `system df`.
+    #[test]
+    fn case_ia_50_shared_sizes_come_from_system_df() {
+        let df = json!({"Images": [
+            {"Id": "sha256:a", "Size": 1100, "SharedSize": 1000},
+            {"Id": "sha256:b", "Size": 50, "SharedSize": -1},
+            {"Id": "sha256:c", "Size": 70}
+        ]});
+        let shared = shared_sizes(&df);
+        assert_eq!(shared.get("sha256:a"), Some(&1000));
+        assert_eq!(shared.len(), 1);
+        assert!(shared_sizes(&json!({})).is_empty());
     }
 
     #[test]

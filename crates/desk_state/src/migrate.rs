@@ -123,12 +123,22 @@ impl MigrateState {
             && self.disk_short().is_none()
     }
 
-    /// The copy does not fit on the machine: the line that says so, and Copy is off (ia-S59). None while the room is unknown.
+    /// The copy does not fit on the machine even with shared layers counted once: the line that says so, and Copy is off (ia-S59).
+    /// None while the room is unknown.
     pub fn disk_short(&self) -> Option<String> {
         let free = self.target_names.free_bytes?;
-        let needs = self.plan().total_bytes();
+        let needs = self.plan().least_bytes();
         let machine = self.machine.as_deref()?;
         (needs > free).then(|| words::disk_short(machine, needs, free))
+    }
+
+    /// The copy fits only if the images' shared layers take less room than their sizes add up to: a warning, Copy stays on (ia-S59).
+    pub fn disk_tight(&self) -> Option<String> {
+        let free = self.target_names.free_bytes?;
+        let plan = self.plan();
+        let machine = self.machine.as_deref()?;
+        (plan.least_bytes() <= free && plan.total_bytes() > free)
+            .then(|| words::disk_tight(machine, plan.total_bytes(), free))
     }
 
     /// Docker Desktop has nothing at all to copy.
@@ -759,6 +769,15 @@ pub mod words {
         )
     }
 
+    /// "The copy may need up to 11 GB on default, which has 4 GB free. Images that share layers take less room."
+    pub fn disk_tight(machine: &str, total: i64, free: i64) -> String {
+        format!(
+            "The copy may need up to {} on {machine}, which has {} free. Images that share layers take less room.",
+            size_text(total),
+            size_text(free)
+        )
+    }
+
     /// "Checked: all 7 items are on default." / "Checked: 6 of 7 items are on default. Not found: uploads."
     pub fn checked(machine: &str, found: usize, copied: usize, missing: &[String]) -> String {
         let items = if copied == 1 { "item is" } else { "items are" };
@@ -1012,6 +1031,7 @@ mod tests {
             id: "sha256:a3".into(),
             tags: vec!["acme/store-api:1.4".into()],
             size: 96 << 20,
+            shared: 0,
         }))]
     }
 
@@ -1443,6 +1463,7 @@ mod tests {
                         id: "sha256:1".into(),
                         tags: vec!["acme/store-api:1.4".into()],
                         size: 96 << 20,
+                        shared: 0,
                     }],
                     volumes: vec![
                         MigrationVolume {

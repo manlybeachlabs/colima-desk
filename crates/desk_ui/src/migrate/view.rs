@@ -514,6 +514,15 @@ impl MigrateView {
                 true,
                 cx,
             ));
+        } else if let Some(tight) = self.state.disk_tight() {
+            // It may fit, as images share layers: said, and Copy stays on.
+            body = body.child(notice(
+                "Disk room may be tight",
+                &tight,
+                "migrate-disk-tight",
+                false,
+                cx,
+            ));
         }
         body = body.child(caption(
             words::untouched(s.source_name()),

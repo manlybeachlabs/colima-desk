@@ -187,7 +187,10 @@ Views: `crates/desk_ui/src/overview/`, `crates/desk_ui/src/shell/head.rs`, `crat
   titled "Not enough disk room") with Copy off; switching kinds off can make it fit. When the machine's free space cannot be read nothing
   is said. The live app reads the room from the machine's usage (the same read-only `df` of `/var/lib/docker` over `colima ssh` the
   Machines page uses: its size less what is used); the fakes give `free_bytes` of the world's Docker Desktop. When the read fails (an
-  old Colima, ssh not answering) the copy is not blocked.
+  old Colima, ssh not answering) the copy is not blocked. Images share layers, so their sizes added up overstate the room a copy
+  takes: the check counts each image's own layers plus the largest shared part once (`SharedSize` from the engine's `system df`).
+  Copy is off only when the room is below that least; when it is between that and the plain sum the sheet warns and Copy stays on
+  ("The copy may need up to 11 GB on default, which has 4 GB free. Images that share layers take less room.", `migrate-disk-tight`).
 - ia-S60. While the copy runs, a step per kind with its progress and the item under way (migrate-S05). After it, the machine's names are
   read back ("Checking what arrived…", `migrate-checking`) and the result says each item skipped with why (`migrate-skipped`, already
   there; `migrate-not-copied`), the check ("Checked: all 8 items are on default." or "Checked: 7 of 8 items are on default. Not found:
