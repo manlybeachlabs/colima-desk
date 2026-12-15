@@ -575,3 +575,135 @@ fn case_ia_45_the_sheet_asks_for_the_room_when_the_names_lack_it() {
         assert_eq!(s.can_copy(), !short);
     }
 }
+
+/// The Migrate sheet over `w`, starting on `prefer`, read to its end.
+fn sheet_of(
+    w: &desk_fakes::World,
+    prefer: Option<&str>,
+) -> TcaStore<desk_state::migrate::MigrateState, desk_state::migrate::MigrateAction> {
+    use desk_state::migrate::{reduce, MigrateAction, MigrateState};
+    let mut store = TcaStore::new(
+        MigrateState::preferring(prefer.map(str::to_string)),
+        reduce,
+        Deps::test().with_clients(w.clients()),
+    );
+    store.exhaustivity(Exhaustivity::Off);
+    store.send(MigrateAction::OnAppear, |_| {});
+    settle_sheet(&mut store);
+    store
+}
+
+fn settle_sheet(
+    store: &mut TcaStore<desk_state::migrate::MigrateState, desk_state::migrate::MigrateAction>,
+) {
+    use desk_state::migrate::Phase;
+    for _ in 0..100 {
+        store.skip_received();
+        if !matches!(store.state().phase, Phase::Finding | Phase::Reading) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// CASE-IA-46 (ia-S68): OrbStack is a source of the card and the sheet: its name in the words, the copy from it, how to go back; with
+/// Docker Desktop too, the card counts Docker Desktop first and the sheet offers the choice.
+#[test]
+fn case_ia_46_orbstack_is_a_source_of_the_card_and_the_sheet() {
+    use desk_state::migrate::{words, MigrateAction, MigrationRun, Phase};
+    // OrbStack alone.
+    let w = world("migrate-orbstack-linux");
+    let (mut store, nav) = overview(&w, "colima/default");
+    let found = store.state().migrate.clone().expect("the card shows");
+    assert_eq!(
+        found.title(),
+        "Copy your containers, images and volumes from OrbStack to Colima"
+    );
+    // One of OrbStack's two images is on default already: not counted.
+    assert_eq!((found.images, found.volumes, found.containers), (1, 1, 1));
+    assert!(
+        found.line().ends_with("OrbStack keeps everything."),
+        "{}",
+        found.line()
+    );
+    store.send(A::MigrateOpenTapped, |_| {});
+    store.finish_reads();
+    let asked = nav.opened().into_iter().find(|r| r.open_migrate).unwrap();
+    assert_eq!(asked.migrate_source.as_deref(), Some("OrbStack"));
+    let sheet = sheet_of(&w, asked.migrate_source.as_deref());
+    let s = sheet.state();
+    assert_eq!(s.phase, Phase::Ready);
+    assert_eq!(s.source_name(), "OrbStack");
+    assert!(s.source_choices().is_empty(), "one source: no choice");
+    assert_eq!(words::title(s.source_name()), "Migrate from OrbStack");
+    let request = s.request().unwrap();
+    assert_eq!(
+        (request.source.as_str(), request.context.as_str()),
+        ("OrbStack", "orbstack")
+    );
+    assert_eq!((request.items.len(), request.skipped.len()), (3, 1));
+    let run = MigrationRun::new(&request);
+    assert_eq!(
+        words::go_back(&run.source, &run.context),
+        "To go back, run docker context use orbstack. OrbStack still has everything."
+    );
+    // The copy from OrbStack's socket lands on default; then the card hides.
+    let jobs = copy_from(&w, request);
+    assert_eq!(jobs.jobs[0].title(), "Migrate from OrbStack");
+    store.send(A::JobsChanged(jobs), |_| {});
+    store.finish_reads();
+    assert!(!store.state().shows_migrate());
+
+    // Docker Desktop and OrbStack: the card counts Docker Desktop's; the sheet offers both, Docker Desktop first, and switches.
+    let w = world("migrate-both-linux");
+    let (store, nav) = overview(&w, "colima/default");
+    assert_eq!(
+        store.state().migrate.as_ref().unwrap().source,
+        "Docker Desktop"
+    );
+    let mut store = store;
+    store.send(A::MigrateOpenTapped, |_| {});
+    store.finish_reads();
+    assert!(nav
+        .opened()
+        .iter()
+        .any(|r| r.open_migrate && r.migrate_source.is_none()));
+    let mut sheet = sheet_of(&w, None);
+    assert_eq!(
+        sheet.state().source_choices(),
+        ["Docker Desktop", "OrbStack"]
+    );
+    assert_eq!(sheet.state().source_name(), "Docker Desktop");
+    assert_eq!(sheet.state().inventory.as_ref().unwrap().images.len(), 3);
+    sheet.send(MigrateAction::SourceSelected("OrbStack".into()), |_| {});
+    settle_sheet(&mut sheet);
+    let s = sheet.state();
+    assert_eq!(s.phase, Phase::Ready);
+    assert_eq!(s.source_name(), "OrbStack");
+    assert_eq!(s.inventory.as_ref().unwrap().images.len(), 2);
+    assert_eq!(s.request().unwrap().context, "orbstack");
+}
+
+/// Runs a copy of `request` in a jobs store of its own, to its end.
+fn copy_from(
+    w: &desk_fakes::World,
+    request: desk_state::migrate::MigrationRequest,
+) -> desk_state::JobsState {
+    use desk_state::{JobKind, Jobs, JobsAction};
+    let (jobs, exec) = Jobs::manual(Deps::test().with_clients(w.clients()).with_test_clock());
+    jobs.send(JobsAction::Start {
+        kind: JobKind::Migrate {
+            request: Box::new(request),
+        },
+        target: TargetId::colima("default"),
+        host_name: "default".into(),
+    });
+    for _ in 0..600 {
+        exec.run_until_stalled();
+        if jobs.state().running_total() == 0 {
+            return jobs.state();
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    panic!("the copy did not end");
+}

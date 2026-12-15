@@ -109,4 +109,7 @@ pub struct WorldFile {
     /// Docker Desktop on this computer, for File > Migrate from Docker Desktop… (the Mac worlds `migrate*`).
     #[serde(default)]
     pub docker_desktop: DesktopFile,
+    /// OrbStack as a second source of the copy (ia-S68, the worlds `migrate-orbstack*`): same shape as `docker_desktop`.
+    #[serde(default)]
+    pub orbstack: DesktopFile,
 }

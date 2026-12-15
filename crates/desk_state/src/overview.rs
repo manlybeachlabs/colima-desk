@@ -16,9 +16,9 @@ use crate::shell::{needs_sign_in, short_version, DockerTarget, NoTarget};
 use crate::sign_in::{self, SignInAction, SignInDelegate, SignInState};
 use crate::{Effect, Reduce, Reducer};
 use desk_model::{
-    Connection, ConnectionStatus, Container, DeskError, DockerDesktopStatus, DockerEndpoint,
-    EngineInfo, Machine, MachineStatus, MigrationInventory, MigrationKind, MigrationPlan,
-    MigrationTargetNames, Pod, TargetId, TargetKind,
+    Connection, ConnectionStatus, Container, DeskError, DockerEndpoint, EngineInfo, Machine,
+    MachineStatus, MigrationInventory, MigrationKind, MigrationPlan, MigrationTargetNames, Pod,
+    TargetId, TargetKind,
 };
 use std::collections::BTreeSet;
 
@@ -685,22 +685,25 @@ fn read_all(state: &mut OverviewState) -> Effect<OverviewAction> {
             };
             if !dismissed {
                 let machine = target.as_str().trim_start_matches("colima/").to_string();
-                let found = match c.migration.find().await {
-                    DockerDesktopStatus::Running { socket } => {
-                        match c.migration.inventory(&socket).await {
-                            Ok(inventory) => {
-                                let names = c.migration.target_names(&machine).await.ok();
-                                MigrateFound::left_to_copy(
-                                    "Docker Desktop",
-                                    &inventory,
-                                    names.as_ref(),
-                                )
-                            }
-                            Err(_) => None,
-                        }
+                // Docker Desktop first, then OrbStack (ia-S68): the first that answers with something the machine lacks.
+                let mut found = None;
+                let mut names: Option<Option<MigrationTargetNames>> = None;
+                for origin in c.migration.sources().await {
+                    let Some(socket) = origin.running_socket() else {
+                        continue;
+                    };
+                    let Ok(inventory) = c.migration.inventory(socket).await else {
+                        continue;
+                    };
+                    if names.is_none() {
+                        names = Some(c.migration.target_names(&machine).await.ok());
                     }
-                    _ => None,
-                };
+                    let names = names.as_ref().and_then(|n| n.as_ref());
+                    found = MigrateFound::left_to_copy(&origin.name, &inventory, names);
+                    if found.is_some() {
+                        break;
+                    }
+                }
                 send.send(A::MigrateFound(found));
             }
         }
@@ -887,7 +890,10 @@ fn logic(state: &mut OverviewState, action: OverviewAction) -> Effect<OverviewAc
             navigate(NavigationRequest::page(Page::Containers).with_selection(id))
         }
         A::NewMachineTapped => navigate(NavigationRequest::page(Page::Machines)),
-        A::MigrateOpenTapped => navigate(NavigationRequest::open_migrate()),
+        A::MigrateOpenTapped => navigate(match &state.migrate {
+            Some(found) => NavigationRequest::open_migrate_from(&found.source),
+            None => NavigationRequest::open_migrate(),
+        }),
         A::MigrateDismissTapped => {
             state.migrate_dismissed = Some(true);
             Effect::run_with("overview: keep the card closed", |deps, _| async move {

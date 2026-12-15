@@ -743,6 +743,11 @@ impl LiveMigration {
 
     /// The socket of the `desktop-linux` context, read from the context store (no docker program).
     pub fn desktop_socket(&self) -> Option<String> {
+        self.context_socket(DOCKER_DESKTOP_CONTEXT)
+    }
+
+    /// The unix socket of a Docker context, read from the context store of the Docker config (no docker program; nothing is changed).
+    pub fn context_socket(&self, context: &str) -> Option<String> {
         let entries = std::fs::read_dir(self.docker_config.join("contexts/meta")).ok()?;
         for entry in entries.flatten() {
             let Ok(text) = std::fs::read_to_string(entry.path().join("meta.json")) else {
@@ -751,7 +756,7 @@ impl LiveMigration {
             let Ok(meta) = serde_json::from_str::<Value>(&text) else {
                 continue;
             };
-            if meta.get("Name").and_then(Value::as_str) != Some(DOCKER_DESKTOP_CONTEXT) {
+            if meta.get("Name").and_then(Value::as_str) != Some(context) {
                 continue;
             }
             let host = meta
@@ -787,6 +792,21 @@ impl Migration for LiveMigration {
         } else {
             DockerDesktopStatus::NotRunning { socket }
         }
+    }
+
+    /// Docker Desktop when its context exists (running or not), then OrbStack when its `orbstack` context exists and answers (ia-S68).
+    async fn sources(&self) -> Vec<MigrationOrigin> {
+        let mut list = vec![];
+        match self.find().await {
+            DockerDesktopStatus::NotInstalled => {}
+            status => list.push(MigrationOrigin::docker_desktop(status)),
+        }
+        if let Some(socket) = self.context_socket(ORBSTACK_CONTEXT) {
+            if answers(&Self::engine(&socket)).await {
+                list.push(MigrationOrigin::orbstack(socket));
+            }
+        }
+        list
     }
 
     async fn inventory(&self, socket: &str) -> DeskResult<MigrationInventory> {

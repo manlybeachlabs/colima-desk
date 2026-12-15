@@ -62,12 +62,23 @@ impl MigrateView {
 
     /// File > Migrate from Docker Desktop…: the choices, from the start (Docker Desktop is looked for again).
     pub fn open(&mut self, target: Option<TargetId>, host_name: String, cx: &mut Context<Self>) {
+        self.open_from(target, host_name, None, cx);
+    }
+
+    /// The same, starting on `source` ("OrbStack") when it is found (ia-S68).
+    pub fn open_from(
+        &mut self,
+        target: Option<TargetId>,
+        host_name: String,
+        source: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
         if self.mode == Mode::Choose {
             return;
         }
         self.target = target;
         self.host_name = host_name;
-        self.state = MigrateState::default();
+        self.state = MigrateState::preferring(source);
         self.shown.clear();
         self.mode = Mode::Choose;
         self.dispatch(MigrateAction::OnAppear, cx);
@@ -257,8 +268,10 @@ fn step_rows(run: &MigrationRun) -> Vec<StepRow> {
 }
 
 impl MigrateView {
-    fn sheet(&self) -> Sheet {
-        Sheet::new("migrate-sheet", words::TITLE, SheetWidth::Read).message(words::MESSAGE)
+    /// The sheet, titled with its source ("Migrate from OrbStack", ia-S68).
+    fn sheet(&self, source: &str) -> Sheet {
+        Sheet::new("migrate-sheet", words::title(source), SheetWidth::Read)
+            .message(words::message(source))
     }
 
     // The choices ----------------------------------------------------------------------------------------------------------------
@@ -270,9 +283,10 @@ impl MigrateView {
         cx: &mut App,
     ) -> AnyElement {
         let s = &self.state;
+        let source = s.source_name().to_string();
         let body: AnyElement = match &s.phase {
             Phase::Finding => busy(words::FINDING, "migrate-finding", cx),
-            Phase::Reading => busy(words::READING, "migrate-reading", cx),
+            Phase::Reading => busy(&words::reading(&source), "migrate-reading", cx),
             Phase::NotInstalled => notice(
                 words::NOT_INSTALLED_TITLE,
                 words::NOT_INSTALLED_LINE,
@@ -295,14 +309,14 @@ impl MigrateView {
                 cx,
             ),
             Phase::ReadFailed(message) => notice(
-                words::READ_FAILED_TITLE,
+                &words::read_failed_title(&source),
                 message,
                 "migrate-read-failed",
                 true,
                 cx,
             ),
             Phase::Ready if s.nothing_to_copy() => notice(
-                words::NOTHING_TITLE,
+                &words::nothing_title(&source),
                 words::NOTHING_LINE,
                 "migrate-nothing",
                 false,
@@ -346,11 +360,58 @@ impl MigrateView {
                 .test_id("migrate-copy"),
             ],
         };
-        self.sheet()
+        // Two sources (Docker Desktop and OrbStack): the choice heads the sheet whatever it shows (ia-S68).
+        let body = match self.source_picker(me, window, cx) {
+            Some(picker) => div()
+                .flex()
+                .flex_col()
+                .gap(px(metrics::S8))
+                .child(picker)
+                .child(body)
+                .into_any_element(),
+            None => body,
+        };
+        self.sheet(&source)
             .child(body)
             .buttons(buttons)
             .foot_leading(help_button(cx))
             .into_any_element()
+    }
+
+    /// "Copy from" Docker Desktop or OrbStack, when both are found (`migrate-source`).
+    fn source_picker(
+        &self,
+        me: &gpui::Entity<Self>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<AnyElement> {
+        let names = self.state.source_choices();
+        if names.is_empty() {
+            return None;
+        }
+        let current = self.state.source_name().to_string();
+        let at = names.iter().position(|n| *n == current).unwrap_or(0);
+        let pick = {
+            let me = me.clone();
+            let names = names.clone();
+            move |i: usize, _: &mut Window, app: &mut App| {
+                if let Some(name) = names.get(i).cloned() {
+                    me.update(app, |v, cx| {
+                        v.dispatch(MigrateAction::SourceSelected(name), cx)
+                    });
+                }
+            }
+        };
+        Some(
+            FormCard::new()
+                .child(
+                    Picker::new("migrate-source", words::COPY_FROM, names, at)
+                        .divider(false)
+                        .on_change(pick)
+                        .build(window, cx),
+                )
+                .into_any_element(),
+        )
     }
 
     fn choices(&self, me: &gpui::Entity<Self>, window: &mut Window, cx: &mut App) -> AnyElement {
@@ -455,7 +516,7 @@ impl MigrateView {
             ));
         }
         body = body.child(caption(
-            words::UNTOUCHED.to_string(),
+            words::untouched(s.source_name()),
             "migrate-untouched",
             cx,
         ));
@@ -474,7 +535,7 @@ impl MigrateView {
         let Some((run, running)) = self.run_of(id) else {
             // The row was dismissed under the sheet: it has nothing left to show.
             return self
-                .sheet()
+                .sheet(self.state.source_name())
                 .buttons(vec![SheetButton::new(
                     words::DONE,
                     SheetRole::Action,
@@ -578,7 +639,11 @@ impl MigrateView {
             if let Some(line) = &run.checked {
                 body = body.child(caption(line.clone(), "migrate-checked", cx));
             }
-            body = body.child(caption(words::GO_BACK.to_string(), "migrate-go-back", cx));
+            body = body.child(caption(
+                words::go_back(&run.source, &run.context),
+                "migrate-go-back",
+                cx,
+            ));
         }
         let buttons = if finished {
             let mut b = vec![];
@@ -629,7 +694,7 @@ impl MigrateView {
                     .test_id("migrate-hide"),
             ]
         };
-        self.sheet()
+        self.sheet(&run.source)
             .child(body.into_any_element())
             .buttons(buttons)
             .into_any_element()

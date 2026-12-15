@@ -1,0 +1,77 @@
+{
+ "name": "ia-migrate-orbstack",
+ "tags": [
+  "ia",
+  "overview",
+  "migrate"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "migrate-orbstack-linux",
+    "page": "overview",
+    "appearance": "light"
+   }
+  },
+  {
+   "note": "ia-S68: OrbStack alone answers: the card names it"
+  },
+  {
+   "waitFor": "overview.migrate"
+  },
+  {
+   "expectText": {
+    "id": "overview.migrate",
+    "contains": "from OrbStack to Colima"
+   }
+  },
+  {
+   "press": "overview.migrate.open"
+  },
+  {
+   "waitFor": "migrate-kind-images"
+  },
+  {
+   "expectText": {
+    "id": "migrate-untouched",
+    "contains": "OrbStack is only read"
+   }
+  },
+  {
+   "expectAbsent": "migrate-source"
+  },
+  {
+   "press": "migrate-copy"
+  },
+  {
+   "waitFor": "migrate.job.1.details"
+  },
+  {
+   "press": "migrate.job.1.details"
+  },
+  {
+   "waitFor": "migrate-checked"
+  },
+  {
+   "expectText": {
+    "id": "migrate-go-back",
+    "contains": "docker context use orbstack"
+   }
+  },
+  {
+   "press": "migrate-done"
+  },
+  {
+   "note": "ia-S60: everything that was not on default arrived: the card hides"
+  },
+  {
+   "expectAbsent": {
+    "id": "overview.migrate",
+    "timeout": 8
+   }
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

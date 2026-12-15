@@ -564,6 +564,15 @@ impl Shell {
                     this.update(cx, |shell, cx| shell.open_migrate(cx)).ok();
                 });
             }
+            // The card counted OrbStack's (ia-S68): the sheet starts on it.
+            RootAction::Shell(ShellAction::Delegate(ShellDelegate::OpenMigrateFrom(source))) => {
+                let this = cx.entity().downgrade();
+                let source = source.clone();
+                cx.defer(move |cx| {
+                    this.update(cx, |shell, cx| shell.open_migrate_from(Some(source), cx))
+                        .ok();
+                });
+            }
             RootAction::Shell(ShellAction::Delegate(ShellDelegate::OpenConnection {
                 conn,
                 page,
@@ -735,6 +744,11 @@ impl Shell {
 
     /// File > Migrate from Docker Desktop…: the sheet over the window (not on the first run or the pages that have no engine to copy to).
     pub fn open_migrate(&mut self, cx: &mut Context<Self>) {
+        self.open_migrate_from(None, cx);
+    }
+
+    /// The Migrate sheet, starting on `source` when it is found (Overview's card, ia-S68).
+    pub fn open_migrate_from(&mut self, source: Option<String>, cx: &mut Context<Self>) {
         if self.bare_first_run() {
             return;
         }
@@ -745,7 +759,8 @@ impl Shell {
             .selected()
             .map(|t| t.connection.name.clone())
             .unwrap_or_default();
-        self.migrate.update(cx, |m, cx| m.open(target, host, cx));
+        self.migrate
+            .update(cx, |m, cx| m.open_from(target, host, source, cx));
     }
 
     /// The row of a copy from Docker Desktop, under the toolbar: Cancel and Details while it runs, Try Again's Details and Dismiss after.
@@ -809,6 +824,8 @@ impl Shell {
                 &MigrationKind::ALL.into_iter().collect(),
             );
             let request = desk_state::migrate::MigrationRequest {
+                source: desk_model::DOCKER_DESKTOP.into(),
+                context: desk_model::DOCKER_DESKTOP_CONTEXT.into(),
                 socket,
                 machine: "default".into(),
                 items: plan.items,

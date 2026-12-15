@@ -7,7 +7,7 @@
 //! failure is spent, so Try Again copies it.
 
 use crate::state::fake_id;
-use crate::world_file::DesktopStatus;
+use crate::world_file::{DesktopFile, DesktopStatus};
 use crate::World;
 use async_trait::async_trait;
 use chrono::Duration as ChronoDuration;
@@ -15,6 +15,19 @@ use desk_model::*;
 
 /// The socket the fake Docker Desktop "listens" on (a path the live backend never opens).
 pub const FAKE_SOCKET: &str = "/tmp/colima-desk-fake/docker-desktop/docker.sock";
+
+/// The socket the fake OrbStack "listens" on.
+pub const FAKE_ORBSTACK_SOCKET: &str = "/tmp/colima-desk-fake/orbstack/docker.sock";
+
+/// The fake source behind a socket, when it runs.
+fn source_at<'a>(i: &'a mut crate::state::Inner, socket: &str) -> Option<&'a mut DesktopFile> {
+    let source = match socket {
+        FAKE_SOCKET => &mut i.desktop,
+        FAKE_ORBSTACK_SOCKET => &mut i.orbstack,
+        _ => return None,
+    };
+    (source.status == DesktopStatus::Running).then_some(source)
+}
 
 /// What Docker Desktop says when it cannot give an item (the fake dockerd's own words for a volume that changes during the copy).
 const FAILURE: &str = "archive/tar: write too long";
@@ -34,17 +47,28 @@ impl Migration for World {
         })
     }
 
+    async fn sources(&self) -> Vec<MigrationOrigin> {
+        let mut list = match self.find().await {
+            DockerDesktopStatus::NotInstalled => vec![],
+            status => vec![MigrationOrigin::docker_desktop(status)],
+        };
+        if self.with(|i| i.orbstack.status == DesktopStatus::Running) {
+            list.push(MigrationOrigin::orbstack(FAKE_ORBSTACK_SOCKET));
+        }
+        list
+    }
+
     async fn inventory(&self, socket: &str) -> DeskResult<MigrationInventory> {
         self.pause().await;
         self.with(|i| {
             i.check()?;
-            if i.desktop.status != DesktopStatus::Running || socket != FAKE_SOCKET {
-                return Err(DeskError::new(
+            match source_at(i, socket) {
+                Some(source) => Ok(source.inventory.clone()),
+                None => Err(DeskError::new(
                     ErrorCode::DockerUnreachable,
                     format!("Cannot reach Docker at {socket}: connection refused"),
-                ));
+                )),
             }
-            Ok(i.desktop.inventory.clone())
         })
     }
 
@@ -76,7 +100,7 @@ impl Migration for World {
         let target = TargetId::colima(machine);
         self.with(|i| {
             i.docker(&target)?;
-            if i.desktop.status != DesktopStatus::Running || socket != FAKE_SOCKET {
+            if source_at(i, socket).is_none() {
                 return Err(DeskError::new(
                     ErrorCode::DockerUnreachable,
                     "Docker Desktop is not running",
@@ -84,6 +108,7 @@ impl Migration for World {
             }
             Ok(())
         })?;
+        let socket = socket.to_string();
         let w = self.clone();
         let item = item.clone();
         Ok(self.spawn_stream(move |tx| {
@@ -98,22 +123,31 @@ impl Migration for World {
                             "The copy of {name} was stopped"
                         )));
                     }
-                    let failing = step == 3 && w.with(|i| i.desktop.fail.contains(&name));
+                    let failing = step == 3 && w.with(|i| fails(i, &socket, &name));
                     if failing {
-                        w.with(|i| i.desktop.fail.retain(|f| *f != name));
                         return Err(DeskError::new(ErrorCode::CommandFailed, FAILURE));
                     }
                     let _ = tx.send_blocking(Ok(MigrationProgress::Bytes(size * step / 4)));
                 }
             } else {
                 w.sleep_open(tx, w.delay);
-                if w.with(|i| i.desktop.fail.contains(&name)) {
-                    w.with(|i| i.desktop.fail.retain(|f| *f != name));
+                if w.with(|i| fails(i, &socket, &name)) {
                     return Err(DeskError::new(ErrorCode::CommandFailed, FAILURE));
                 }
             }
             w.with(|i| arrive(i, &target, &item))
         }))
+    }
+}
+
+/// The name is in the source's `fail` list: the failure is spent (Try Again copies it).
+fn fails(i: &mut crate::state::Inner, socket: &str, name: &str) -> bool {
+    match source_at(i, socket) {
+        Some(source) if source.fail.iter().any(|f| f == name) => {
+            source.fail.retain(|f| f != name);
+            true
+        }
+        _ => false,
     }
 }
 

@@ -159,7 +159,7 @@ impl JobKind {
                 [one] => format!("{} on {}", request.op.title(), one.name),
                 many => format!("{} on {} connections", request.op.title(), many.len()),
             },
-            JobKind::Migrate { .. } => migrate_words::ROW_TITLE.to_string(),
+            JobKind::Migrate { request } => migrate_words::title(&request.source),
         }
     }
 

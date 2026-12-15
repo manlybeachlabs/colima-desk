@@ -409,6 +409,8 @@ pub struct NavigationRequest {
     pub refresh_targets: bool,
     /// Not a jump: open the Migrate sheet over the window (Overview's "Review and copy…", ia-S56).
     pub open_migrate: bool,
+    /// The source the sheet starts on ("OrbStack", ia-S68); none: the first found.
+    pub migrate_source: Option<String>,
 }
 
 impl NavigationRequest {
@@ -420,6 +422,15 @@ impl NavigationRequest {
             reload_targets: false,
             refresh_targets: false,
             open_migrate: false,
+            migrate_source: None,
+        }
+    }
+    /// "Open the Migrate sheet on this source" (the card's source, ia-S68). Docker Desktop is the sheet's own first choice, so it is
+    /// asked for as the plain request.
+    pub fn open_migrate_from(source: &str) -> Self {
+        NavigationRequest {
+            migrate_source: (source != desk_model::DOCKER_DESKTOP).then(|| source.to_string()),
+            ..Self::open_migrate()
         }
     }
     /// "Open the Migrate sheet": the shell opens it over the window (ia-S56).

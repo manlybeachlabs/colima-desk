@@ -16,7 +16,8 @@ use crate::images::fmt::size_text;
 use crate::{Deps, Effect};
 use desk_model::{
     ContainerRuntime, DeskError, DockerDesktopStatus, Machine, MachineStatus, MigrationInventory,
-    MigrationItem, MigrationKind, MigrationPlan, MigrationTargetNames,
+    MigrationItem, MigrationKind, MigrationOrigin, MigrationPlan, MigrationTargetNames,
+    DOCKER_DESKTOP, DOCKER_DESKTOP_CONTEXT,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -45,6 +46,11 @@ pub struct MigrateState {
     pub kinds: BTreeSet<MigrationKind>,
     /// The machine docker commands use, when it is a Colima one (the default target).
     pub docker_machine: Option<String>,
+    /// The engines to copy from (ia-S68): Docker Desktop first, then OrbStack when it answers. The sheet offers a choice when there are
+    /// two.
+    pub sources: Vec<MigrationOrigin>,
+    /// The one chosen, by name ("Docker Desktop", "OrbStack").
+    pub source: Option<String>,
 }
 
 impl Default for MigrateState {
@@ -58,11 +64,40 @@ impl Default for MigrateState {
             target_names: MigrationTargetNames::default(),
             kinds: MigrationKind::ALL.into_iter().collect(),
             docker_machine: None,
+            sources: vec![],
+            source: None,
         }
     }
 }
 
 impl MigrateState {
+    /// A sheet that starts on this source when it is found (Overview's card names the source it counted, ia-S68).
+    pub fn preferring(source: Option<String>) -> Self {
+        Self {
+            source,
+            ..Self::default()
+        }
+    }
+
+    /// The source chosen.
+    pub fn origin(&self) -> Option<&MigrationOrigin> {
+        let name = self.source.as_ref()?;
+        self.sources.iter().find(|o| &o.name == name)
+    }
+
+    /// The chosen source's name for the words: "Docker Desktop" until one is found.
+    pub fn source_name(&self) -> &str {
+        self.origin().map_or(DOCKER_DESKTOP, |o| o.name.as_str())
+    }
+
+    /// The sources' names when there is a choice (two or more).
+    pub fn source_choices(&self) -> Vec<String> {
+        if self.sources.len() < 2 {
+            return vec![];
+        }
+        self.sources.iter().map(|o| o.name.clone()).collect()
+    }
+
     /// The plan for the kinds chosen.
     pub fn plan(&self) -> MigrationPlan {
         MigrationPlan::make(
@@ -107,7 +142,13 @@ impl MigrateState {
             return None;
         }
         let plan = self.plan();
+        let (source, context) = match self.origin() {
+            Some(o) => (o.name.clone(), o.context.clone()),
+            None => (DOCKER_DESKTOP.into(), DOCKER_DESKTOP_CONTEXT.into()),
+        };
         Some(MigrationRequest {
+            source,
+            context,
             socket: self.socket.clone()?,
             machine: self.machine.clone()?,
             items: plan.items,
@@ -119,6 +160,10 @@ impl MigrateState {
 /// What a press of Copy hands to the jobs: the plan fixed at that moment.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MigrationRequest {
+    /// "Docker Desktop" or "OrbStack" (the words of the row and the result).
+    pub source: String,
+    /// Its Docker context (how to go back).
+    pub context: String,
     pub socket: String,
     pub machine: String,
     pub items: Vec<MigrationItem>,
@@ -130,6 +175,10 @@ pub struct MigrationRequest {
 pub enum MigrateAction {
     OnAppear,
     CheckAgainTapped,
+    /// The engines to copy from (ia-S68); the chosen one's status follows as `Found`.
+    SourcesFound(Vec<MigrationOrigin>),
+    /// The person chose another source (when there are two).
+    SourceSelected(String),
     Found(DockerDesktopStatus),
     MachinesLoaded {
         machines: Vec<Machine>,
@@ -164,9 +213,46 @@ pub fn reduce(state: &mut MigrateState, action: MigrateAction) -> Effect<Migrate
         A::OnAppear | A::CheckAgainTapped => {
             state.phase = Phase::Finding;
             Effect::run_with("find Docker Desktop", |deps: Deps, send| async move {
-                send.send(A::Found(deps.clients.migration.find().await));
+                send.send(A::SourcesFound(deps.clients.migration.sources().await));
             })
             .cancellable(CancelId::Load, true)
+        }
+        A::SourcesFound(sources) => {
+            state.sources = sources;
+            // The one asked for (or chosen before) when it is there; else the first that answers; else the first (Docker Desktop, to
+            // say it is not running).
+            let keep = state.origin().is_some();
+            if !keep {
+                state.source = state
+                    .sources
+                    .iter()
+                    .find(|o| o.running_socket().is_some())
+                    .or(state.sources.first())
+                    .map(|o| o.name.clone());
+            }
+            let status = state
+                .origin()
+                .map_or(DockerDesktopStatus::NotInstalled, |o| o.status.clone());
+            Effect::send(A::Found(status))
+        }
+        A::SourceSelected(name) => {
+            if state.source.as_ref() == Some(&name)
+                || !state.sources.iter().any(|o| o.name == name)
+                || matches!(state.phase, Phase::Finding)
+            {
+                return Effect::none();
+            }
+            state.source = Some(name);
+            state.inventory = None;
+            state.target_names = MigrationTargetNames::default();
+            state.phase = Phase::Finding;
+            let status = state
+                .origin()
+                .map_or(DockerDesktopStatus::NotInstalled, |o| o.status.clone());
+            Effect::merge([
+                Effect::cancel(CancelId::Load),
+                Effect::send(A::Found(status)),
+            ])
         }
         A::Found(DockerDesktopStatus::NotInstalled) => {
             state.phase = Phase::NotInstalled;
@@ -333,6 +419,9 @@ pub struct Step {
 /// The copy: what is copied, where it stands and how each item ended. Lives in the job (`Job::migration`); the jobs reducer calls these.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MigrationRun {
+    /// "Docker Desktop" or "OrbStack", and its Docker context (how to go back).
+    pub source: String,
+    pub context: String,
     pub machine: String,
     pub socket: String,
     /// In copy order (Try Again puts the failed ones last).
@@ -350,6 +439,8 @@ pub struct MigrationRun {
 impl MigrationRun {
     pub fn new(request: &MigrationRequest) -> Self {
         Self {
+            source: request.source.clone(),
+            context: request.context.clone(),
             machine: request.machine.clone(),
             socket: request.socket.clone(),
             items: request.items.clone(),
@@ -623,6 +714,41 @@ pub mod words {
     pub const GO_BACK: &str =
         "To go back, run docker context use desktop-linux. Docker Desktop still has everything.";
     pub const CHECKING: &str = "Checking what arrived…";
+
+    // The words that name the source (ia-S68): the constants above are Docker Desktop's.
+
+    /// "Migrate from OrbStack".
+    pub fn title(source: &str) -> String {
+        format!("Migrate from {source}")
+    }
+
+    pub fn message(source: &str) -> String {
+        format!("Copies images, volumes and containers from {source} to a Colima machine. Nothing in {source} is changed or deleted.")
+    }
+
+    pub fn reading(source: &str) -> String {
+        format!("Reading what {source} has…")
+    }
+
+    pub fn read_failed_title(source: &str) -> String {
+        format!("Couldn't read {source}")
+    }
+
+    pub fn nothing_title(source: &str) -> String {
+        format!("{source} has nothing to copy")
+    }
+
+    pub fn untouched(source: &str) -> String {
+        format!("{source} is only read. Its images, volumes and containers stay as they are.")
+    }
+
+    /// "To go back, run docker context use orbstack. OrbStack still has everything."
+    pub fn go_back(source: &str, context: &str) -> String {
+        format!("To go back, run docker context use {context}. {source} still has everything.")
+    }
+
+    /// The chooser's label when there are two sources.
+    pub const COPY_FROM: &str = "Copy from";
 
     /// "Not enough room on default: the copy needs 734 MB and the machine has 200 MB free. Free some room or copy fewer kinds."
     pub fn disk_short(machine: &str, needs: i64, free: i64) -> String {
@@ -911,6 +1037,8 @@ mod tests {
 
     fn run_of(items: Vec<MigrationItem>) -> MigrationRun {
         MigrationRun::new(&MigrationRequest {
+            source: "Docker Desktop".into(),
+            context: "desktop-linux".into(),
             socket: "/tmp/docker.sock".into(),
             machine: "default".into(),
             items,
@@ -922,6 +1050,7 @@ mod tests {
     fn case_mig_01_not_installed_and_not_running_say_so_and_check_again_looks_again() {
         let mut store = store("busy-20");
         store.send(MigrateAction::OnAppear, |_| {});
+        store.receive(MigrateAction::SourcesFound(vec![]), |_| {});
         store.receive(
             MigrateAction::Found(DockerDesktopStatus::NotInstalled),
             |s| s.phase = Phase::NotInstalled,
@@ -930,6 +1059,13 @@ mod tests {
 
         let mut store = self::store("migrate-not-running");
         store.send(MigrateAction::OnAppear, |_| {});
+        let stopped = MigrationOrigin::docker_desktop(DockerDesktopStatus::NotRunning {
+            socket: desk_fakes_socket(),
+        });
+        store.receive(MigrateAction::SourcesFound(vec![stopped.clone()]), |s| {
+            s.sources = vec![stopped.clone()];
+            s.source = Some("Docker Desktop".into());
+        });
         store.receive_where(
             |a| {
                 matches!(

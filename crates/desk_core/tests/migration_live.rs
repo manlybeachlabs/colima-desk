@@ -264,3 +264,48 @@ fn case_ia_45_the_live_names_carry_the_machine_free_disk() {
         None
     );
 }
+
+/// CASE-IA-46 (ia-S68): an `orbstack` context whose socket answers is a source after Docker Desktop, read like it; one that does not
+/// answer is not offered. Fake engines in a private folder only.
+#[test]
+fn case_ia_46_the_live_sources_list_orbstack_after_docker_desktop() {
+    let rig = rig();
+    // Docker Desktop alone first.
+    let names: Vec<String> = block_on(rig.live.sources())
+        .into_iter()
+        .map(|o| o.name)
+        .collect();
+    assert_eq!(names, ["Docker Desktop"]);
+    // OrbStack's context, pointing at a second stand-in.
+    let orb_socket = rig.dir.join("orb.sock");
+    let meta = rig.dir.join("docker/contexts/meta/orb");
+    std::fs::create_dir_all(&meta).unwrap();
+    std::fs::write(
+        meta.join("meta.json"),
+        serde_json::json!({"Name": "orbstack", "Endpoints": {"docker": {"Host": format!("unix://{}", orb_socket.display())}}}).to_string(),
+    )
+    .unwrap();
+    // The context is there but nothing answers: not offered.
+    let names: Vec<String> = block_on(rig.live.sources())
+        .into_iter()
+        .map(|o| o.name)
+        .collect();
+    assert_eq!(names, ["Docker Desktop"]);
+    let _orb = serve_in_process("compose-3", "default", &orb_socket).unwrap();
+    let sources = block_on(rig.live.sources());
+    let names: Vec<&str> = sources.iter().map(|o| o.name.as_str()).collect();
+    assert_eq!(names, ["Docker Desktop", "OrbStack"]);
+    let orb = &sources[1];
+    assert_eq!(orb.context, "orbstack");
+    assert_eq!(orb.running_socket(), Some(orb_socket.to_str().unwrap()));
+    // Read like Docker Desktop.
+    let inventory = block_on(rig.live.inventory(orb.running_socket().unwrap())).unwrap();
+    assert!(!inventory.containers.is_empty());
+    // Only OrbStack (no Docker Desktop context): it alone.
+    std::fs::remove_dir_all(rig.dir.join("docker/contexts/meta/abc")).unwrap();
+    let names: Vec<String> = block_on(rig.live.sources())
+        .into_iter()
+        .map(|o| o.name)
+        .collect();
+    assert_eq!(names, ["OrbStack"]);
+}

@@ -9,6 +9,8 @@ The Linux ones (ia-S55..S60, the demo's Migration scenarios) start from busy-20-
   migrate-linux.json            Docker Desktop runs with things default has none of: everything is copied
   migrate-skipped-linux.json    the Mac set: three images and the container `cache` are already on default, so they are skipped
   migrate-low-disk-linux.json   migrate-linux, but default has 200 MB free: the sheet says the copy does not fit
+  migrate-orbstack-linux.json   no Docker Desktop; OrbStack runs with two images, a volume and a container (ia-S68)
+  migrate-both-linux.json       Docker Desktop (as migrate-linux) and OrbStack both run: the sheet offers both, Docker Desktop first
 Usage: python3 -I gen_migrate_worlds.py   (reads and writes next to itself; run again after busy-20 changes)"""
 import json, os
 
@@ -48,13 +50,27 @@ FRESH = {
         {"id": "c3", "name": "store-db-1", "image": "mariadb:11.4", "project": "store", "volumes": ["store_db-data"], "networks": ["store_default"]},
     ],
 }
+ORB = {
+    "images": [
+        {"id": "sha256:o1", "tags": ["redis:7.4"], "size": 117 * MiB},
+        {"id": "sha256:o2", "tags": ["node:22-alpine"], "size": 158 * MiB},
+    ],
+    "volumes": [
+        {"name": "redis-data", "size": 12 * MiB, "labels": {}},
+    ],
+    "containers": [
+        {"id": "o3", "name": "orb-redis", "image": "redis:7.4", "volumes": ["redis-data"]},
+    ],
+}
 SKIPPED = {**DESKTOP, "containers": DESKTOP["containers"] + [{"id": "c4", "name": "cache", "image": "alpine:3.20"}]}
 
-def make(name, description, base="busy-20", inventory=DESKTOP, **desktop):
+def make(name, description, base="busy-20", inventory=DESKTOP, orbstack=None, **desktop):
     world = json.load(open(os.path.join(HERE, base + ".json")))
     world["name"] = name
     world["description"] = description
-    world["docker_desktop"] = {**inventory, **desktop}
+    world["docker_desktop"] = {**inventory, **desktop} if desktop.get("status") else {}
+    if orbstack:
+        world["orbstack"] = {**orbstack, "status": "running"}
     with open(os.path.join(HERE, name + ".json"), "w") as f:
         json.dump(world, f, indent=2)
         f.write("\n")
@@ -68,3 +84,7 @@ make("migrate-skipped-linux", "busy-20-linux with Docker Desktop running: 3 imag
      base="busy-20-linux", inventory=SKIPPED, status="running")
 make("migrate-low-disk-linux", "migrate-linux, but default has 200 MB of disk free: the copy does not fit.",
      base="busy-20-linux", inventory=FRESH, status="running", free_bytes=200 * MiB)
+make("migrate-orbstack-linux", "busy-20-linux with OrbStack running (no Docker Desktop): 2 images, 1 volume and 1 container to copy.",
+     base="busy-20-linux", orbstack=ORB)
+make("migrate-both-linux", "busy-20-linux with Docker Desktop (as migrate-linux) and OrbStack both running: the sheet offers both.",
+     base="busy-20-linux", inventory=FRESH, status="running", orbstack=ORB)

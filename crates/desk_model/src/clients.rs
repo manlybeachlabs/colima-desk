@@ -335,6 +335,14 @@ pub trait Migration: Send + Sync {
     async fn find(&self) -> DockerDesktopStatus {
         DockerDesktopStatus::NotInstalled
     }
+    /// Every engine to copy from, Docker Desktop first, then OrbStack when its context answers (ia-S68). The default: Docker Desktop
+    /// alone, from [`Migration::find`], when its context exists.
+    async fn sources(&self) -> Vec<MigrationOrigin> {
+        match self.find().await {
+            DockerDesktopStatus::NotInstalled => vec![],
+            status => vec![MigrationOrigin::docker_desktop(status)],
+        }
+    }
     /// What Docker Desktop has (images with their tags, volumes with sizes, containers with their settings).
     async fn inventory(&self, _socket: &str) -> DeskResult<MigrationInventory> {
         Err(DeskError::not_built_yet())

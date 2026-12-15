@@ -1,0 +1,74 @@
+{
+ "name": "ia-migrate-both",
+ "tags": [
+  "ia",
+  "overview",
+  "migrate"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "migrate-both-linux",
+    "page": "overview",
+    "appearance": "light"
+   }
+  },
+  {
+   "note": "ia-S68: Docker Desktop and OrbStack both answer: the card counts Docker Desktop first"
+  },
+  {
+   "waitFor": "overview.migrate"
+  },
+  {
+   "expectText": {
+    "id": "overview.migrate",
+    "contains": "from Docker Desktop to Colima"
+   }
+  },
+  {
+   "press": "overview.migrate.open"
+  },
+  {
+   "waitFor": "migrate-kind-images"
+  },
+  {
+   "waitFor": "migrate-source"
+  },
+  {
+   "expectText": {
+    "id": "migrate-untouched",
+    "contains": "Docker Desktop is only read"
+   }
+  },
+  {
+   "press": "migrate-source"
+  },
+  {
+   "waitFor": "migrate-source-menu"
+  },
+  {
+   "press": "linux.menu.orbstack"
+  },
+  {
+   "note": "choosing OrbStack reads it"
+  },
+  {
+   "waitFor": "migrate-kind-images"
+  },
+  {
+   "expectText": {
+    "id": "migrate-untouched",
+    "contains": "OrbStack is only read"
+   }
+  },
+  {
+   "press": "migrate-cancel"
+  },
+  {
+   "expectAbsent": "migrate-kind-images"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

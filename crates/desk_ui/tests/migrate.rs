@@ -235,3 +235,35 @@ fn case_mig_10_one_that_fails_is_told_in_plain_words_and_try_again_copies_only_t
         text_of(vcx, "migrate.job.1")
     );
 }
+
+/// CASE-IA-46 (ia-S68): Docker Desktop and OrbStack both answer: the sheet heads with "Copy from", Docker Desktop first; choosing
+/// OrbStack reads it and the words name it.
+#[gpui::test]
+fn case_ia_46_the_sheet_offers_docker_desktop_and_orbstack(cx: &mut TestAppContext) {
+    let (shell, vcx) = open(cx, "migrate-both-linux", None);
+    open_sheet(&shell, vcx);
+    assert!(appears(vcx, "migrate-copy", 10));
+    assert!(has(vcx, "migrate-source"));
+    assert!(text_of(vcx, "migrate-untouched").starts_with("Docker Desktop is only read."));
+    click(vcx, "migrate-source");
+    assert!(appears(vcx, "migrate-source-menu", 5));
+    // The row of OrbStack: the Linux menu names its rows by their words, the Mac's by their number.
+    let row = if has(vcx, "linux.menu.orbstack") {
+        "linux.menu.orbstack"
+    } else {
+        "migrate-source-option-1"
+    };
+    click(vcx, row);
+    assert!(appears(vcx, "migrate-copy", 10));
+    let mut said = String::new();
+    for _ in 0..100 {
+        if has(vcx, "migrate-untouched") {
+            said = text_of(vcx, "migrate-untouched");
+            if said.starts_with("OrbStack") {
+                break;
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(40));
+    }
+    assert!(said.starts_with("OrbStack is only read."), "{said}");
+}

@@ -1507,6 +1507,8 @@ pub enum ShellDelegate {
     OpenManager,
     /// Open the Migrate sheet over this window (Overview's "Review and copy…", ia-S56).
     OpenMigrate,
+    /// The same, starting on this source ("OrbStack", ia-S68).
+    OpenMigrateFrom(String),
     /// Open the window of another connection, or bring it to the front (ia-S07), on `page` when one is named: the window itself never
     /// changes connection.
     OpenConnection {
@@ -1813,7 +1815,10 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
         }
         ShellAction::Navigate(request) if request.reload_targets => reload_targets(state),
         ShellAction::Navigate(request) if request.open_migrate => {
-            Effect::send(ShellAction::Delegate(ShellDelegate::OpenMigrate))
+            Effect::send(ShellAction::Delegate(match request.migrate_source {
+                Some(source) => ShellDelegate::OpenMigrateFrom(source),
+                None => ShellDelegate::OpenMigrate,
+            }))
         }
         // The connections changed: read the list again, keeping what is on show (shell-S70).
         ShellAction::Navigate(request) if request.refresh_targets => load_targets(),

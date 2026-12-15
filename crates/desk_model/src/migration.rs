@@ -8,6 +8,49 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// The Docker context Docker Desktop writes on a Mac.
 pub const DOCKER_DESKTOP_CONTEXT: &str = "desktop-linux";
+/// The Docker context OrbStack writes.
+pub const ORBSTACK_CONTEXT: &str = "orbstack";
+pub const DOCKER_DESKTOP: &str = "Docker Desktop";
+pub const ORBSTACK: &str = "OrbStack";
+
+/// One engine the Migrate sheet can copy from (docs/spec-connections-ia.md ia-S55, ia-S68): Docker Desktop (offered whenever its context
+/// exists, so the sheet can say it is not running) or OrbStack (offered only when its context exists and answers).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MigrationOrigin {
+    /// "Docker Desktop", "OrbStack": the name in the sheet's words.
+    pub name: String,
+    /// Its Docker context (`desktop-linux`, `orbstack`): how to go back.
+    pub context: String,
+    pub status: DockerDesktopStatus,
+}
+
+impl MigrationOrigin {
+    pub fn docker_desktop(status: DockerDesktopStatus) -> Self {
+        Self {
+            name: DOCKER_DESKTOP.into(),
+            context: DOCKER_DESKTOP_CONTEXT.into(),
+            status,
+        }
+    }
+
+    pub fn orbstack(socket: impl Into<String>) -> Self {
+        Self {
+            name: ORBSTACK.into(),
+            context: ORBSTACK_CONTEXT.into(),
+            status: DockerDesktopStatus::Running {
+                socket: socket.into(),
+            },
+        }
+    }
+
+    /// The socket, when it answers.
+    pub fn running_socket(&self) -> Option<&str> {
+        match &self.status {
+            DockerDesktopStatus::Running { socket } => Some(socket),
+            _ => None,
+        }
+    }
+}
 
 /// Where Docker Desktop stands, from its Docker context and its socket.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

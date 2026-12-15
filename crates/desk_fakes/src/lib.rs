@@ -98,13 +98,15 @@ pub const CONNECTIONS_WORLD_NAMES: [&str; 1] = ["busy-54-linux"];
 /// running with a volume it cannot give the first time; and the Linux ones of the Overview's migration card (ia-S55..S60): `busy-20-linux`
 /// with a Docker Desktop to copy, one with items already on `default` (skipped), one whose machine has too little disk room. Made by
 /// `fixtures/worlds/gen_migrate_worlds.py`.
-pub const MIGRATE_WORLD_NAMES: [&str; 6] = [
+pub const MIGRATE_WORLD_NAMES: [&str; 8] = [
     "migrate",
     "migrate-not-running",
     "migrate-fail-one",
     "migrate-linux",
     "migrate-skipped-linux",
     "migrate-low-disk-linux",
+    "migrate-orbstack-linux",
+    "migrate-both-linux",
 ];
 
 /// The worlds of the first run with several Docker engines (job fr1, owner round 4): the owner's computer, kiri running or nothing running,
@@ -227,6 +229,10 @@ fn embedded(name: &str) -> Option<&'static str> {
         "migrate-low-disk-linux" => {
             include_str!("../../../fixtures/worlds/migrate-low-disk-linux.json")
         }
+        "migrate-orbstack-linux" => {
+            include_str!("../../../fixtures/worlds/migrate-orbstack-linux.json")
+        }
+        "migrate-both-linux" => include_str!("../../../fixtures/worlds/migrate-both-linux.json"),
         _ => return None,
     })
 }

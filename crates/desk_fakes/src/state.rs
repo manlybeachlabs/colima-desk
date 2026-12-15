@@ -67,6 +67,8 @@ pub struct Inner {
     pub process_ticks: u64,
     /// The fake Docker Desktop (Migrate from Docker Desktop).
     pub desktop: DesktopFile,
+    /// The fake OrbStack, the other source of a copy (ia-S68).
+    pub orbstack: DesktopFile,
 }
 
 /// The kube context name of a Colima profile.
@@ -226,6 +228,7 @@ impl Inner {
             activity: vec![],
             process_ticks: 0,
             desktop: file.docker_desktop,
+            orbstack: file.orbstack,
         }
     }
 

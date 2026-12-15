@@ -175,8 +175,8 @@ Views: `crates/desk_ui/src/overview/`, `crates/desk_ui/src/shell/head.rs`, `crat
   containers (790 MB). Docker Desktop keeps everything." (`overview.migrate`), with "Review and copy…" (`overview.migrate.open`) and a
   close button (`overview.migrate.dismiss`). The counts are what Docker Desktop has that the machine lacks (the plan of every kind against
   the machine's names, as the sheet skips them): an image whose tags are all on the machine, a volume or a container whose name is, is
-  not counted, and the card hides when nothing is left. Each read of the page reads this again. The source is Docker Desktop (its `desktop-linux` context). Not yet: OrbStack as a source
-  (the copy reads Docker Desktop's context only; OrbStack's own window is the way to its data for now).
+  not counted, and the card hides when nothing is left. Each read of the page reads this again. The source is Docker Desktop (its `desktop-linux` context) or
+  OrbStack (ia-S68).
 - ia-S56. "Review and copy…" opens the Migrate sheet (the same as File > Migrate from Docker Desktop…, docs/spec-migrate.md).
 - ia-S57. The close button hides the card and the settings keep it (`migrate_card_dismissed`): it does not come back after a restart.
 - ia-S58. After the first run the window lands on Overview, so the same card is the first run's last step when Docker Desktop has data
@@ -195,6 +195,14 @@ Views: `crates/desk_ui/src/overview/`, `crates/desk_ui/src/shell/head.rs`, `crat
   When a copy that moved something ends, Overview reads everything again (in the live app too): its counts show the new images,
   volumes and containers, and the migration card shows only what is still left, or hides when the machine has everything; it does not
   come back on a later read for items already on the machine.
+
+- ia-S68. OrbStack is a source too: when the Docker context `orbstack` exists and its socket answers, the card and the sheet copy from
+  it as from Docker Desktop, with its name in the words ("Copy your containers, images and volumes from OrbStack to Colima", "… OrbStack
+  keeps everything.", the sheet "Migrate from OrbStack", "To go back, run docker context use orbstack. OrbStack still has
+  everything."). OrbStack that does not answer is not offered (Docker Desktop is, to say it is not running). When both are found the
+  card counts the first that has something the machine lacks, Docker Desktop first, and the sheet heads with a choice "Copy from"
+  (`migrate-source`: Docker Desktop, OrbStack), starting on the card's source (else the first that answers); a change reads the other
+  source again. Both are only read. The fakes: the world's `orbstack` block (worlds `migrate-orbstack-linux`, `migrate-both-linux`).
 
 ## Sign in needed (clusters)
 
