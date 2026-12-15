@@ -1,0 +1,52 @@
+{
+ "name": "live-ia-migrate-nothing-to-copy",
+ "tags": [
+  "live",
+  "ia",
+  "overview",
+  "migrate"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "backend": "live",
+    "world": "busy-20",
+    "firstRunDone": false,
+    "appearance": "light",
+    "env": {
+     "FAKE_DOCKER_DESKTOP": "1"
+    }
+   }
+  },
+  {
+   "note": "ia-S55, CASE-IA-53: the fake Docker Desktop is busy-20's engine; on busy-20 the machine already has all of it, so nothing is left to copy and no card shows"
+  },
+  {
+   "waitFor": "manager.row.colima"
+  },
+  {
+   "press": "manager.row.colima"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "shell.connection"
+  },
+  {
+   "expectPage": "overview"
+  },
+  {
+   "waitFor": "overview.counts"
+  },
+  {
+   "pause": 6.0
+  },
+  {
+   "expectAbsent": "overview.migrate"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}
