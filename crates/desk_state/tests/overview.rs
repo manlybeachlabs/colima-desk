@@ -430,6 +430,14 @@ fn case_ia_43_the_disk_check_and_the_check_after_the_copy() {
 
 /// Runs a copy of `kinds` from the world's Docker Desktop into default in a jobs store of its own, to its end.
 fn copy_into_default(w: &desk_fakes::World, kinds: &[MigrationKind]) -> desk_state::JobsState {
+    copy_into_default_jobs(w, kinds).1
+}
+
+/// The same, with the jobs store.
+fn copy_into_default_jobs(
+    w: &desk_fakes::World,
+    kinds: &[MigrationKind],
+) -> (desk_state::Jobs, desk_state::JobsState) {
     use desk_state::migrate::{MigrateState, Phase};
     use desk_state::{JobKind, Jobs, JobsAction};
     let clients = w.clients();
@@ -458,7 +466,8 @@ fn copy_into_default(w: &desk_fakes::World, kinds: &[MigrationKind]) -> desk_sta
     for _ in 0..600 {
         exec.run_until_stalled();
         if jobs.state().running_total() == 0 {
-            return jobs.state();
+            let state = jobs.state();
+            return (jobs, state);
         }
         std::thread::sleep(Duration::from_millis(5));
     }
@@ -516,6 +525,22 @@ fn case_ia_44_after_a_copy_the_counts_refresh_and_the_card_shows_what_is_left() 
     assert!(!store.state().shows_migrate());
     let (store, _) = overview(&w, "colima/default");
     assert!(!store.state().shows_migrate());
+
+    // A copy that ended before the page came is not news: the page does not read twice when it first hears from the jobs.
+    let w = world("migrate-linux");
+    let (jobs, ended) = copy_into_default_jobs(&w, &[MigrationKind::Images]);
+    let navigator = Navigator::new();
+    let mut store = TcaStore::with_reducer(
+        OverviewState::new(Some(TargetId::colima("default")), None).with_jobs(jobs),
+        overview::reducer(),
+        deps(&w, &navigator),
+    );
+    store.exhaustivity(Exhaustivity::Off);
+    store.send(A::OnAppear, |_| {});
+    store.finish_reads();
+    assert!(store.state().jobs_seen.contains(&ended.jobs[0].id));
+    store.send(A::JobsChanged(ended), |_| {});
+    assert!(!store.in_flight().contains(&"overview: read"));
 }
 
 /// The fake world's Migrate client, but its names carry no room and the room is its own read (as the live client does it).
@@ -736,6 +761,10 @@ fn case_ia_49_a_colima_machine_with_kubernetes_counts_its_pods() {
         .opened()
         .iter()
         .any(|r| r.page == desk_state::app::Page::Kubernetes));
+    // The machine stops: its pods are dropped with it.
+    let mut stopped = store.state().machine.clone().unwrap();
+    stopped.status = MachineStatus::Stopped;
+    store.send(A::MachineLoaded(Some(stopped)), |s| s.pods = None);
     // Kubernetes off: the Docker counts only.
     let (store, _) = overview(&world("busy-20-linux"), "colima/default");
     assert!(!store

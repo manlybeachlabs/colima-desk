@@ -753,6 +753,11 @@ fn logic(state: &mut OverviewState, action: OverviewAction) -> Effect<OverviewAc
     use OverviewAction as A;
     match action {
         A::OnAppear => {
+            // The jobs that ended before the page came are not news: only one that ends from now on reads the page again.
+            let now = state.jobs.state();
+            for page in [JobPage::Containers, JobPage::Images, JobPage::Volumes] {
+                state.jobs_seen.extend(finished_ids(&now, page));
+            }
             let follow = Effect::observe_jobs("overview: follow jobs", &state.jobs, A::JobsChanged)
                 .cancellable(CancelId::Jobs, true);
             Effect::merge([follow, read_all(state)])
@@ -806,7 +811,11 @@ fn logic(state: &mut OverviewState, action: OverviewAction) -> Effect<OverviewAc
             Effect::none()
         }
         A::MachineLoaded(machine) => {
-            if !machine.as_ref().is_some_and(|m| m.kubernetes) {
+            // The pods count is only for a running machine with Kubernetes on (ia-S47).
+            if !machine
+                .as_ref()
+                .is_some_and(|m| m.kubernetes && m.status == MachineStatus::Running)
+            {
                 state.pods = None;
             }
             state.machine = machine;
