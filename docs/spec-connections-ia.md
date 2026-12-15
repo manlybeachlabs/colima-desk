@@ -173,7 +173,9 @@ Views: `crates/desk_ui/src/overview/`, `crates/desk_ui/src/shell/head.rs`, `crat
 - ia-S55. On Overview of Colima on this computer, when a running machine is on show and Docker Desktop is found with something to copy, a
   card says "Copy your containers, images and volumes from Docker Desktop to Colima" with what was found: "4 images, 2 volumes and 3
   containers (790 MB). Docker Desktop keeps everything." (`overview.migrate`), with "Review and copy…" (`overview.migrate.open`) and a
-  close button (`overview.migrate.dismiss`). The source is Docker Desktop (its `desktop-linux` context). Not yet: OrbStack as a source
+  close button (`overview.migrate.dismiss`). The counts are what Docker Desktop has that the machine lacks (the plan of every kind against
+  the machine's names, as the sheet skips them): an image whose tags are all on the machine, a volume or a container whose name is, is
+  not counted, and the card hides when nothing is left. Each read of the page reads this again. The source is Docker Desktop (its `desktop-linux` context). Not yet: OrbStack as a source
   (the copy reads Docker Desktop's context only; OrbStack's own window is the way to its data for now).
 - ia-S56. "Review and copy…" opens the Migrate sheet (the same as File > Migrate from Docker Desktop…, docs/spec-migrate.md).
 - ia-S57. The close button hides the card and the settings keep it (`migrate_card_dismissed`): it does not come back after a restart.
@@ -188,6 +190,9 @@ Views: `crates/desk_ui/src/overview/`, `crates/desk_ui/src/shell/head.rs`, `crat
   there; `migrate-not-copied`), the check ("Checked: all 8 items are on default." or "Checked: 7 of 8 items are on default. Not found:
   uploads.", `migrate-checked`, also in the job row's last words) and how to go back: "To go back, run docker context use desktop-linux.
   Docker Desktop still has everything." (`migrate-go-back`). The source is never changed or deleted. A stopped copy is not checked.
+  When a copy that moved something ends, Overview reads everything again (in the live app too): its counts show the new images,
+  volumes and containers, and the migration card shows only what is still left, or hides when the machine has everything; it does not
+  come back on a later read for items already on the machine.
 
 ## Sign in needed (clusters)
 

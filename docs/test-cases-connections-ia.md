@@ -50,3 +50,4 @@ Spec: [spec-connections-ia.md](spec-connections-ia.md). `CASE-IA-<n>` covers the
 | CASE-IA-41 | ia-S61, ia-S62, ia-S63 | Flow: a cluster's Overview says Sign in needed; Sign in waits, then the cluster shows | P0 | flow `ia-sign-in` |
 | CASE-IA-42 | ia-S59 | Flow: not enough disk room on the machine says so and Copy stays off | P1 | flow `ia-migrate-low-disk` |
 | CASE-IA-43 | ia-S59, ia-S60 | The copy that does not fit is said and Copy is off; after a copy the machine is checked and what is missing is named | P0 | `case_ia_43_the_disk_check_and_the_check_after_the_copy` |
+| CASE-IA-44 | ia-S55, ia-S60 | The card counts only what the machine lacks; after a copy of everything Overview reads again, its counts grow and the card hides (and stays hidden on the next read); after a copy of the images only it shows the rest | P0 | `case_ia_44_after_a_copy_the_counts_refresh_and_the_card_shows_what_is_left` |

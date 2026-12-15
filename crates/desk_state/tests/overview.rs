@@ -189,11 +189,12 @@ fn case_ia_32_the_migration_card() {
         found.title(),
         "Copy your containers, images and volumes from Docker Desktop to Colima"
     );
-    assert_eq!((found.images, found.volumes, found.containers), (4, 2, 3));
+    // Three of Docker Desktop's four images are on default already: only what is left counts (ia-S55).
+    assert_eq!((found.images, found.volumes, found.containers), (1, 2, 3));
     assert!(
         found
             .line()
-            .starts_with("4 images, 2 volumes and 3 containers ("),
+            .starts_with("1 image, 2 volumes and 3 containers ("),
         "{}",
         found.line()
     );
@@ -425,4 +426,94 @@ fn case_ia_43_the_disk_check_and_the_check_after_the_copy() {
             run.items.len()
         )
     );
+}
+
+/// Runs a copy of `kinds` from the world's Docker Desktop into default in a jobs store of its own, to its end.
+fn copy_into_default(w: &desk_fakes::World, kinds: &[MigrationKind]) -> desk_state::JobsState {
+    use desk_state::migrate::{MigrateState, Phase};
+    use desk_state::{JobKind, Jobs, JobsAction};
+    let clients = w.clients();
+    let socket = match block_on(clients.migration.find()) {
+        DockerDesktopStatus::Running { socket } => socket,
+        other => panic!("{other:?}"),
+    };
+    let state = MigrateState {
+        phase: Phase::Ready,
+        inventory: Some(block_on(clients.migration.inventory(&socket)).unwrap()),
+        socket: Some(socket),
+        machine: Some("default".into()),
+        machines: vec!["default".into()],
+        target_names: block_on(clients.migration.target_names("default")).unwrap(),
+        kinds: kinds.iter().copied().collect(),
+        ..MigrateState::default()
+    };
+    let (jobs, exec) = Jobs::manual(Deps::test().with_clients(clients).with_test_clock());
+    jobs.send(JobsAction::Start {
+        kind: JobKind::Migrate {
+            request: Box::new(state.request().unwrap()),
+        },
+        target: TargetId::colima("default"),
+        host_name: "default".into(),
+    });
+    for _ in 0..600 {
+        exec.run_until_stalled();
+        if jobs.state().running_total() == 0 {
+            return jobs.state();
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    panic!("the copy did not end");
+}
+
+/// CASE-IA-44 (ia-S55, ia-S60): the card counts what the machine lacks; a copy that ends makes Overview read again: the counts grow, and
+/// the card shows only what is left, or hides, and stays hidden on the next read.
+#[test]
+fn case_ia_44_after_a_copy_the_counts_refresh_and_the_card_shows_what_is_left() {
+    // The images only: the card keeps the volumes and the containers.
+    let w = world("migrate-linux");
+    let (mut store, _) = overview(&w, "colima/default");
+    let found = store.state().migrate.clone().unwrap();
+    assert_eq!((found.images, found.volumes, found.containers), (3, 2, 3));
+    let images_before = store.state().images.unwrap();
+    let jobs = copy_into_default(&w, &[MigrationKind::Images]);
+    store.send(A::JobsChanged(jobs.clone()), |_| {});
+    store.finish_reads();
+    let s = store.state();
+    assert_eq!(
+        s.images,
+        Some(images_before + 3),
+        "the counts were read again"
+    );
+    let found = s.migrate.clone().unwrap();
+    assert_eq!((found.images, found.volumes, found.containers), (0, 2, 3));
+    assert!(
+        found.line().starts_with("2 volumes and 3 containers ("),
+        "{}",
+        found.line()
+    );
+    // The same jobs again: nothing new ended, nothing is read.
+    store.send(A::JobsChanged(jobs), |_| {});
+    assert!(
+        !store.in_flight().contains(&"overview: read"),
+        "{:?}",
+        store.in_flight()
+    );
+
+    // Everything: the card hides, and a later read (Refresh, a new Overview) does not bring it back.
+    let w = world("migrate-linux");
+    let (mut store, _) = overview(&w, "colima/default");
+    assert!(store.state().shows_migrate());
+    let volumes_before = store.state().volumes.unwrap();
+    let jobs = copy_into_default(&w, &MigrationKind::ALL);
+    store.send(A::JobsChanged(jobs), |_| {});
+    store.finish_reads();
+    let s = store.state();
+    assert_eq!(s.volumes, Some(volumes_before + 2));
+    assert_eq!(s.migrate, None);
+    assert!(!s.shows_migrate());
+    store.send(A::RefreshTapped, |_| {});
+    store.finish_reads();
+    assert!(!store.state().shows_migrate());
+    let (store, _) = overview(&w, "colima/default");
+    assert!(!store.state().shows_migrate());
 }

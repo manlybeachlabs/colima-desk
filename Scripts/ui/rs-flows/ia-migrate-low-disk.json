@@ -41,6 +41,24 @@
    "expectAbsent": "migrate.job.1"
   },
   {
+   "press": "migrate-cancel"
+  },
+  {
+   "expectAbsent": "migrate-kind-images"
+  },
+  {
+   "note": "ia-S55: nothing was copied, so the card still shows; ia-S57: the close button hides it"
+  },
+  {
+   "waitFor": "overview.migrate"
+  },
+  {
+   "press": "overview.migrate.dismiss"
+  },
+  {
+   "expectAbsent": "overview.migrate"
+  },
+  {
    "quit": {}
   }
  ]

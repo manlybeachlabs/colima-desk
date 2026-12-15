@@ -35,7 +35,8 @@ pub struct OverviewView {
 impl OverviewView {
     pub fn new(env: &PageEnv, _window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut this = Self {
-            state: OverviewState::new(env.target.clone(), env.no_target.clone()),
+            state: OverviewState::new(env.target.clone(), env.no_target.clone())
+                .with_jobs(env.jobs.clone()),
             reducer: Box::new(overview::reducer()),
             runner: EffectRunner::for_page(env),
             scroll: ScrollHandle::new(),

@@ -89,13 +89,16 @@
    "expectAbsent": "migrate-result-title"
   },
   {
-   "note": "ia-S57: the close button hides the card"
+   "note": "ia-S55, S60: the copy moved everything that was not on default: Overview reads again and the card hides"
   },
   {
-   "press": "overview.migrate.dismiss"
+   "expectAbsent": {
+    "id": "overview.migrate",
+    "timeout": 8
+   }
   },
   {
-   "expectAbsent": "overview.migrate"
+   "waitFor": "overview.counts"
   },
   {
    "quit": {}

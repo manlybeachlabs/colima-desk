@@ -11,13 +11,16 @@ use crate::app::Page;
 use crate::case_path;
 use crate::compose::{PresentationAction, Presents, ReducerExt};
 use crate::deps::NavigationRequest;
+use crate::jobs::{finished_ids, JobId, JobPage, Jobs, JobsState};
 use crate::shell::{needs_sign_in, short_version, DockerTarget, NoTarget};
 use crate::sign_in::{self, SignInAction, SignInDelegate, SignInState};
 use crate::{Effect, Reduce, Reducer};
 use desk_model::{
     Connection, ConnectionStatus, Container, DeskError, DockerDesktopStatus, DockerEndpoint,
-    EngineInfo, Machine, MachineStatus, MigrationInventory, Pod, TargetId, TargetKind,
+    EngineInfo, Machine, MachineStatus, MigrationInventory, MigrationKind, MigrationPlan,
+    MigrationTargetNames, Pod, TargetId, TargetKind,
 };
+use std::collections::BTreeSet;
 
 /// What kind of connection the window shows, from its target alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -139,6 +142,36 @@ impl MigrateFound {
         })
     }
 
+    /// What is left to copy: the plan of every kind against the names the machine has already (ia-S55). An item already on the machine
+    /// (copied before, or made there by hand) is not counted, so the card hides once the machine has everything.
+    pub fn from_plan(source: &str, plan: &MigrationPlan) -> Option<MigrateFound> {
+        if plan.items.is_empty() {
+            return None;
+        }
+        Some(MigrateFound {
+            source: source.to_string(),
+            images: plan.count(MigrationKind::Images),
+            volumes: plan.count(MigrationKind::Volumes),
+            containers: plan.count(MigrationKind::Containers),
+            bytes: plan.total_bytes(),
+        })
+    }
+
+    /// What the source has that the machine lacks; the whole inventory when the machine's names cannot be read.
+    pub fn left_to_copy(
+        source: &str,
+        inventory: &MigrationInventory,
+        names: Option<&MigrationTargetNames>,
+    ) -> Option<MigrateFound> {
+        match names {
+            Some(names) => MigrateFound::from_plan(
+                source,
+                &MigrationPlan::make(inventory, names, &MigrationKind::ALL.into_iter().collect()),
+            ),
+            None => MigrateFound::from_inventory(source, inventory),
+        }
+    }
+
     /// "Copy your containers, images and volumes from Docker Desktop to Colima".
     pub fn title(&self) -> String {
         format!(
@@ -205,6 +238,9 @@ pub struct OverviewState {
     pub toast: Option<String>,
     /// The reads under way (the Refresh button turns while there are some).
     pub reading: u32,
+    /// The window's jobs: a migration (or a container, image or volume job) that ends reads the page again (ia-S60).
+    pub jobs: Jobs,
+    pub jobs_seen: BTreeSet<JobId>,
 }
 
 impl OverviewState {
@@ -228,7 +264,14 @@ impl OverviewState {
             sign_in: Presents::none(),
             toast: None,
             reading: 0,
+            jobs: Jobs::default(),
+            jobs_seen: BTreeSet::new(),
         }
+    }
+
+    pub fn with_jobs(mut self, jobs: Jobs) -> Self {
+        self.jobs = jobs;
+        self
     }
 
     pub fn kind(&self) -> Option<OverviewKind> {
@@ -519,6 +562,7 @@ pub enum OverviewAction {
     DockerRead(Option<DockerTarget>),
     SettingsRead(bool),
     MigrateFound(Option<MigrateFound>),
+    JobsChanged(JobsState),
     StartTapped,
     StopTapped,
     MachineDone(Result<(), DeskError>),
@@ -538,6 +582,7 @@ enum CancelId {
     Read,
     Machine,
     Toast,
+    Jobs,
 }
 
 pub fn reducer() -> impl Reducer<State = OverviewState, Action = OverviewAction> {
@@ -568,6 +613,7 @@ fn read_all(state: &mut OverviewState) -> Effect<OverviewAction> {
     state.reading += 1;
     state.error = None;
     let first_read = state.migrate_dismissed.is_none();
+    let dismissed_before = state.migrate_dismissed == Some(true);
     Effect::run_with("overview: read", move |deps, send| async move {
         use OverviewAction as A;
         let c = &deps.clients;
@@ -623,22 +669,36 @@ fn read_all(state: &mut OverviewState) -> Effect<OverviewAction> {
         send.send(A::VolumesLoaded(
             c.volumes.list(&target).await.map(|l| l.len()),
         ));
-        if kind == OverviewKind::Colima && first_read {
-            let dismissed = c
-                .settings
-                .load()
-                .await
-                .map(|s| s.migrate_card_dismissed)
-                .unwrap_or(false);
-            send.send(A::SettingsRead(dismissed));
+        if kind == OverviewKind::Colima && !dismissed_before {
+            // The settings once; what is left to copy at every read (a copy that ended makes the card smaller or hides it, ia-S60).
+            let dismissed = if first_read {
+                let dismissed = c
+                    .settings
+                    .load()
+                    .await
+                    .map(|s| s.migrate_card_dismissed)
+                    .unwrap_or(false);
+                send.send(A::SettingsRead(dismissed));
+                dismissed
+            } else {
+                false
+            };
             if !dismissed {
+                let machine = target.as_str().trim_start_matches("colima/").to_string();
                 let found = match c.migration.find().await {
-                    DockerDesktopStatus::Running { socket } => c
-                        .migration
-                        .inventory(&socket)
-                        .await
-                        .ok()
-                        .and_then(|i| MigrateFound::from_inventory("Docker Desktop", &i)),
+                    DockerDesktopStatus::Running { socket } => {
+                        match c.migration.inventory(&socket).await {
+                            Ok(inventory) => {
+                                let names = c.migration.target_names(&machine).await.ok();
+                                MigrateFound::left_to_copy(
+                                    "Docker Desktop",
+                                    &inventory,
+                                    names.as_ref(),
+                                )
+                            }
+                            Err(_) => None,
+                        }
+                    }
                     _ => None,
                 };
                 send.send(A::MigrateFound(found));
@@ -657,7 +717,33 @@ fn navigate(request: NavigationRequest) -> Effect<OverviewAction> {
 fn logic(state: &mut OverviewState, action: OverviewAction) -> Effect<OverviewAction> {
     use OverviewAction as A;
     match action {
-        A::OnAppear | A::RefreshTapped => read_all(state),
+        A::OnAppear => {
+            let follow = Effect::observe_jobs("overview: follow jobs", &state.jobs, A::JobsChanged)
+                .cancellable(CancelId::Jobs, true);
+            Effect::merge([follow, read_all(state)])
+        }
+        A::RefreshTapped => read_all(state),
+        A::JobsChanged(jobs) => {
+            // A copy from Docker Desktop that ended (ia-S60), or a container, image or volume job of this target: the counts and the
+            // migration card are read again.
+            let mut fresh = false;
+            for page in [JobPage::Containers, JobPage::Images, JobPage::Volumes] {
+                for id in finished_ids(&jobs, page) {
+                    if !state.jobs_seen.insert(id) {
+                        continue;
+                    }
+                    let ours = jobs.job(id).is_some_and(|j| {
+                        j.page() == JobPage::Migrate || Some(&j.target) == state.target.as_ref()
+                    });
+                    fresh |= ours;
+                }
+            }
+            if fresh {
+                read_all(state)
+            } else {
+                Effect::none()
+            }
+        }
         A::StatusLoaded(status) => {
             state.reading = state.reading.saturating_sub(1);
             // A cluster whose sign-in expired: the card, and nothing of the cluster (ia-S61).
