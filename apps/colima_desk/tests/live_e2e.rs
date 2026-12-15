@@ -332,10 +332,8 @@ fn case_wire_90_no_flag_starts_on_live_clients_and_lists_the_fake_tools_containe
 fn case_wire_91_a_running_engine_opens_the_app_on_it_with_no_question_and_first_run_is_kept_done() {
     let Some(rig) = start(false, &[]) else { return };
     open_from_manager(&rig, "row.colima");
-    // Owner round 4: no picker. The machine runs, so first run is over by itself: Containers, on that target.
-    wait_for(&rig, "Containers without any press", |s| {
-        s.page == "containers"
-    });
+    // Owner round 4: no picker. The machine runs, so first run is over by itself: Overview (ia-S58), on that target.
+    wait_for(&rig, "Overview without any press", |s| s.page == "overview");
     let settings = std::fs::read_to_string(rig.config.join("settings.json")).unwrap();
     assert!(settings.contains("\"first_run_done\": true"), "{settings}");
     let state = {
@@ -367,8 +365,8 @@ fn case_wire_93_several_docker_contexts_one_runs_the_app_opens_on_it() {
         return;
     };
     open_from_manager(&rig, "row.colima");
-    wait_for(&rig, "Containers on kiri, without any press", |s| {
-        s.page == "containers"
+    wait_for(&rig, "Overview on kiri, without any press", |s| {
+        s.page == "overview"
     });
     let kiri = format!(
         "docker/unix://{}",
@@ -482,8 +480,11 @@ fn case_set_57_skip_with_no_colima_and_arcbox_down_keeps_colimas_window() {
     Client::new(&rig.ids)
         .command("press first-run.skip")
         .unwrap();
-    wait_for(&rig, "Colima's Containers page", |s| {
-        s.page == "containers" && s.find("containers.no-colima").is_some()
+    // The first run is done: Overview (ia-S58), which says Colima is not installed (ia-S50).
+    wait_for(&rig, "Colima's Overview", |s| {
+        s.page == "overview"
+            && s.find("overview.empty")
+                .is_some_and(|e| e.text.contains("Colima is not installed"))
     });
     let _ = &rig.dir;
 }

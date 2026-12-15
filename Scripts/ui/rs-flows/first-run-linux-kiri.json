@@ -17,7 +17,7 @@
    "note": "The same on a Linux host: several Docker engines, one runs, the app opens on it."
   },
   {
-   "expectPage": "containers"
+   "expectPage": "overview"
   },
   {
    "expectAbsent": "first-run.engines"

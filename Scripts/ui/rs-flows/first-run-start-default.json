@@ -25,7 +25,7 @@
    "press": "first-run.start"
   },
   {
-   "expectPage": "containers"
+   "expectPage": "overview"
   },
   {
    "quit": true

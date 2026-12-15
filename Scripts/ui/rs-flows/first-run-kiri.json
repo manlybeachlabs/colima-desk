@@ -13,10 +13,10 @@
    }
   },
   {
-   "note": "Owner round 4: Docker contexts default, arcbox, kiri (running) and orbstack, Colima default stopped. No picker: the app opens on kiri's Containers."
+   "note": "Owner round 4: Docker contexts default, arcbox, kiri (running) and orbstack, Colima default stopped. No picker: the app opens on kiri's Overview (ia-S45, ia-S58)."
   },
   {
-   "expectPage": "containers"
+   "expectPage": "overview"
   },
   {
    "expectAbsent": "first-run.engines"

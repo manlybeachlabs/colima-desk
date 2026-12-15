@@ -16,7 +16,7 @@
    "note": "The owner's computer as beta.10 listed it: contexts arcbox, colima (current), kiri (running), orbstack; Colima default stopped. First run opens kiri's own window (ia-S02): kiri is a connection, not a machine of Colima's, so it has no machine picker."
   },
   {
-   "expectPage": "containers"
+   "expectPage": "overview"
   },
   {
    "waitFor": "shell.connection"
