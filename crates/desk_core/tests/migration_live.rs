@@ -259,7 +259,7 @@ fn case_ia_45_the_live_names_carry_the_machine_free_disk() {
     assert_eq!(
         desk_core::docker::migration::free_of(&VmUsage {
             disk_total_bytes: 0,
-            ..usage.clone()
+            ..usage
         }),
         None
     );
