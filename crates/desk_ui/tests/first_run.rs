@@ -70,14 +70,14 @@ thread_local! {
     static ASKS: std::cell::RefCell<Vec<desk_ui::manager::Ask>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// Whether the window asked the app for the window of `target` on Containers.
+/// Whether the window asked the app for the window of `target` on Overview (ia-S58).
 fn asked_for(target: &str) -> bool {
     use desk_state::shell::{ConnId, ShellPage};
     ASKS.with(|a| {
         a.borrow().iter().any(|ask| {
             *ask == desk_ui::manager::Ask::Open {
                 conn: ConnId::Target(desk_model::TargetId::new(target)),
-                page: Some(ShellPage::Containers),
+                page: Some(ShellPage::Overview),
             }
         })
     })
@@ -187,16 +187,16 @@ fn case_fr1_26_nothing_runs_the_page_says_what_to_do(app: &mut TestAppContext) {
 fn case_fr1_27_button_start_default_opens_the_app_on_the_machine(app: &mut TestAppContext) {
     let mut o = open(app, "engines-stopped", None);
     click(o.cx, "first-run.start");
-    assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
+    assert_eq!(page(&mut o), PageId::Overview, "{:?}", ids());
     assert_eq!(target(&mut o).as_deref(), Some("colima/default"));
 }
 
-/// Skip for Now: the page is left (Containers), first run is done.
+/// Skip for Now: the page is left (Overview, ia-S58), first run is done.
 #[gpui::test]
 fn case_fr1_28_button_skip_leaves_the_page(app: &mut TestAppContext) {
     let mut o = open(app, "engines-stopped", None);
     click(o.cx, "first-run.skip");
-    assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
+    assert_eq!(page(&mut o), PageId::Overview, "{:?}", ids());
 }
 
 /// Add a Remote Host…: Connections, on its Add sheet.
@@ -229,7 +229,7 @@ fn case_fr1_31_button_create_default_opens_the_app_on_the_new_machine(app: &mut 
         .text
         .contains("about 300 MB to download"));
     click(o.cx, "first-run.create-default");
-    assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
+    assert_eq!(page(&mut o), PageId::Overview, "{:?}", ids());
     assert_eq!(target(&mut o).as_deref(), Some("colima/default"));
 }
 
@@ -263,7 +263,7 @@ fn case_fr1_34_linux_lists_the_engines_and_starts_the_machine(app: &mut TestAppC
     assert!(find("first-run.engines").is_some(), "{:?}", ids());
     assert!(find("first-run.steps").is_none());
     click(o.cx, "first-run.start");
-    assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
+    assert_eq!(page(&mut o), PageId::Overview, "{:?}", ids());
 }
 
 /// Linux with kiri running: straight to Containers on kiri.
@@ -403,7 +403,7 @@ fn case_set_62_no_screen_has_two_elements_with_one_id(app: &mut TestAppContext) 
 fn case_set_57_skip_with_nothing_running_lands_on_the_stopped_machine(app: &mut TestAppContext) {
     let mut o = open(app, "engines-stopped", None);
     click(o.cx, "first-run.skip");
-    assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
+    assert_eq!(page(&mut o), PageId::Overview, "{:?}", ids());
     assert_eq!(target(&mut o).as_deref(), Some("colima/default"));
     // (The fake world answers for a stopped machine, so the stopped screen itself is checked on the live backend, in the flow
     // `first-run-skip` over the fake tools, and by `case_set_57_the_stopped_machine_page_starts_the_machine` in desk_state.)
@@ -445,7 +445,7 @@ fn case_set_57_a_stopped_docker_engine_names_itself_on_the_containers_page() {
 fn case_fr2_08_after_start_default_the_toolbar_says_the_machine_runs(app: &mut TestAppContext) {
     let mut o = open(app, "engines-stopped", None);
     click(o.cx, "first-run.start");
-    assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
+    assert_eq!(page(&mut o), PageId::Overview, "{:?}", ids());
     let engine = find("toolbar.engine").unwrap_or_else(|| panic!("{:?}", ids()));
     assert_eq!(engine.text, "default", "{engine:?}");
     assert!(find("shell.connection-line")
@@ -514,14 +514,18 @@ fn open_world_on<'a>(
 /// "arcbox is not running. Open arcbox, then Try Again.", never on "Colima is not installed"; the switcher names no Docker.
 #[gpui::test]
 fn case_set_57_skip_with_no_colima_lands_on_the_engine_that_does_not_run(app: &mut TestAppContext) {
-    // Colima's window stays Colima's: Skip lands on its Containers, which says Colima is not installed (ia-S06, ia-S17); arcbox is a
+    // Colima's window stays Colima's: Skip lands on its Overview, which says Colima is not installed (ia-S06, ia-S17); arcbox is a
     // connection of its own, and its window says it is not running.
     let arcbox = "docker/unix:///Users/name/.arcbox/run/docker.sock";
     let mut o = open_world(app, no_colima_with_arcbox_down());
     click(o.cx, "first-run.skip");
-    assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
+    assert_eq!(page(&mut o), PageId::Overview, "{:?}", ids());
     assert_eq!(target(&mut o), None);
-    assert!(find("containers.no-colima").is_some(), "{:?}", ids());
+    assert!(
+        find("overview.empty").is_some_and(|e| e.text.contains("Colima is not installed")),
+        "{:?}",
+        ids()
+    );
     let mut o = open_world_on(
         app,
         no_colima_with_arcbox_down(),
@@ -552,14 +556,14 @@ fn case_set_57_skip_with_no_colima_and_no_engine_keeps_the_not_installed_page(
 ) {
     let mut o = open(app, "no-colima", None);
     click(o.cx, "first-run.skip");
-    assert_eq!(page(&mut o), PageId::Containers, "{:?}", ids());
+    assert_eq!(page(&mut o), PageId::Overview, "{:?}", ids());
     assert_eq!(target(&mut o), None);
     assert!(find("containers.engine-off").is_none(), "{:?}", ids());
-    let missing = find("containers.no-colima").unwrap_or_else(|| panic!("{:?}", ids()));
-    assert_eq!(missing.text, "Colima is not installed");
-    assert_eq!(
-        find("containers.screen.primary").unwrap().text,
-        "Install Colima"
+    let missing = find("overview.empty").unwrap_or_else(|| panic!("{:?}", ids()));
+    assert!(
+        missing.text.contains("Colima is not installed"),
+        "{}",
+        missing.text
     );
     assert!(duplicate_ids().is_empty(), "{:?}", duplicate_ids());
 }
