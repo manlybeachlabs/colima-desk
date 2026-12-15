@@ -198,7 +198,7 @@ fn case_fr1_05_four_docker_sockets_one_runs_the_app_opens_on_it() {
     assert!(s.state().finished);
     assert_eq!(
         nav.opened(),
-        vec![NavigationRequest::page(Page::Containers).with_target(kiri_target())]
+        vec![NavigationRequest::overview().with_target(kiri_target())]
     );
     assert!(
         block_on(s.deps().clients.settings.load())
@@ -218,7 +218,7 @@ fn case_fr1_06_linux_flow_over_several_docker_contexts() {
     let want = TargetId::new("docker/unix:///home/quin/.kiri/run/docker.sock");
     assert_eq!(
         nav.opened(),
-        vec![NavigationRequest::page(Page::Containers).with_target(want)]
+        vec![NavigationRequest::overview().with_target(want)]
     );
     s.skip_received();
 }
@@ -342,7 +342,7 @@ fn case_fr1_12_button_start_default_starts_and_opens() {
     assert!(s.state().working.is_none());
     assert_eq!(
         nav.opened(),
-        vec![NavigationRequest::page(Page::Containers).with_target(TargetId::colima("default"))]
+        vec![NavigationRequest::overview().with_target(TargetId::colima("default"))]
     );
     s.skip_received();
 }
@@ -360,7 +360,7 @@ fn case_fr1_13_button_create_default_creates_and_opens() {
     s.receive_where(|a| matches!(a, FirstRunAction::ChoiceSaved(_)), |_| {});
     assert_eq!(
         nav.opened(),
-        vec![NavigationRequest::page(Page::Containers).with_target(TargetId::colima("default"))]
+        vec![NavigationRequest::overview().with_target(TargetId::colima("default"))]
     );
     s.skip_received();
 }
@@ -422,10 +422,7 @@ fn case_fr1_17_button_skip_leaves_the_page() {
     s.send(FirstRunAction::SkipTapped, |_| {});
     s.receive_where(|a| matches!(a, FirstRunAction::ChoiceSaved(None)), |_| {});
     assert!(s.state().finished);
-    assert_eq!(
-        nav.opened(),
-        vec![NavigationRequest::page(Page::Containers)]
-    );
+    assert_eq!(nav.opened(), vec![NavigationRequest::overview()]);
     assert!(
         block_on(s.deps().clients.settings.load())
             .unwrap()
@@ -446,7 +443,7 @@ fn case_set_61_skip_while_the_app_is_opening_still_leaves_the_page() {
     s.receive_where(|a| matches!(a, FirstRunAction::ChoiceSaved(_)), |_| {});
     let opened = nav.opened();
     assert!(
-        opened.contains(&NavigationRequest::page(Page::Containers)),
+        opened.contains(&NavigationRequest::overview()),
         "Skip opened Containers: {opened:?}"
     );
     assert!(
@@ -467,10 +464,7 @@ fn case_set_61_skip_pressed_again_leaves_again() {
     assert_eq!(nav.opened().len(), 1);
     s.send(FirstRunAction::SkipTapped, |_| {});
     s.receive_where(|a| matches!(a, FirstRunAction::ChoiceSaved(None)), |_| {});
-    assert_eq!(
-        nav.opened(),
-        vec![NavigationRequest::page(Page::Containers); 2]
-    );
+    assert_eq!(nav.opened(), vec![NavigationRequest::overview(); 2]);
     s.skip_received();
 }
 

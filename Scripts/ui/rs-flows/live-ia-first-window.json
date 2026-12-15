@@ -1,0 +1,48 @@
+{
+ "name": "live-ia-first-window",
+ "tags": [
+  "live",
+  "ia",
+  "overview"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "backend": "live",
+    "world": "busy-20",
+    "firstRunDone": false,
+    "appearance": "light"
+   }
+  },
+  {
+   "note": "ia-S38, ia-S45, ia-S58: fresh settings, the live app opens the manager; Colima's window lands on Overview, not Containers"
+  },
+  {
+   "waitFor": "manager.row.colima"
+  },
+  {
+   "press": "manager.row.colima"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": "shell.connection"
+  },
+  {
+   "expectPage": "overview"
+  },
+  {
+   "waitFor": "overview.machine"
+  },
+  {
+   "pause": 2.0
+  },
+  {
+   "expectPage": "overview"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

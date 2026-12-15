@@ -182,6 +182,9 @@ Views: `crates/desk_ui/src/overview/`, `crates/desk_ui/src/shell/head.rs`, `crat
 - ia-S57. The close button hides the card and the settings keep it (`migrate_card_dismissed`): it does not come back after a restart.
 - ia-S58. After the first run the window lands on Overview, so the same card is the first run's last step when Docker Desktop has data
   (not a card of the first-run page itself).
+  The first run's end (Get Started, Skip for Now, an engine chosen, the app finding Colima ready) always lands on Overview, in the
+  live app as in the demo, also when the window opened on the first run because the settings are fresh; when the chosen engine is
+  another connection, its window opens on Overview too.
 - ia-S59. The Migrate sheet lists everything before it copies (migrate-S03), compares the size with the machine's free disk and says
   "Not enough room on default: the copy needs 737.1 MB and the machine has 209.7 MB free. Free some room or copy fewer kinds." (`migrate-disk`,
   titled "Not enough disk room") with Copy off; switching kinds off can make it fit. When the machine's free space cannot be read nothing

@@ -2060,6 +2060,9 @@ fn use_for_docker(machine: String) -> Effect<ShellAction> {
 /// A request of the navigator as a page of the shell: Kubernetes lands on Services for `services/…`, else Pods.
 fn page_of_request(request: &NavigationRequest) -> Option<ShellPage> {
     use crate::app::Page;
+    if request.overview {
+        return Some(ShellPage::Overview);
+    }
     Some(match request.page {
         Page::Containers => ShellPage::Containers,
         Page::Images => ShellPage::Images,

@@ -816,3 +816,41 @@ fn case_ia_50_the_sheet_warns_when_shared_layers_may_fit() {
     state.target_names.free_bytes = Some(20_000 << 20);
     assert_eq!((state.disk_short(), state.disk_tight()), (None, None));
 }
+
+/// CASE-IA-51 (ia-S45, ia-S58): the first run's end lands this window on Overview; with an engine of another connection chosen, that
+/// connection's window opens on Overview.
+#[test]
+fn case_ia_51_the_first_run_ends_on_overview() {
+    let w = world("orbstack-colima-linux");
+    let targets = block_on(w.clients().connections.list()).unwrap();
+    let orb = target_of(&w, "orbstack");
+    let first_run = || {
+        let s = ShellState {
+            load: TargetsLoad::Loaded,
+            targets: targets.clone(),
+            page: ShellPage::FirstRun,
+            ..Default::default()
+        };
+        s.target.set(s.window_choice());
+        s
+    };
+    let nav = Navigator::new();
+    let mut store = TcaStore::with_reducer(first_run(), shell::reducer(), deps(&w, &nav));
+    store.exhaustivity(Exhaustivity::Off);
+    store.send(ShellAction::Navigate(NavigationRequest::overview()), |s| {
+        s.page = ShellPage::Overview
+    });
+    let mut store = TcaStore::with_reducer(first_run(), shell::reducer(), deps(&w, &nav));
+    store.exhaustivity(Exhaustivity::Off);
+    store.send(
+        ShellAction::Navigate(NavigationRequest::overview().with_target(orb.clone())),
+        |s| s.page = ShellPage::Overview,
+    );
+    store.receive(
+        ShellAction::Delegate(ShellDelegate::OpenConnection {
+            conn: ConnId::Target(orb),
+            page: Some(ShellPage::Overview),
+        }),
+        |_| {},
+    );
+}

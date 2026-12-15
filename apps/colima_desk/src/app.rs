@@ -358,7 +358,7 @@ impl Ctl {
         page: Option<desk_ui::PageId>,
         cx: &mut App,
     ) {
-        // First run, when the start asked for it (not finished yet), is the page of Colima's first window; later windows open on Containers.
+        // First run, when the start asked for it (not finished yet), is the page of Colima's first window; later windows open on Overview (ia-S45).
         let first_run = page.is_none()
             && conn == ConnId::Computer
             && self.page.get() == desk_ui::PageId::FirstRun;

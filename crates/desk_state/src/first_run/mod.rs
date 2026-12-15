@@ -343,7 +343,7 @@ pub enum FirstRunAction {
     ChoiceSaved(Option<TargetId>),
     ChoiceFailed(DeskError),
     AddRemoteHost,
-    /// "Skip for Now" and "Get Started" with nothing to open on: first run is done, the app opens on Containers.
+    /// "Skip for Now" and "Get Started" with nothing to open on: first run is done, the window lands on Overview (ia-S58).
     SkipTapped,
     ToastCleared,
     /// The Install… button.
@@ -710,13 +710,14 @@ pub fn reduce(state: &mut FirstRunState, action: FirstRunAction) -> Vec<Effect<F
         A::ChoiceSaved(target) => {
             state.opening = None;
             state.finished = true;
-            let request = NavigationRequest::page(Page::Containers);
+            // The first run is done: the window lands on Overview (ia-S58), as does another connection's window it opens (ia-S45).
+            let request = NavigationRequest::overview();
             let request = match target.clone() {
                 Some(t) => request.with_target(t),
                 None => request,
             };
             Effect::merge([
-                Effect::fire_and_forget("open containers", move |deps| async move {
+                Effect::fire_and_forget("open overview", move |deps| async move {
                     deps.navigator.open(request);
                 }),
                 Effect::send(A::Delegate(Delegate::Finished(target))),
@@ -736,7 +737,7 @@ pub fn reduce(state: &mut FirstRunState, action: FirstRunAction) -> Vec<Effect<F
                 .open(NavigationRequest::page(Page::Connections).with_selection("add"));
         }),
         // Skip for Now is never a dead press: the button is on the page, so the page leaves. While the app is opening on a running engine,
-        // or after an earlier press, it saves and opens Containers again (a second save and a second jump are the same as the first;
+        // or after an earlier press, it saves and opens Overview again (a second save and a second jump are the same as the first;
         // the shell keeps the target it has). fr6: a press that returned nothing left the person on the page.
         A::SkipTapped => {
             state.opening = None;

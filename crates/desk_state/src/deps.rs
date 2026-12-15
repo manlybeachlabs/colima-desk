@@ -411,6 +411,8 @@ pub struct NavigationRequest {
     pub open_migrate: bool,
     /// The source the sheet starts on ("OrbStack", ia-S68); none: the first found.
     pub migrate_source: Option<String>,
+    /// Land on Overview (the first run's end, ia-S58): `page` is not used.
+    pub overview: bool,
 }
 
 impl NavigationRequest {
@@ -423,6 +425,14 @@ impl NavigationRequest {
             refresh_targets: false,
             open_migrate: false,
             migrate_source: None,
+            overview: false,
+        }
+    }
+    /// "Land on Overview": the first run is done (ia-S45, ia-S58); with a target of another connection, that window opens on Overview.
+    pub fn overview() -> Self {
+        NavigationRequest {
+            overview: true,
+            ..Self::page(Page::Containers)
         }
     }
     /// "Open the Migrate sheet on this source" (the card's source, ia-S68). Docker Desktop is the sheet's own first choice, so it is
