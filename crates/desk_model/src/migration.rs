@@ -112,7 +112,8 @@ pub struct MigrationTargetNames {
     #[serde(default)]
     pub containers: BTreeSet<String>,
     /// The machine's free disk room in bytes, when it is known (the sheet stops a copy that does not fit: docs/spec-connections-ia.md
-    /// ia-S59). The live adapter does not read it yet.
+    /// ia-S59). The fakes fill it here; the live adapter leaves it out and answers `Migration::free_bytes` from the machine's usage
+    /// (`df` of `/var/lib/docker` over `colima ssh`, read only).
     #[serde(default)]
     pub free_bytes: Option<i64>,
 }

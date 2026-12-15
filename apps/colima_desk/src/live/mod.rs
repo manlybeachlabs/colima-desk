@@ -59,6 +59,14 @@ pub fn build(
     let kube = KubeAdapter::new(kube_config(env));
     let system = Arc::new(AppSystem::new(env, colima.clone(), engines.clone()));
     let machines: Arc<dyn Machines> = Arc::new(colima);
+    let migration = desk_core::docker::migration::LiveMigration::new(
+        match env.var("DOCKER_CONFIG") {
+            Some(dir) if !dir.is_empty() => PathBuf::from(dir),
+            _ => env.home.join(".docker"),
+        },
+        desk_core::colima::state_folder(&env.vars),
+    )
+    .with_machines(machines.clone());
     let tester = Arc::new(EngineTester::new(engines.clone(), Arc::new(kube.clone())));
     let agents = AgentTargets::new();
     let connections = Arc::new(AppConnections::new(
@@ -95,13 +103,7 @@ pub fn build(
         )),
         system,
         install: Arc::new(desk_core::install::LiveInstall),
-        migration: Arc::new(desk_core::docker::migration::LiveMigration::new(
-            match env.var("DOCKER_CONFIG") {
-                Some(dir) if !dir.is_empty() => PathBuf::from(dir),
-                _ => env.home.join(".docker"),
-            },
-            desk_core::colima::state_folder(&env.vars),
-        )),
+        migration: Arc::new(migration),
     };
     let backend = Backend::new(engine, spawner, BackendConfig::default());
     let clients = agents.wrap(DeskClients::live(&backend));

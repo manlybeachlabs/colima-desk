@@ -184,7 +184,9 @@ Views: `crates/desk_ui/src/overview/`, `crates/desk_ui/src/shell/head.rs`, `crat
 - ia-S59. The Migrate sheet lists everything before it copies (migrate-S03), compares the size with the machine's free disk and says
   "Not enough room on default: the copy needs 737.1 MB and the machine has 209.7 MB free. Free some room or copy fewer kinds." (`migrate-disk`,
   titled "Not enough disk room") with Copy off; switching kinds off can make it fit. When the machine's free space cannot be read nothing
-  is said (the live adapter does not read it yet; the fakes do, `free_bytes` of the world's Docker Desktop).
+  is said. The live app reads the room from the machine's usage (the same read-only `df` of `/var/lib/docker` over `colima ssh` the
+  Machines page uses: its size less what is used); the fakes give `free_bytes` of the world's Docker Desktop. When the read fails (an
+  old Colima, ssh not answering) the copy is not blocked.
 - ia-S60. While the copy runs, a step per kind with its progress and the item under way (migrate-S05). After it, the machine's names are
   read back ("Checking what arrived…", `migrate-checking`) and the result says each item skipped with why (`migrate-skipped`, already
   there; `migrate-not-copied`), the check ("Checked: all 8 items are on default." or "Checked: 7 of 8 items are on default. Not found:

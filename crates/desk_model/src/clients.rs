@@ -343,6 +343,11 @@ pub trait Migration: Send + Sync {
     async fn target_names(&self, _machine: &str) -> DeskResult<MigrationTargetNames> {
         Err(DeskError::not_built_yet())
     }
+    /// The machine's free disk room in bytes when the names do not carry it (`MigrationTargetNames::free_bytes`): a separate read, as it
+    /// may take a second (`colima ssh … df`), so only the Migrate sheet asks (ia-S59). None: unknown.
+    async fn free_bytes(&self, _machine: &str) -> Option<i64> {
+        None
+    }
     /// Copies one item from Docker Desktop's socket into the machine; the stream says the bytes moved so far and ends when the item is on
     /// the machine (an error is the last item). Dropping the stream stops the copy.
     async fn copy(

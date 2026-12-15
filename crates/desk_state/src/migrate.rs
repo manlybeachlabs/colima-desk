@@ -289,7 +289,13 @@ fn load_names(machine: String) -> Effect<MigrateAction> {
     Effect::run_with(
         "read the machine's names",
         move |deps: Deps, send| async move {
-            let result = deps.clients.migration.target_names(&machine).await;
+            let mut result = deps.clients.migration.target_names(&machine).await;
+            if let Ok(names) = &mut result {
+                if names.free_bytes.is_none() {
+                    // The live client reads the room apart (ia-S59); unknown says nothing.
+                    names.free_bytes = deps.clients.migration.free_bytes(&machine).await;
+                }
+            }
             send.send(MigrateAction::TargetNamesLoaded(machine, result));
         },
     )

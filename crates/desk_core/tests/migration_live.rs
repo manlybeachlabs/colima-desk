@@ -217,3 +217,50 @@ fn case_mig_05_a_copy_to_a_machine_that_is_not_there_says_so_and_leaves_nothing_
     // Docker Desktop is as it was (no helper left, no new volume).
     assert_eq!(block_on(rig.live.inventory(&socket)).unwrap(), inventory);
 }
+
+/// CASE-IA-45 (ia-S59): the live client reads the machine's free disk through the machine's usage (a fake world's Colima stands in for
+/// `colima ssh … df`): the disk less what is used. A machine whose usage cannot be read, or no usage at all, leaves it unknown.
+#[test]
+fn case_ia_45_the_live_names_carry_the_machine_free_disk() {
+    let mut rig = rig();
+    // No usage source: unknown, as before.
+    assert_eq!(block_on(rig.live.free_bytes("default")), None);
+    let world = desk_fakes::World::load("busy-20-linux")
+        .unwrap()
+        .with_delay(std::time::Duration::ZERO);
+    let usage = block_on(world.clients().machines.usage(&TargetId::colima("default"))).unwrap();
+    assert!(usage.disk_total_bytes > 0);
+    let live = std::mem::replace(
+        &mut rig.live,
+        LiveMigration::new(rig.dir.join("docker"), rig.dir.join("colima")),
+    );
+    rig.live = live.with_machines(world.clients().machines.clone());
+    // The names stay a quick read (Overview reads them each time); the room is its own read, which the sheet makes.
+    assert_eq!(
+        block_on(rig.live.target_names("default"))
+            .unwrap()
+            .free_bytes,
+        None
+    );
+    assert_eq!(
+        block_on(rig.live.free_bytes("default")),
+        Some(usage.disk_total_bytes - usage.disk_used_bytes)
+    );
+    // The world has no machine of that name: its usage fails, the room stays unknown and the names still read.
+    std::fs::create_dir_all(rig.dir.join("colima/ghost")).unwrap();
+    std::os::unix::fs::symlink(
+        rig.dir.join("colima/default/docker.sock"),
+        rig.dir.join("colima/ghost/docker.sock"),
+    )
+    .unwrap();
+    assert!(block_on(rig.live.target_names("ghost")).is_ok());
+    assert_eq!(block_on(rig.live.free_bytes("ghost")), None);
+    // A zero-size disk says nothing either.
+    assert_eq!(
+        desk_core::docker::migration::free_of(&VmUsage {
+            disk_total_bytes: 0,
+            ..usage.clone()
+        }),
+        None
+    );
+}

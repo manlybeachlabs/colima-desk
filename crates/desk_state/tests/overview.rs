@@ -517,3 +517,61 @@ fn case_ia_44_after_a_copy_the_counts_refresh_and_the_card_shows_what_is_left() 
     let (store, _) = overview(&w, "colima/default");
     assert!(!store.state().shows_migrate());
 }
+
+/// The fake world's Migrate client, but its names carry no room and the room is its own read (as the live client does it).
+struct RoomApart {
+    inner: Arc<dyn desk_model::clients::Migration>,
+    free: Option<i64>,
+}
+
+#[async_trait::async_trait]
+impl desk_model::clients::Migration for RoomApart {
+    async fn find(&self) -> DockerDesktopStatus {
+        self.inner.find().await
+    }
+    async fn inventory(&self, socket: &str) -> DeskResult<MigrationInventory> {
+        self.inner.inventory(socket).await
+    }
+    async fn target_names(&self, machine: &str) -> DeskResult<MigrationTargetNames> {
+        let mut names = self.inner.target_names(machine).await?;
+        names.free_bytes = None;
+        Ok(names)
+    }
+    async fn free_bytes(&self, _machine: &str) -> Option<i64> {
+        self.free
+    }
+}
+
+/// CASE-IA-45 (ia-S59): the sheet asks the client for the machine's room when the names lack it (the live client), so the disk check
+/// works in the live app; an unknown room says nothing and Copy stays on.
+#[test]
+fn case_ia_45_the_sheet_asks_for_the_room_when_the_names_lack_it() {
+    use desk_state::migrate::{reduce, MigrateAction, MigrateState, Phase};
+    for (free, short) in [(Some(10_i64 << 20), true), (None, false)] {
+        let w = world("migrate-linux");
+        let mut clients = w.clients();
+        clients.migration = Arc::new(RoomApart {
+            inner: clients.migration.clone(),
+            free,
+        });
+        let mut store = TcaStore::new(
+            MigrateState::default(),
+            reduce,
+            Deps::test().with_clients(clients),
+        );
+        store.exhaustivity(Exhaustivity::Off);
+        store.send(MigrateAction::OnAppear, |_| {});
+        for _ in 0..50 {
+            store.skip_received();
+            if store.state().phase == Phase::Ready {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let s = store.state();
+        assert_eq!(s.phase, Phase::Ready);
+        assert_eq!(s.target_names.free_bytes, free);
+        assert_eq!(s.disk_short().is_some(), short, "{free:?}");
+        assert_eq!(s.can_copy(), !short);
+    }
+}

@@ -22,7 +22,7 @@ use super::volumes::{create_helper, remove_helper};
 use crate::docker::stats::support::spawn_stream;
 use async_channel::Sender;
 use async_trait::async_trait;
-use desk_model::clients::{EventStream, Migration};
+use desk_model::clients::{EventStream, Machines, Migration};
 use desk_model::*;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -700,11 +700,19 @@ pub fn create_body(json: &Value) -> Value {
 // ---------------------------------------------------------------------------------------------------------------------------------
 // The client
 
+/// Free bytes from a usage read: none when the disk size is unknown (zero) or the numbers do not add up.
+pub fn free_of(usage: &VmUsage) -> Option<i64> {
+    (usage.disk_total_bytes > 0 && usage.disk_used_bytes >= 0)
+        .then(|| (usage.disk_total_bytes - usage.disk_used_bytes).max(0))
+}
+
 /// The live Migrate client: Docker Desktop through the Docker context `desktop-linux` of the Docker config, the machines through Colima's
 /// own sockets (`<colima home>/<machine>/docker.sock`).
 pub struct LiveMigration {
     docker_config: PathBuf,
     colima_home: PathBuf,
+    /// Where the machine's free disk comes from (Colima's `usage`: a read-only `df` over `colima ssh`); none: it is not read.
+    machines: Option<Arc<dyn Machines>>,
 }
 
 impl LiveMigration {
@@ -712,7 +720,25 @@ impl LiveMigration {
         Self {
             docker_config: docker_config.into(),
             colima_home: colima_home.into(),
+            machines: None,
         }
+    }
+
+    /// Reads the machine's free disk through `machines.usage` (ia-S59): the disk under `/var/lib/docker` less what is used.
+    pub fn with_machines(mut self, machines: Arc<dyn Machines>) -> Self {
+        self.machines = Some(machines);
+        self
+    }
+
+    /// The machine's free disk in bytes; none when it cannot be read (the sheet then says nothing about room, ia-S59).
+    async fn free_bytes_of(&self, machine: &str) -> Option<i64> {
+        let usage = self
+            .machines
+            .as_ref()?
+            .usage(&TargetId::colima(machine))
+            .await
+            .ok()?;
+        free_of(&usage)
     }
 
     /// The socket of the `desktop-linux` context, read from the context store (no docker program).
@@ -769,6 +795,10 @@ impl Migration for LiveMigration {
 
     async fn target_names(&self, machine: &str) -> DeskResult<MigrationTargetNames> {
         target_names(&*self.machine_engine(machine)?).await
+    }
+
+    async fn free_bytes(&self, machine: &str) -> Option<i64> {
+        self.free_bytes_of(machine).await
     }
 
     async fn copy(
