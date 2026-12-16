@@ -633,7 +633,7 @@ fn case_krm_26_a_colima_machine_with_kubernetes_has_the_same_health() {
 /// Only then lists. A running pod with a container not ready yet is not failing; CrashLoopBackOff, Error, ImagePullBackOff and a pod
 /// pending for more than five minutes are.
 #[test]
-fn case_krm_05b_one_failing_count_for_badge_page_and_overview() {
+fn case_krm_05_one_failing_count_for_badge_page_and_overview() {
     use desk_state::shell::{ShellAction, ShellPage, ShellState};
     let w = desk_fakes::World::load("k8s-big")
         .unwrap()
@@ -720,7 +720,7 @@ fn case_krm_05b_one_failing_count_for_badge_page_and_overview() {
 /// kube-remote-S01, S06 on the other kinds: a quiet read that brings the same lists changes only the clock, so the page keeps its rows
 /// (the revision stays); every kind page has a search, Services too.
 #[test]
-fn case_krm_06b_a_quiet_read_of_the_same_lists_keeps_the_rows_and_every_kind_searches() {
+fn case_krm_06_a_quiet_read_of_the_same_lists_keeps_the_rows_and_every_kind_searches() {
     for section in [
         Section::Workloads,
         Section::Ingresses,
@@ -759,10 +759,10 @@ fn case_krm_06b_a_quiet_read_of_the_same_lists_keeps_the_rows_and_every_kind_sea
     done(s);
 }
 
-/// kube-remote-S26: the shell writing the same target again (it picks it once more as its lists come in) is no change: the pod picked
+/// kube-remote-S06: the shell writing the same target again (it picks it once more as its lists come in) is no change: the pod picked
 /// stays picked and the list does not go back to loading; another target still resets the page.
 #[test]
-fn case_krm_26b_the_same_target_written_again_keeps_the_selection() {
+fn case_krm_06_the_same_target_written_again_keeps_the_selection() {
     let mut s = page(Section::Pods);
     let id = s.state().pods[0].id();
     send(&mut s, KubeAction::SelectPod(Some(id.clone())));

@@ -13,12 +13,8 @@ use desk_model::{
 };
 use std::time::Duration;
 
-/// The toast once the shell's terminal window is open: Terminal is the Mac's app; elsewhere it is the person's terminal program.
-pub const SHELL_OPENED: &str = if cfg!(target_os = "macos") {
-    "Opened a shell in Terminal"
-} else {
-    "Opened a shell in a terminal window"
-};
+/// The toast once the shell's terminal window is open (Terminal on a Mac, the person's terminal program elsewhere).
+pub const SHELL_OPENED: &str = "Opened a shell in a terminal window";
 
 /// A pending pod older than this is failing (S05, S25).
 pub const PENDING_TOO_LONG: i64 = 5 * 60;

@@ -1491,7 +1491,7 @@ mod namespace_picker_tests {
     use super::namespace_choices;
 
     #[test]
-    fn the_picker_lists_all_then_every_namespace_and_its_search_narrows_them() {
+    fn case_krm_03_the_namespace_picker_lists_all_then_every_namespace_and_searches() {
         let ns: Vec<String> = [
             "default",
             "kube-system",

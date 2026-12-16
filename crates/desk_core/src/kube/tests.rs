@@ -1523,10 +1523,10 @@ impl Lab {
     }
 }
 
-/// kube-remote-S10: Exec runs `kubectl exec POD -n NS [-c C] -- sh -c '<the line>'`: the line is one argument after the `--`, so spaces,
+/// kube-remote-S12: Exec runs `kubectl exec POD -n NS [-c C] -- sh -c '<the line>'`: the line is one argument after the `--`, so spaces,
 /// quotes, pipes and `$` reach the container's `sh` as typed; kubectl's "Defaulted container" note is not output.
 #[test]
-fn case_krm_10_exec_passes_the_command_as_one_word_after_the_separator() {
+fn case_krm_12_exec_passes_the_command_as_one_word_after_the_separator() {
     let lab = Lab::new("exec-args")
         .with_argv()
         .scenario("FAKE_EXEC_RUN", "1");
@@ -1554,10 +1554,10 @@ fn case_krm_10_exec_passes_the_command_as_one_word_after_the_separator() {
     );
 }
 
-/// kube-remote-S11: Open Shell in Terminal runs one line in `sh`: run here, the fake kubectl gets exactly the words of an interactive
+/// kube-remote-S12: Open Shell in Terminal runs one line in `sh`: run here, the fake kubectl gets exactly the words of an interactive
 /// exec (`-it`, the container, the `--`, bash or sh), a kubeconfig path with a space kept whole.
 #[test]
-fn case_krm_11_open_shell_line_splits_into_the_exact_kubectl_words() {
+fn case_krm_12_open_shell_line_splits_into_the_exact_kubectl_words() {
     let lab = Lab::new("shell-line").with_argv();
     let spaced = lab.dir.join("my configs");
     std::fs::create_dir_all(&spaced).unwrap();
@@ -1589,10 +1589,10 @@ fn case_krm_11_open_shell_line_splits_into_the_exact_kubectl_words() {
     );
 }
 
-/// kube-remote-S11: the terminal is opened the Mac way (Terminal through `open -a`, AppleScript should that fail) or the Linux way
+/// kube-remote-S12: the terminal is opened the Mac way (Terminal through `open -a`, AppleScript should that fail) or the Linux way
 /// ($TERMINAL, then x-terminal-emulator, GNOME Terminal, Konsole... that are installed), always on `sh <script>`.
 #[test]
-fn case_krm_11_terminal_launchers_per_system() {
+fn case_krm_12_terminal_launchers_per_system() {
     use crate::install::exec::terminal_launchers;
     let script = "/tmp/x y/shell.sh";
     let mac = terminal_launchers("macos", script, None, |_| true);
