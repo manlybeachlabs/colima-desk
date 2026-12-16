@@ -818,9 +818,9 @@ impl KubePage {
     }
 }
 
-/// Whether a pod's tabs fit in the window's toolbar row (beside the title, the page's buttons and the pod's own).
+/// Whether a pod's tabs fit in the window's toolbar row (from 960 wide, as every page's tabs: `tests/toolbar.rs`).
 fn tabs_in_toolbar(window: &Window) -> bool {
-    f32::from(window.viewport_size().width) >= 1100.0
+    f32::from(window.viewport_size().width) >= 960.0
 }
 
 /// The least width a detail keeps beside the list, and the least the list keeps beside a detail.
