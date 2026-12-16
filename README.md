@@ -1,8 +1,8 @@
 <!-- For editors: every claim here comes from docs/spec-*.md or the code; change the spec first, then this page. The pictures in
      docs/images are window-only captures of the app (version 0.3) on Linux, running over the repository's fake tools (Scripts/fake,
-     a private HOME) at 1280x800: never a real machine. The Mac pictures are taken by the release coordinator on a Mac and replace or
-     join these before the release. Scripts/gate.sh --checks checks the links and the brand rules. This page is for people who have
-     never heard of the app: developer material lives in docs/development.md and CONTRIBUTING.md.
+     the fake worlds, a private HOME) at 1280x800: never a real machine or a real cluster. The Mac pictures are taken by the release
+     coordinator on a Mac and replace or join these before the release. Scripts/gate.sh --checks checks the links and the brand rules.
+     This page is for people who have never heard of the app: developer material lives in docs/development.md and CONTRIBUTING.md.
      The sections "What is Colima?" and "Replace Docker Desktop or OrbStack" also state facts about Colima, Docker Desktop and OrbStack:
      each comes from that project's own pages, linked in the text, as read in December 2026. Recheck those pages before changing them. -->
 
@@ -12,10 +12,11 @@
 
 <h1 align="center">Colima Desk</h1>
 
-<p align="center"><b>Containers and Kubernetes, without Docker Desktop. On the Mac and on Linux.</b></p>
+<p align="center"><b>Docker and Kubernetes, local and remote, in one desktop app. On the Mac and on Linux.</b></p>
 
 <p align="center">
-  Your Colima machines, the Docker engines you already have, remote Docker hosts and Kubernetes clusters in one calm window.<br>
+  Your Colima machines, the Docker engines already on your computer, Docker hosts over SSH and every Kubernetes cluster in your
+  kubeconfig, in one calm window.<br>
   It drives the same <code>colima</code>, Docker Engine and <code>kubectl</code> you already use, so nothing is hidden and nothing is locked in.
 </p>
 
@@ -25,34 +26,51 @@
 
 <p align="center">
   <b>Free and open source (MIT). No account, no telemetry.</b><br>
-  <sub>macOS 26 or later on Apple silicon · Linux x86_64 (.deb, .rpm, AppImage) · <a href="https://github.com/manlybeachlabs/colima-desk/releases/latest">Release notes</a></sub>
+  <sub>macOS 26 or later on Apple silicon · Ubuntu 22.04+, Debian 12+, Fedora 38+ and other Linux on x86_64 (.deb, .rpm, AppImage) · <a href="https://github.com/manlybeachlabs/colima-desk/releases/latest">Release notes</a></sub>
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/version-0.3.0-0E7C66" alt="Version 0.3.0">
   <img src="https://img.shields.io/badge/macOS-26%2B-blue" alt="macOS 26 or later">
-  <img src="https://img.shields.io/badge/Linux-x86__64-blue" alt="Linux x86_64">
+  <img src="https://img.shields.io/badge/Linux-Ubuntu_·_Fedora_·_AppImage-blue" alt="Linux: Ubuntu, Fedora, AppImage">
+  <img src="https://img.shields.io/badge/built_with-Rust-B7410E" alt="Built with Rust">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
 </p>
 
 <p align="center">
   <img src="docs/images/containers-light.png" width="860" alt="The Colima Desk window on the Containers page: the sidebar with the connection's pages, containers grouped by Compose project with a running count, and the details of the selected container">
   <br>
-  <sub>The Containers page. Every picture on this page shows the app over test tools, not a real machine.</sub>
+  <sub>The Containers page. Every picture on this page shows the app over test tools, not a real machine or cluster.</sub>
 </p>
 
 <p align="center">
+  <a href="#whats-new-in-03">What's new</a> ·
   <a href="#what-is-colima">What is Colima?</a> ·
   <a href="#what-you-get">What you get</a> ·
+  <a href="#kubernetes-for-any-cluster">Kubernetes</a> ·
+  <a href="#why-we-rewrote-colima-desk-in-rust">Why Rust</a> ·
   <a href="#replace-docker-desktop-or-orbstack">Replace Docker Desktop or OrbStack</a> ·
-  <a href="#switching-in-5-minutes">Switching in 5 minutes</a> ·
-  <a href="#works-with-what-you-already-use">Works with what you already use</a> ·
+  <a href="#switching-in-5-minutes">Switching</a> ·
   <a href="#install">Install</a> ·
   <a href="#updates">Updates</a> ·
   <a href="#privacy">Privacy</a> ·
-  <a href="#logs-and-bug-reports">Logs</a> ·
   <a href="#faq">FAQ</a>
 </p>
+
+## What's new in 0.3
+
+Colima Desk started as a Mac app for Colima. Version 0.3 makes it one app for all the Docker and Kubernetes you work with, here and
+elsewhere:
+
+- **Local and remote in one place.** Colima machines on this computer, the Docker engines you already have (Docker Desktop, OrbStack,
+  Podman, rootless Docker and others), Docker hosts over SSH or TLS, and any Kubernetes cluster in your kubeconfig.
+- **Kubernetes for real clusters.** Pods, Workloads, Services, Ingresses, ConfigMaps, Secrets, Nodes and Events, built to stay fast on a
+  cluster with 1,550 pods in more than 50 namespaces. A Cluster health card on Overview. Clusters with a sign-in (OIDC and other kubeconfig sign-in
+  plugins) work too.
+- **Many hosts at once.** Tags, favourites, search, and actions that run on several connections together (prune, pull, restart, check).
+- **Linux, first class.** A .deb for Ubuntu and Debian, an .rpm for Fedora, an AppImage for the rest, with a tray icon, Start at login
+  and desktop notifications.
+- **Rebuilt in Rust.** One codebase for the Mac and Linux, drawn on the GPU. [Why we did it](#why-we-rewrote-colima-desk-in-rust).
 
 ## What is Colima?
 
@@ -76,14 +94,16 @@ and clusters you work with, so you have one window for all of them.
 ### One place for every engine: the Connection Manager
 
 Colima Desk opens on the **Connection Manager**. It lists what you work with, grouped as *This computer* and *Remote*, and finds the
-engines already on this computer for you to add:
+engines already on this computer for you to add with one press:
 
 - **Colima on this computer**: every Colima machine, in one connection.
 - **An engine you already have**: Docker Engine, rootless Docker, Podman, Docker Desktop, OrbStack, Rancher Desktop or any other Docker
-  engine with a local socket or Docker context. Finding them only looks; it never starts anything.
-- **A remote host**: Docker over SSH (pick hosts from your `~/.ssh/config` or type `user@host`), or over TLS and TCP (import your
-  Docker contexts and add the certificates).
-- **A Kubernetes cluster**: any context of a kubeconfig file; an expired sign-in has a **Sign in** button.
+  engine with a local socket or Docker context (smaller ones such as kiri or arcbox too). Finding them only looks; it never starts
+  anything.
+- **A remote host**: Docker over SSH (tick hosts from your `~/.ssh/config`, many at once, or type `user@host`), or over TLS and TCP
+  (import your Docker contexts and add the certificates). **Test** shows the engine version before you add it.
+- **A Kubernetes cluster**: any context of any kubeconfig file. A cluster whose sign-in expired has a **Sign in** button: it runs your
+  kubeconfig's own sign-in (the browser opens for OIDC), and **Cancel** stops it.
 
 Each connection opens in a window of its own, so production and your laptop never share a screen by accident. Untick *Show this window
 at startup* and the app opens straight on the connection you used last.
@@ -91,6 +111,15 @@ at startup* and the app opens straight on the connection you used last.
 <p align="center">
   <img src="docs/images/manager-light.png" width="760" alt="The Connection Manager: the actions Run Colima on this computer, Use an engine you already have and Connect to a remote host, and the list of connections with engines found on this computer">
 </p>
+
+### Many hosts, managed together
+
+The **Connections** page is a table built for dozens of hosts: search, tag and status chips, sort, a Favourites section on top, and each
+row with its reachability and round trip ("Reachable · 38 ms") and its engine version. Edit, duplicate, copy the SSH command or open a
+terminal on the host. Select several and **Run on N connections**: prune images, pull an image, restart containers by name or label, or
+check them all, a few at a time, with a result per host and **Retry** for the ones that failed. A host tagged `prod` asks a second time.
+
+When a favourite stops answering for a minute, a desktop notification says so once, and once more when it is back.
 
 ### An overview first
 
@@ -115,7 +144,7 @@ a terminal inside it, and deleting one keeps its data unless you say otherwise.
 
 Containers are grouped by Compose project, with a running count per project. What is running comes first; stopped containers fold
 away at the end. Start, stop, restart or delete a container or a whole project, open a published port in your browser, or start a new
-container from a sheet. Each container has **Info, Stats, Logs, Terminal and Files** tabs.
+container from a sheet. Each container has **Info, Stats, Logs, Terminal and Files** tabs. The same pages work on a remote Docker host.
 
 ### Logs you can actually read
 
@@ -125,10 +154,51 @@ Follow a container's logs live, pause, search, show timestamps, see stderr in re
   <img src="docs/images/logs-light.png" width="760" alt="The Logs tab of a container: timestamped lines, the search field and the follow, timestamps, pause, copy and save buttons">
 </p>
 
-### Kubernetes, beside your containers
+### Kubernetes, for any cluster
 
-Turn k3s on for a Colima machine, or connect any cluster from your kubeconfig. Browse pods and services, follow a pod's logs, open a
-shell in it, and open a service in your browser through a port forward the app starts and reuses.
+Turn k3s on for a Colima machine, or open any cluster from your kubeconfig: EKS, GKE, AKS, k3s on a server, or your company's cluster
+behind a sign-in. The Kubernetes pages are made for the cluster you run every day, not a demo cluster:
+
+- **Pods that stay fast at scale.** The list draws only the rows on screen, so a cluster with 1,500 pods scrolls like one with 15.
+  Search by name, namespace, node or status, pick a namespace (the picker has its own search), and sort by any column. Failing pods
+  (CrashLoopBackOff, Error, ImagePullBackOff, Pending for more than 5 minutes) are marked, the count above the list says how many
+  ("48 failing"), and **Failing Only** shows just them. The list refreshes quietly every 15 seconds and keeps your selection and scroll.
+- **One pod, whole.** **Info** (status, uptime, node, IP, owner, QoS, each container's image, state, requests and limits, and its
+  environment: a value from a Secret says where it comes from, never the value), **Logs** (container picker, the previous container
+  after a restart, filter, copy), **Exec** (run a command and see its output and exit code), **Events**, **YAML** and **Stats**.
+  **Open Shell in Terminal** opens `kubectl exec -it` in your own terminal. **Forward** a container port and the browser opens on it.
+  **Restart** and **Delete** ask first, and say when a pod has no controller to bring it back.
+- **Workloads.** Deployments, StatefulSets, DaemonSets, Jobs and CronJobs, with ready of desired ("2/3"), images, age, and a CronJob's
+  schedule and last run. **Scale** and **Restart** (a rollout restart) in two presses; the detail lists the workload's pods.
+- **Services and Ingresses.** Open a service in your browser through a port forward the app starts and reuses; a service that cannot be
+  opened says why. Ingresses show hosts, paths, class and address, with **Open**.
+- **ConfigMaps and Secrets.** Keys and values for config maps. Secrets list only their keys: a value is read when you press **Show**,
+  and hidden again when you leave.
+- **Nodes and Events.** Nodes with ready, roles, version, CPU and memory (and their use when metrics-server answers); not-ready and
+  cordoned nodes are marked. Events newest first, with *Warnings only* on for a big cluster.
+- **Cluster health on Overview.** Nodes ready, CPU and memory in use, workloads not fully ready and failing pods (each a link to its
+  page), the last warnings, the namespaces and the server version. A Colima machine with Kubernetes on gets the same cards.
+
+Every list is one `kubectl` call per kind, never one per row, and runs off the window's thread: the app stays responsive while a slow
+cluster answers. When something fails, a sentence says what failed and what to do, not only kubectl's message.
+
+<p align="center">
+  <img src="docs/images/kube-overview-light.png" width="760" alt="Overview of a Kubernetes cluster with 1550 pods: namespaces, pods running, and the Cluster health card with nodes ready, CPU and memory in use, workloads ready, failing pods and the workloads not ready">
+  <br>
+  <sub>Overview of a test cluster with 1,550 pods in 54 namespaces on eight nodes.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/images/kube-pods-light.png" width="760" alt="The Pods page: the namespace picker, search and the 48 failing filter above the pod list, and the Info tab of the selected pod with its status, node, IP, owner, container, port and environment">
+  <br>
+  <sub>Pods, with the Info, Logs, Exec, Events, YAML and Stats tabs of the selected pod.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/images/kube-workloads-light.png" width="760" alt="The Workloads page: Deployments, StatefulSets, DaemonSets, Jobs and CronJobs, each deployment with its namespace, image, ready of desired and age; the ones not fully ready are marked">
+  <br>
+  <sub>Workloads: the ones not fully ready are marked.</sub>
+</p>
 
 ### See what uses your computer
 
@@ -160,8 +230,9 @@ connection in the app never switches your context behind your back. The **Comman
 
 ### Always within reach
 
-On the Mac a small llama in the menu bar, on Linux an icon in the system tray: it shows whether Colima is running, and lists your
-machines to start or stop without opening a window.
+On the Mac a small llama in the menu bar, on Linux an icon in the system tray. It shows whether Colima is running, lists your machines
+to start or stop and your running containers, and opens your saved connections (favourites first) without the Connection Manager.
+Turn on **Start at login** in Settings and it is there when you sign in.
 
 <p align="center">
   <img src="docs/images/containers-dark.png" width="760" alt="The Containers page in dark mode">
@@ -169,10 +240,41 @@ machines to start or stop without opening a window.
   <sub>Light or dark, it follows your system.</sub>
 </p>
 
+## Why we rewrote Colima Desk in Rust
+
+Colima Desk 0.1 and 0.2 were a native Mac app in Swift and SwiftUI. People asked for Linux, and a SwiftUI app cannot run there. We had
+two choices: keep a Swift app for the Mac and write a second app for Linux, or move to one codebase for both. We chose one codebase.
+
+Colima Desk 0.3 is written in Rust and draws its windows with [GPUI](https://www.gpui.rs), the GPU-accelerated UI framework made by the
+team behind the [Zed](https://zed.dev) editor. The Swift app is retired: about 79,000 lines of Swift left the repository, and the same
+app now builds for the Mac and for Linux from one source.
+
+What it gives you:
+
+- **Linux as a first-class platform**, not a port: the same pages and the same features as on the Mac.
+- **Speed.** Every window is drawn on the GPU, and long lists are virtualised: only the rows on screen are built, so 1,500 pods or
+  thousands of log lines scroll smoothly.
+- **Simpler long-term maintenance.** One language, one test suite, one release pipeline. A fix or a feature lands on both systems at
+  once, and the project stays small enough for a few people to look after for years.
+- **The same safety rules everywhere.** The engine code that talks to Colima, Docker and Kubernetes is shared and tested against the
+  same fake tools on both systems.
+
+What stays the same:
+
+- It still feels at home: on the Mac the menu bar item, SF Symbols, the login item and the app log in `~/Library/Logs`; on Linux the
+  tray icon, the freedesktop autostart entry, notifications and your desktop's keyring.
+- No account, no server, no telemetry. It still runs your own `colima`, Docker Engine and `kubectl`, and nothing else.
+- MIT, free for any use.
+
+What it means if you use 0.2: download 0.3.0 from the Releases page and move it to Applications; it replaces 0.2.3 in place (the
+built-in updater of 0.2.3 will offer the move once the Rust app updates itself, in a coming version). Your machines, containers,
+images and volumes live in Colima and Docker, so they stay exactly as they are. Choices in Settings start from their defaults, so
+look them over once.
+
 ## Replace Docker Desktop or OrbStack
 
-**Who it is for:** you use `docker` and `docker compose` every day, on a Mac or a Linux desktop, and you want a free, open-source setup
-you can use at work without a licence to track.
+**Who it is for:** you use `docker` and `docker compose` every day, on a Mac or a Linux desktop, maybe with a few remote hosts and a
+Kubernetes cluster or two, and you want a free, open-source setup you can use at work without a licence to track.
 
 **What you keep**
 
@@ -180,7 +282,7 @@ you can use at work without a licence to track.
   are.
 - Images, volumes and networks, with a window to browse and clean them up.
 - A local Kubernetes cluster (k3s) when you need one, and the clusters you already use.
-- Your scripts and habits: anything that runs `docker` today keeps running it.
+- Your scripts and habits: anything that runs `docker` or `kubectl` today keeps running it.
 
 **What changes**
 
@@ -200,10 +302,10 @@ feature is missing.
 | Price for work use | Free, any use | Free for personal use, education, non-commercial open source and small businesses (fewer than 250 employees and less than $10 million annual revenue); a paid subscription for professional use in larger organizations | Free for personal, non-commercial use; business and commercial use need a licence ($8 per user per month on its pricing page) |
 | Licence | Open source (MIT) | Docker Subscription Service Agreement (built with open-source components) | Closed source (some components open source) |
 | `docker` CLI and Compose | Yes, a real Docker Engine | Yes, included | Yes, an unmodified Docker Engine |
-| Kubernetes | Yes (k3s through Colima, or any cluster you connect) | Yes (kubeadm or kind) | Yes (single-node cluster) |
+| Kubernetes | Yes: k3s through Colima, and any cluster from your kubeconfig, local or remote, with pods, workloads, services, ingresses, config maps, secrets, nodes and events | Yes (kubeadm or kind) | Yes (single-node cluster) |
 | Account to use the app | No | Not required by default (an organization can enforce sign-in) | – |
 | Usage data sent by the app | None | "Send usage statistics", on by default, can be turned off | Collects usage data, per its privacy policy |
-| Platforms | macOS 26+ on Apple silicon; Linux x86_64 | Mac, Windows and Linux | macOS 14+ |
+| Platforms | macOS 26+ on Apple silicon; Linux x86_64 (.deb, .rpm, AppImage) | Mac, Windows and Linux | macOS 14+ |
 
 What the others offer that Colima Desk does not:
 
@@ -213,8 +315,8 @@ What the others offer that Colima Desk does not:
   [automatic domain names](https://docs.orbstack.dev/docker/domains) such as `container-name.orb.local`, and supports Intel Macs and
   macOS 14 or later.
 
-If those matter to you, they are good tools. If what you want is Docker and Kubernetes in a free, open-source app, Colima Desk is for
-you.
+If those matter to you, they are good tools. If what you want is Docker and Kubernetes, on your computer and on your servers, in a free,
+open-source app, Colima Desk is for you.
 
 Sources: Docker Desktop's [licence terms](https://docs.docker.com/subscription/desktop-license/),
 [pricing](https://www.docker.com/pricing/), [overview](https://docs.docker.com/desktop/),
@@ -238,11 +340,11 @@ Sources: Docker Desktop's [licence terms](https://docs.docker.com/subscription/d
      group again), mounts and networks.
 
    The old app is only read: its images, volumes and containers stay as they are. Names already on the machine are skipped, and the
-   sheet checks the free disk space first.
+   sheet checks the free disk space first. If one item fails, the rest go on, and **Try Again** copies only what failed.
 4. **Point `docker` at the new machine** with **Use for docker commands**. It switches your Docker context (`colima` for the default
    machine, `colima-<name>` for the others); `docker context ls` shows them all.
 5. **Quit the old app** and run `docker ps` or `docker compose up` as usual. To go back, the old app's context is still there:
-   `docker context use desktop-linux` is Docker Desktop's.
+   `docker context use desktop-linux` is Docker Desktop's, `docker context use orbstack` is OrbStack's.
 
 ## Works with what you already use
 
@@ -252,36 +354,54 @@ Colima Desk adds no runtime and no daemon of its own. It is a window onto the to
   Colima profile you can use from the terminal. Starting a machine from the app does not rewrite its `colima.yaml`.
 - **Your containers are Docker Engine containers.** The app talks to each engine's own Docker socket (or over SSH or TLS to a remote
   one), so `docker ps` and the app agree.
-- **Your clusters are your kubeconfig.** The Kubernetes pages use `kubectl` with your contexts.
-- **Nothing to undo.** Everything the app does is something you could have typed yourself. Stop using it and your machines, images and
-  volumes are exactly where they were.
+- **Your remote hosts are your SSH config.** Hosts come from `~/.ssh/config` and connect with your own `ssh`, keys and agent;
+  the saved connections hold no password or key.
+- **Your clusters are your kubeconfig.** The Kubernetes pages use `kubectl` with your contexts and your sign-in plugins.
+- **Nothing to undo.** Everything the app does is something you could have typed yourself. Stop using it and your machines, images,
+  volumes and clusters are exactly where they were.
 
 ## Install
 
+All downloads are on the [Releases page](https://github.com/manlybeachlabs/colima-desk/releases/latest).
+
 ### Mac
 
-1. **Download** Colima Desk for Mac from [Releases](https://github.com/manlybeachlabs/colima-desk/releases/latest), open the disk
-   image and drag **Colima Desk** to Applications.
+1. **Download** Colima Desk for Mac from [Releases](https://github.com/manlybeachlabs/colima-desk/releases/latest) and move
+   **Colima Desk** to Applications.
 2. **Open it.** If Colima is missing, the app offers to install it. Prefer to do it yourself? `brew install colima docker`.
 
-Requirements: macOS 26 or later on a Mac with Apple silicon. Colima Desk is built and tested with Colima 0.10.
+Requirements: macOS 26 or later on a Mac with Apple silicon. Colima Desk is signed and notarized by Apple, and built and tested with
+Colima 0.10.
 
-Coming from Colima Desk 0.2 (the earlier Mac-only app)? It updates itself to 0.3 once; your machines and containers stay as they are,
-and your automatic-update choices carry over. Other choices in Settings start from their defaults, so look them over once.
+Coming from Colima Desk 0.2 (the earlier Swift app)? Download 0.3 once from the Releases page; see [Updates](#updates).
 
 ### Linux
 
-Download the package for your system from [Releases](https://github.com/manlybeachlabs/colima-desk/releases/latest) (x86_64), check it
-against `SHA256SUMS`, and install it:
+Colima Desk 0.3.0 ships three packages for x86_64, built on Ubuntu 22.04 so they install on that release and anything newer. Download
+the one for your system from [Releases](https://github.com/manlybeachlabs/colima-desk/releases/latest), check it against `SHA256SUMS`,
+and install it.
+
+**Ubuntu 22.04 or later, Debian 12 or later** (.deb):
 
 ```bash
-# Debian 12+, Ubuntu 22.04+
+curl -LO https://github.com/manlybeachlabs/colima-desk/releases/download/v0.3.0/colima-desk_0.3.0_amd64.deb
 sudo apt install ./colima-desk_0.3.0_amd64.deb
-# Fedora 38+ and other rpm systems
+```
+
+**Fedora 38 or later, and other rpm systems** (.rpm):
+
+```bash
+curl -LO https://github.com/manlybeachlabs/colima-desk/releases/download/v0.3.0/colima-desk-0.3.0-1.x86_64.rpm
 sudo dnf install ./colima-desk-0.3.0-1.x86_64.rpm
-# Any other distribution: the AppImage, no install needed
+```
+
+**Any other distribution** (AppImage, no install needed):
+
+```bash
 chmod +x Colima-Desk-0.3.0-x86_64.AppImage && ./Colima-Desk-0.3.0-x86_64.AppImage
 ```
+
+To check a download: `sha256sum -c SHA256SUMS --ignore-missing` in the folder that holds both.
 
 Then open **Colima Desk** from your applications menu (or run `colima-desk`).
 
@@ -292,35 +412,38 @@ extension); without one, closing the window asks before it quits. To use the sys
 
 ## Updates
 
-On the Mac, and on Linux with the AppImage, Colima Desk checks for a new version once a day, downloads it in the background and installs
-it when you quit; **Check for Updates…** (Settings, the tray or menu bar menu, and on the Mac the app menu) checks right away. The update
-feed is signed and checked before anything is installed, so a changed or foreign update is refused. You can turn automatic checks and
-downloads off in Settings > General.
-
-The .deb and .rpm packages do not update themselves: install the newer package from Releases the same way.
+- **From 0.2.3 (the Swift app on the Mac):** download 0.3.0 from the
+  [Releases page](https://github.com/manlybeachlabs/colima-desk/releases/latest) and move it to Applications over the old app. The
+  0.2.3 updater offers the move only once the Rust app can update itself, so nobody is moved to a version that cannot take the next
+  update. Your machines, containers, images and volumes stay as they are.
+- **0.3.0 itself:** this release does not update itself yet. Download newer versions from the
+  [Releases page](https://github.com/manlybeachlabs/colima-desk/releases/latest); automatic updates return in a coming version.
+  **Check for Updates…** says where new versions are.
+- **Linux .deb and .rpm:** install the newer file the same way (`sudo apt install ./…deb` or `sudo dnf install ./…rpm`); your package
+  manager replaces the old version and keeps your settings.
 
 ## Privacy
 
 - **No telemetry, no analytics, no account.** Colima Desk has no server of its own.
-- **What it runs on your computer:** `colima`, `kubectl` with your contexts, `ssh` to the hosts you added, a few version checks to see
-  which tools you have, and installers only when you press Install. Docker calls go straight to each engine's socket, or through SSH
-  or TLS to the remote hosts you added.
+- **What it runs on your computer:** `colima`, `kubectl` with your contexts (and the sign-in plugins your kubeconfig names, when you
+  press Sign in), `ssh` to the hosts you added, a few version checks to see which tools you have, and installers only when you press
+  Install. Docker calls go straight to each engine's socket, or through SSH or TLS to the remote hosts you added.
 - **What it sends over the network, and when:**
-  - the update check, once a day and when you press Check for Updates: a plain download of the release list from
-    `github.com/manlybeachlabs/colima-desk/releases` (only the app's version goes with it, in the User-Agent);
   - Docker Hub search and tag lookups (`hub.docker.com`), only while you type in the Pull Image sheet;
   - on the first-run and Install Colima pages, a request to `github.com/abiosoft/colima/releases/latest` and
     `github.com/lima-vm/lima/releases/latest` to see whether you are online and which version is current; when you press Install,
     the downloads of Colima, Lima and the docker command line from their GitHub and `download.docker.com` release pages.
 
-  Image pulls are made by your Docker Engine, not by the app. No system profile is sent.
+  Version 0.3.0 makes no update check. Image pulls are made by your Docker Engine, not by the app. No system profile is sent.
 - **What it writes:** its settings, saved connections (`connections.json`, never a password or key), the update settings and a list of
   actions on remote hosts (`activity.jsonl`, the newest 1000) in `~/.config/colima-desk` (or `$XDG_CONFIG_HOME/colima-desk`); its log
   ([below](#logs-and-bug-reports)); docker's current context in `~/.docker/config.json` when you choose **Use for docker commands**; on
   Linux, `~/.config/autostart/colima-desk.desktop` when you turn on Start at login, and passphrases you choose to save in your desktop's
   keyring (Secret Service).
+- **Kubernetes secrets stay hidden.** The Secrets page lists only keys; a value is read when you press Show, and hidden again when you
+  press Hide or leave the page.
 - **It asks before anything destructive:** deleting a machine (its data kept by default), removing containers, images, volumes and
-  networks, and every prune.
+  networks, every prune, deleting or restarting a pod, and a second time when an action on several hosts includes one tagged `prod`.
 
 To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
@@ -345,6 +468,20 @@ info** for the versions.
 
 For local machines, yes: Colima Desk runs the `colima` you have, and can install it for you. For other engines, remote hosts and
 clusters, no: the app talks to them directly.
+</details>
+
+<details>
+<summary><b>Can I use it only for remote hosts or Kubernetes, without Colima?</b></summary>
+
+Yes. Add a Docker host over SSH or TLS, or a cluster from your kubeconfig, and work with it. Colima is needed only for machines on
+this computer.
+</details>
+
+<details>
+<summary><b>Does it work with EKS, GKE or a cluster behind a company sign-in?</b></summary>
+
+It works with any cluster `kubectl` can reach with your kubeconfig. When the kubeconfig uses a sign-in plugin (OIDC, a cloud CLI), the
+app runs that plugin when you press **Sign in**, and **Cancel** stops it.
 </details>
 
 <details>
@@ -375,6 +512,14 @@ Yes. Colima Desk does not remove or change the other apps: copying from them onl
 </details>
 
 <details>
+<summary><b>Why is 0.3 a Rust app? Is the Mac app worse now?</b></summary>
+
+One codebase is what lets the app run on Linux and stay easy to maintain. On the Mac it keeps the menu bar item, the system's symbols,
+the login item and the same pages, and lists are faster than before. See
+[Why we rewrote Colima Desk in Rust](#why-we-rewrote-colima-desk-in-rust).
+</details>
+
+<details>
 <summary><b>Does it run on Intel Macs, older macOS, Windows or ARM Linux?</b></summary>
 
 Not yet. Colima Desk 0.3 needs macOS 26 or later on Apple silicon, or Linux on x86_64.
@@ -399,7 +544,7 @@ Questions and ideas: [GitHub Discussions](https://github.com/manlybeachlabs/coli
 
 Colima Desk is released under the [MIT license](LICENSE). The third-party software it includes (Rust crates, the Inter and JetBrains
 Mono fonts, Lucide icons) and their licences are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), which ships with every
-package.
+package and is shown in the app under **About > Licences**.
 
 Colima Desk is an independent project, not affiliated with or endorsed by the Colima project, Docker, Inc. or OrbStack. Docker and
 Docker Desktop are trademarks of Docker, Inc.; OrbStack is a trademark of its owner; Kubernetes is a trademark of The Linux Foundation.
