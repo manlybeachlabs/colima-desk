@@ -5,7 +5,8 @@
 
 use super::OnChange;
 use crate::{
-    kit_switch, text_segmented_choice, text_style, SwitchState, TextSegment, ThemeExt as _,
+    kit_switch, test_id::TestIdExt as _, text_segmented_choice, text_style, SwitchState,
+    TextSegment, ThemeExt as _,
 };
 use castle_tokens::{color, metrics::size, TextStyle, DISABLED_OPACITY};
 use gpui::{div, prelude::*, px, AnyElement, App, ElementId, SharedString, Window};
@@ -162,9 +163,12 @@ impl ToggleRow {
                 }
             }),
         );
+        // The switch's own id is its test id too, so the test driver can press it in any build (a release build has no debug
+        // selectors).
         div()
             .debug_selector(move || id)
             .child(sw)
+            .test_id(self.id.clone())
             .into_any_element()
     }
     pub fn build(self, window: &mut Window, cx: &mut App) -> AnyElement {
