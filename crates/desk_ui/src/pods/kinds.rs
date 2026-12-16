@@ -12,11 +12,128 @@ use castle_kit::{
     text_style, Button, ButtonRole, ButtonSize, StatusShape, ThemeExt as _,
 };
 use castle_tokens::{color, metrics, TextStyle};
-use desk_model::{KubeEvent, KubeNode, Workload, WorkloadKind};
+use desk_model::{
+    KubeConfigMap, KubeEvent, KubeIngress, KubeNode, KubeSecret, Workload, WorkloadKind,
+};
 use desk_state::kube::{age, status_of, KubeAction, Section};
 use desk_state::kube_more::{cpu_words, event_id, memory_words, MoreAction};
 use gpui::{div, prelude::*, px, AnyElement, App, Context, SharedString, Window};
+use std::collections::HashMap;
 use std::rc::Rc;
+
+/// What the rows of a page of another kind come from: they are filtered and built again only when one of these changes
+/// (kube-remote-S01): a new list read (`revision`), the namespace, the search, the Workloads kind or Warnings Only. A quiet read that
+/// brings the same lists changes nothing here.
+#[derive(Clone, PartialEq)]
+struct KindsKey {
+    section: Section,
+    revision: u64,
+    listed: bool,
+    namespace: Option<String>,
+    filter: String,
+    workload_kind: WorkloadKind,
+    warnings_only: bool,
+}
+
+/// The list on show of one kind.
+pub enum KindList {
+    Workloads(Vec<Workload>),
+    Ingresses(Vec<KubeIngress>),
+    ConfigMaps(Vec<KubeConfigMap>),
+    Secrets(Vec<KubeSecret>),
+    Nodes(Vec<KubeNode>),
+    Events(Vec<KubeEvent>),
+    None,
+}
+
+/// The rows of a page of another kind, kept between frames; a cell finds its item by index, not by a walk of the list.
+pub struct KindsMemo {
+    key: KindsKey,
+    pub list: Rc<KindList>,
+    pub index: Rc<HashMap<String, usize>>,
+    pub rows: Rc<[TableRow]>,
+}
+
+/// The memo for the state now: the one kept, or a new one.
+pub fn kinds_memo(page: &KubePage) -> Rc<KindsMemo> {
+    let state = &page.state;
+    let key = KindsKey {
+        section: state.section,
+        revision: state.more.revision,
+        listed: state.more.resources.is_some(),
+        namespace: state.namespace.clone(),
+        filter: state.more.filter.clone(),
+        workload_kind: state.more.workload_kind,
+        warnings_only: state.more.warnings_only,
+    };
+    if let Some(m) = page.kinds_memo.borrow().as_ref() {
+        if m.key == key {
+            return m.clone();
+        }
+    }
+    let ns_id = |ns: &str, name: &str| format!("{ns}/{name}");
+    let (list, ids): (KindList, Vec<String>) = match state.section {
+        Section::Workloads => {
+            let v = state.visible_workloads();
+            let ids = v.iter().map(|w| w.id()).collect();
+            (KindList::Workloads(v), ids)
+        }
+        Section::Ingresses => {
+            let v = state.visible_ingresses();
+            let ids = v.iter().map(|i| ns_id(&i.namespace, &i.name)).collect();
+            (KindList::Ingresses(v), ids)
+        }
+        Section::ConfigMaps => {
+            let v = state.visible_config_maps();
+            let ids = v.iter().map(|i| ns_id(&i.namespace, &i.name)).collect();
+            (KindList::ConfigMaps(v), ids)
+        }
+        Section::Secrets => {
+            let v = state.visible_secrets();
+            let ids = v.iter().map(|i| ns_id(&i.namespace, &i.name)).collect();
+            (KindList::Secrets(v), ids)
+        }
+        Section::Nodes => {
+            let v = state.visible_nodes();
+            let ids = v.iter().map(|n| n.name.clone()).collect();
+            (KindList::Nodes(v), ids)
+        }
+        Section::Events => {
+            let v = state.visible_events();
+            let ids = v.iter().enumerate().map(|(i, e)| event_id(e, i)).collect();
+            (KindList::Events(v), ids)
+        }
+        Section::Pods | Section::Services => (KindList::None, vec![]),
+    };
+    let index = ids
+        .iter()
+        .enumerate()
+        .map(|(i, id)| (id.clone(), i))
+        .collect::<HashMap<_, _>>();
+    let rows: Rc<[TableRow]> = ids
+        .into_iter()
+        .map(TableRow::new)
+        .collect::<Vec<_>>()
+        .into();
+    let memo = Rc::new(KindsMemo {
+        key,
+        list: Rc::new(list),
+        index: Rc::new(index),
+        rows,
+    });
+    *page.kinds_memo.borrow_mut() = Some(memo.clone());
+    memo
+}
+
+/// The item of `key` in the memo's list, when the list is of that kind.
+macro_rules! item_of {
+    ($memo_list:expr, $index:expr, $key:expr, $variant:ident) => {
+        match &*$memo_list {
+            KindList::$variant(v) => $index.get($key).and_then(|i| v.get(*i)),
+            _ => None,
+        }
+    };
+}
 
 fn more(action: MoreAction) -> KubeAction {
     KubeAction::More(action)
@@ -53,6 +170,43 @@ pub fn kv_row(
                 .child(label.into()),
         )
         .child(div().flex_1().min_w_0().flex().justify_end().child(value))
+        .into_any_element()
+}
+
+/// A label and controls on one line (a status and a button, a secret's value and its buttons): the controls keep their size and the
+/// label gives way, cut with an ellipsis, so the two never draw over each other in a narrow detail.
+pub fn kv_row_controls(
+    label: impl Into<SharedString>,
+    value: impl IntoElement,
+    divider: bool,
+    cx: &App,
+) -> AnyElement {
+    let theme = cx.theme();
+    let label: SharedString = label.into();
+    div()
+        .id(SharedString::from(format!("kv-{label}")))
+        .w_full()
+        .px(px(metrics::S12))
+        .py(px(7.0))
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(metrics::S12))
+        .when(divider, |d| {
+            d.border_b(px(0.5)).border_color(theme.color(&color::SEP))
+        })
+        .child(
+            text_style(div(), TextStyle::Body)
+                .flex_1()
+                .min_w(px(40.0))
+                .overflow_hidden()
+                .text_ellipsis()
+                .whitespace_nowrap()
+                .text_color(theme.color(&color::TEXT))
+                .child(label.clone()),
+        )
+        .child(div().flex_none().child(value))
+        .tooltip(castle_kit::tooltip::Tooltip::text(label.to_string()))
         .into_any_element()
 }
 
@@ -121,12 +275,44 @@ fn name_cell(
         .into_any_element()
 }
 
-fn ink_cell(text: String, ink: &castle_tokens::color::ColorToken, cx: &App) -> AnyElement {
+/// The Ready cell of a workload: quiet words when it is as it should be; else a mark (a diamond for not ready yet, a triangle for a
+/// failed job) and the words in the warning (or error) ink, so it never reads by colour alone, in light or dark.
+fn ready_cell(w: &Workload, key: &str, cx: &App) -> AnyElement {
+    let words = ready_words(w);
+    if w.healthy() {
+        return secondary_cell(words.clone(), cx);
+    }
     let theme = cx.theme();
-    text_style(div(), TextStyle::Body)
-        .whitespace_nowrap()
-        .text_color(theme.color(ink))
-        .child(text)
+    let (shape, ink) = if w.kind == WorkloadKind::Job && w.failed > 0 {
+        (StatusShape::Triangle, &color::RED_INK)
+    } else {
+        (StatusShape::Diamond, &color::ORANGE_INK)
+    };
+    let mark = castle_kit::status_mark::status_view(
+        shape,
+        "",
+        castle_kit::status_mark::StatusSize::Row,
+        false,
+        true,
+        1.0,
+        SharedString::from(format!("workloads.ready-mark.{key}")),
+        &theme,
+    );
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(6.0))
+        .min_w_0()
+        .child(mark)
+        .child(
+            text_style(div(), TextStyle::BodyMedium)
+                .whitespace_nowrap()
+                .text_color(theme.color(ink))
+                .child(words.clone()),
+        )
+        .test_id(format!("workloads.ready.{key}"))
+        .text(format!("{words} (not ready)"))
         .into_any_element()
 }
 
@@ -170,17 +356,15 @@ pub fn table(page: &KubePage, _window: &Window, _cx: &mut Context<KubePage>) -> 
             rest
         }
     };
+    let memo = kinds_memo(page);
+    let (list, index, rows) = (memo.list.clone(), memo.index.clone(), memo.rows.clone());
+    // Beside an open detail in a small window, the columns the detail says again give way so the name keeps its room.
+    let narrow = state.more.selected.is_some() && page.list_beside.get() < 440.0;
     let t = Table::new(format!("{id}-table"), &page.table)
         .header(true)
         .row_height(47.0);
     match section {
         Section::Workloads => {
-            let list: Rc<Vec<Workload>> = Rc::new(state.visible_workloads());
-            let rows: Rc<[TableRow]> = list
-                .iter()
-                .map(|w| TableRow::new(w.id()))
-                .collect::<Vec<_>>()
-                .into();
             let cron = state.more.workload_kind == WorkloadKind::CronJob;
             t.columns([
                 Column::new("name", "Name")
@@ -199,7 +383,7 @@ pub fn table(page: &KubePage, _window: &Window, _cx: &mut Context<KubePage>) -> 
             ])
             .rows(rows)
             .cell(move |key, column, window: &mut Window, cx| {
-                let Some(w) = list.iter().find(|w| w.id() == key) else {
+                let Some(w) = item_of!(list, index, key, Workloads) else {
                     return div().into_any_element();
                 };
                 match column {
@@ -218,26 +402,13 @@ pub fn table(page: &KubePage, _window: &Window, _cx: &mut Context<KubePage>) -> 
                             cx,
                         )
                     }
-                    "ready" => {
-                        let words = ready_words(w);
-                        if w.healthy() {
-                            secondary_cell(words, cx)
-                        } else {
-                            ink_cell(words, &color::ORANGE_INK, cx)
-                        }
-                    }
+                    "ready" => ready_cell(w, key, cx),
                     _ => secondary_cell(age(w.created, now), cx),
                 }
             })
         }
-        Section::Ingresses => {
-            let list = Rc::new(state.visible_ingresses());
-            let rows: Rc<[TableRow]> = list
-                .iter()
-                .map(|i| TableRow::new(format!("{}/{}", i.namespace, i.name)))
-                .collect::<Vec<_>>()
-                .into();
-            t.columns([
+        Section::Ingresses => t
+            .columns([
                 Column::new("name", "Name")
                     .grow()
                     .sortable(false)
@@ -250,10 +421,7 @@ pub fn table(page: &KubePage, _window: &Window, _cx: &mut Context<KubePage>) -> 
             ])
             .rows(rows)
             .cell(move |key, column, window: &mut Window, cx| {
-                let Some(i) = list
-                    .iter()
-                    .find(|i| format!("{}/{}", i.namespace, i.name) == key)
-                else {
+                let Some(i) = item_of!(list, index, key, Ingresses) else {
                     return div().into_any_element();
                 };
                 match column {
@@ -276,16 +444,9 @@ pub fn table(page: &KubePage, _window: &Window, _cx: &mut Context<KubePage>) -> 
                     }
                     _ => secondary_cell(age(i.created, now), cx),
                 }
-            })
-        }
-        Section::ConfigMaps => {
-            let list = Rc::new(state.visible_config_maps());
-            let rows: Rc<[TableRow]> = list
-                .iter()
-                .map(|c| TableRow::new(format!("{}/{}", c.namespace, c.name)))
-                .collect::<Vec<_>>()
-                .into();
-            t.columns([
+            }),
+        Section::ConfigMaps => t
+            .columns([
                 Column::new("name", "Name")
                     .grow()
                     .sortable(false)
@@ -298,10 +459,7 @@ pub fn table(page: &KubePage, _window: &Window, _cx: &mut Context<KubePage>) -> 
             ])
             .rows(rows)
             .cell(move |key, column, window: &mut Window, cx| {
-                let Some(c) = list
-                    .iter()
-                    .find(|c| format!("{}/{}", c.namespace, c.name) == key)
-                else {
+                let Some(c) = item_of!(list, index, key, ConfigMaps) else {
                     return div().into_any_element();
                 };
                 match column {
@@ -319,16 +477,9 @@ pub fn table(page: &KubePage, _window: &Window, _cx: &mut Context<KubePage>) -> 
                     }
                     _ => secondary_cell(age(c.created, now), cx),
                 }
-            })
-        }
-        Section::Secrets => {
-            let list = Rc::new(state.visible_secrets());
-            let rows: Rc<[TableRow]> = list
-                .iter()
-                .map(|c| TableRow::new(format!("{}/{}", c.namespace, c.name)))
-                .collect::<Vec<_>>()
-                .into();
-            t.columns([
+            }),
+        Section::Secrets => t
+            .columns([
                 Column::new("name", "Name")
                     .grow()
                     .sortable(false)
@@ -341,10 +492,7 @@ pub fn table(page: &KubePage, _window: &Window, _cx: &mut Context<KubePage>) -> 
             ])
             .rows(rows)
             .cell(move |key, column, window: &mut Window, cx| {
-                let Some(c) = list
-                    .iter()
-                    .find(|c| format!("{}/{}", c.namespace, c.name) == key)
-                else {
+                let Some(c) = item_of!(list, index, key, Secrets) else {
                     return div().into_any_element();
                 };
                 match column {
@@ -363,10 +511,8 @@ pub fn table(page: &KubePage, _window: &Window, _cx: &mut Context<KubePage>) -> 
                     }
                     _ => secondary_cell(age(c.created, now), cx),
                 }
-            })
-        }
+            }),
         Section::Nodes => {
-            let list = Rc::new(state.visible_nodes());
             let metrics = state
                 .more
                 .resources
@@ -374,101 +520,99 @@ pub fn table(page: &KubePage, _window: &Window, _cx: &mut Context<KubePage>) -> 
                 .and_then(|r| r.node_metrics.clone())
                 .unwrap_or_default();
             let metrics = Rc::new(metrics);
-            let rows: Rc<[TableRow]> = list
-                .iter()
-                .map(|n| TableRow::new(n.name.clone()))
-                .collect::<Vec<_>>()
-                .into();
-            t.columns([
+            let mut columns = vec![
                 Column::new("name", "Name")
                     .grow()
                     .sortable(false)
-                    .min_width(120.0),
+                    .min_width(if narrow { 90.0 } else { 120.0 }),
                 Column::new("status", "Status")
                     .width(110.0)
                     .sortable(false)
                     .resizable(false),
-                Column::new("use", "CPU · Memory")
-                    .width(150.0)
-                    .sortable(false)
-                    .resizable(false),
-                Column::new("age", "Age")
-                    .width(52.0)
-                    .sortable(false)
-                    .resizable(false)
-                    .align(Align::End),
-            ])
-            .rows(rows)
-            .cell(move |key, column, window: &mut Window, cx| {
-                let Some(n) = list.iter().find(|n| n.name == key) else {
-                    return div().into_any_element();
-                };
-                match column {
-                    "name" => {
-                        let roles = if n.roles.is_empty() {
-                            "worker".to_string()
-                        } else {
-                            n.roles.join(", ")
-                        };
-                        name_cell(
-                            window,
-                            "nodes",
-                            key,
-                            &n.name,
-                            format!("{roles} · {}", n.version),
-                            cx,
-                        )
+            ];
+            if !narrow {
+                columns.push(
+                    Column::new("use", "CPU · Memory")
+                        .width(150.0)
+                        .sortable(false)
+                        .resizable(false),
+                );
+                columns.push(
+                    Column::new("age", "Age")
+                        .width(52.0)
+                        .sortable(false)
+                        .resizable(false)
+                        .align(Align::End),
+                );
+            }
+            t.columns(columns)
+                .rows(rows)
+                .cell(move |key, column, window: &mut Window, cx| {
+                    let Some(n) = item_of!(list, index, key, Nodes) else {
+                        return div().into_any_element();
+                    };
+                    match column {
+                        "name" => {
+                            let roles = if n.roles.is_empty() {
+                                "worker".to_string()
+                            } else {
+                                n.roles.join(", ")
+                            };
+                            name_cell(
+                                window,
+                                "nodes",
+                                key,
+                                &n.name,
+                                format!("{roles} · {}", n.version),
+                                cx,
+                            )
+                        }
+                        "status" => node_status(n, cx),
+                        "use" => {
+                            let words = match metrics.iter().find(|m| m.name == n.name) {
+                                Some(m) => format!(
+                                    "{}% · {}%",
+                                    percent(m.cpu_millicores as f64, n.cpu_millicores as f64),
+                                    percent(m.memory_bytes as f64, n.memory_bytes as f64)
+                                ),
+                                None => format!(
+                                    "{} · {}",
+                                    cpu_words(n.cpu_millicores),
+                                    memory_words(n.memory_bytes)
+                                ),
+                            };
+                            secondary_cell(words, cx)
+                        }
+                        _ => secondary_cell(age(n.created, now), cx),
                     }
-                    "status" => node_status(n, cx),
-                    "use" => {
-                        let words = match metrics.iter().find(|m| m.name == n.name) {
-                            Some(m) => format!(
-                                "{}% · {}%",
-                                percent(m.cpu_millicores as f64, n.cpu_millicores as f64),
-                                percent(m.memory_bytes as f64, n.memory_bytes as f64)
-                            ),
-                            None => format!(
-                                "{} · {}",
-                                cpu_words(n.cpu_millicores),
-                                memory_words(n.memory_bytes)
-                            ),
-                        };
-                        secondary_cell(words, cx)
-                    }
-                    _ => secondary_cell(age(n.created, now), cx),
-                }
-            })
+                })
         }
-        Section::Events => {
-            let list = Rc::new(state.visible_events());
-            let rows: Rc<[TableRow]> = list
-                .iter()
-                .enumerate()
-                .map(|(i, e)| TableRow::new(event_id(e, i)))
-                .collect::<Vec<_>>()
-                .into();
-            t.columns([
-                Column::new("name", "Object")
-                    .grow()
-                    .sortable(false)
-                    .min_width(160.0),
-                Column::new("reason", "Reason")
-                    .width(150.0)
-                    .sortable(false)
-                    .resizable(false),
-                Column::new("age", "Last Seen")
-                    .width(72.0)
-                    .sortable(false)
-                    .resizable(false)
-                    .align(Align::End),
-            ])
+        Section::Events => t
+            .columns({
+                let mut columns = vec![
+                    Column::new("name", "Object")
+                        .grow()
+                        .sortable(false)
+                        .min_width(if narrow { 100.0 } else { 160.0 }),
+                    Column::new("reason", "Reason")
+                        .width(if narrow { 140.0 } else { 150.0 })
+                        .sortable(false)
+                        .resizable(false),
+                ];
+                if !narrow {
+                    columns.push(
+                        Column::new("age", "Last Seen")
+                            .width(72.0)
+                            .sortable(false)
+                            .resizable(false)
+                            .align(Align::End),
+                    );
+                }
+                columns
+            })
             .rows(rows)
             .cell(move |key, column, window: &mut Window, cx| {
-                let Some(e) = key
-                    .split_once(':')
-                    .and_then(|(i, _)| i.parse::<usize>().ok())
-                    .and_then(|i| list.get(i))
-                else {
+                let Some(e) = item_of!(list, index, key, Events) else {
                     return div().into_any_element();
                 };
                 match column {
@@ -483,8 +627,7 @@ pub fn table(page: &KubePage, _window: &Window, _cx: &mut Context<KubePage>) -> 
                     "reason" => event_reason(e, key, cx),
                     _ => secondary_cell(age(e.last_seen, now), cx),
                 }
-            })
-        }
+            }),
         Section::Pods | Section::Services => t,
     }
 }
@@ -661,6 +804,9 @@ pub fn detail(
     let theme = cx.theme();
     let now = state.now;
     let id = state.section.id();
+    let memo = kinds_memo(page);
+    let (list, index) = (memo.list.clone(), memo.index.clone());
+    let selected_key = selected.as_str();
     let el: AnyElement = match state.section {
         Section::Workloads => {
             let w = state.workload_detail()?;
@@ -812,7 +958,7 @@ pub fn detail(
                                     .test_id(open_id)
                                     .text("Show"),
                                 );
-                            kv_row(p.name.clone(), value, i < last, cx)
+                            kv_row_controls(p.name.clone(), value, i < last, cx)
                         })
                         .collect();
                     card(Some("Pods"), rows, cx)
@@ -822,10 +968,7 @@ pub fn detail(
             col.into_any_element()
         }
         Section::Ingresses => {
-            let i = state
-                .visible_ingresses()
-                .into_iter()
-                .find(|i| format!("{}/{}", i.namespace, i.name) == selected)?;
+            let i = item_of!(list, index, selected_key, Ingresses)?.clone();
             let mut buttons = vec![];
             if i.url().is_some() {
                 buttons.push(button(
@@ -891,10 +1034,7 @@ pub fn detail(
                 .into_any_element()
         }
         Section::ConfigMaps => {
-            let c = state
-                .visible_config_maps()
-                .into_iter()
-                .find(|c| format!("{}/{}", c.namespace, c.name) == selected)?;
+            let c = item_of!(list, index, selected_key, ConfigMaps)?.clone();
             let last = c.data.len().saturating_sub(1);
             let rows: Vec<AnyElement> = c
                 .data
@@ -935,10 +1075,7 @@ pub fn detail(
                 .into_any_element()
         }
         Section::Secrets => {
-            let c = state
-                .visible_secrets()
-                .into_iter()
-                .find(|c| format!("{}/{}", c.namespace, c.name) == selected)?;
+            let c = item_of!(list, index, selected_key, Secrets)?.clone();
             let last = c.keys.len().saturating_sub(1);
             let revealed = state.more.revealed.clone();
             let rows: Vec<AnyElement> = c
@@ -962,8 +1099,13 @@ pub fn detail(
                                 .items_center()
                                 .gap(px(8.0))
                                 .child(
+                                    // A long value is cut here; Copy takes the whole of it.
                                     text_style(div(), TextStyle::Mono)
                                         .min_w_0()
+                                        .max_w(px(120.0))
+                                        .overflow_hidden()
+                                        .text_ellipsis()
+                                        .whitespace_nowrap()
                                         .text_color(theme.color(&color::TEXT))
                                         .child(words.clone())
                                         .test_id(format!("secrets.value.{k}"))
@@ -1009,7 +1151,7 @@ pub fn detail(
                             ))
                             .into_any_element(),
                     };
-                    kv_row(k.clone(), value, n < last, cx)
+                    kv_row_controls(k.clone(), value, n < last, cx)
                 })
                 .collect();
             div()
@@ -1034,10 +1176,7 @@ pub fn detail(
                 .into_any_element()
         }
         Section::Nodes => {
-            let n = state
-                .visible_nodes()
-                .into_iter()
-                .find(|n| n.name == selected)?;
+            let n = item_of!(list, index, selected_key, Nodes)?.clone();
             let metric = state
                 .more
                 .resources
@@ -1119,12 +1258,7 @@ pub fn detail(
                 .into_any_element()
         }
         Section::Events => {
-            let e = state
-                .visible_events()
-                .into_iter()
-                .enumerate()
-                .find(|(i, e)| event_id(e, *i) == selected)
-                .map(|(_, e)| e)?;
+            let e = item_of!(list, index, selected_key, Events)?.clone();
             let mut buttons = vec![];
             if e.object_kind == "Pod" {
                 buttons.push(button(

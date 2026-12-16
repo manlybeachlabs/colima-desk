@@ -13,6 +13,9 @@ use desk_model::{
 };
 use std::time::Duration;
 
+/// The toast once the shell's terminal window is open (Terminal on a Mac, the person's terminal program elsewhere).
+pub const SHELL_OPENED: &str = "Opened a shell in a terminal window";
+
 /// A pending pod older than this is failing (S05, S25).
 pub const PENDING_TOO_LONG: i64 = 5 * 60;
 /// The Pods page reads the cluster again this often while it shows (S06).
@@ -26,6 +29,12 @@ pub fn is_failing(pod: &Pod, now: Timestamp) -> bool {
         "Pending" => (now - pod.created).num_seconds() > PENDING_TOO_LONG,
         _ => true,
     }
+}
+
+/// How many of `pods` are failing at `now`: the one count of the sidebar's Pods badge, the Pods page's Failing button and the Overview's
+/// health card (S05).
+pub fn failing_count(pods: &[Pod], now: Timestamp) -> usize {
+    pods.iter().filter(|p| is_failing(p, now)).count()
 }
 
 /// `3d 4h`, `12m`: how long since `from`.
@@ -155,6 +164,7 @@ pub fn health(
             .then_with(|| a.name.cmp(&b.name))
     });
     let failing_count = failing.len();
+    debug_assert_eq!(failing_count, self::failing_count(pods, now));
     failing.truncate(HEALTH_LIST);
     let mut not_ready: Vec<Workload> = workloads
         .iter()
@@ -279,6 +289,20 @@ pub struct Revealed {
     pub value: Option<Result<String, String>>,
 }
 
+impl Resources {
+    /// The same lists, whatever the time they were read at.
+    pub fn same_lists(&self, other: &Resources) -> bool {
+        self.namespaces == other.namespaces
+            && self.workloads == other.workloads
+            && self.ingresses == other.ingresses
+            && self.config_maps == other.config_maps
+            && self.secrets == other.secrets
+            && self.nodes == other.nodes
+            && self.node_metrics == other.node_metrics
+            && self.events == other.events
+    }
+}
+
 /// What a page of the other kinds lists (S15 to S24).
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Resources {
@@ -357,6 +381,9 @@ pub struct MoreState {
     pub warnings_only: bool,
     /// The page's search for the other kinds.
     pub filter: String,
+    /// Goes up each time the lists of `resources` change (not when a quiet read brings the same lists): the page builds its rows again
+    /// only then (S01, S06). It never goes back, not even for another cluster (whose lists start empty, then count one more).
+    pub revision: u64,
 }
 
 impl Default for MoreState {
@@ -378,6 +405,7 @@ impl Default for MoreState {
             revealed: None,
             warnings_only: true,
             filter: String::new(),
+            revision: 0,
         }
     }
 }
@@ -555,9 +583,17 @@ impl KubeState {
         }
     }
 
-    /// Pods failing now (S05).
+    /// Pods failing now in the namespace on show, every namespace when none is picked (S05): the sidebar's badge and the Overview count
+    /// the same pods of the whole cluster.
     pub fn failing_count(&self) -> usize {
-        self.pods.iter().filter(|p| is_failing(p, self.now)).count()
+        match self.namespace.as_deref() {
+            None => failing_count(&self.pods, self.now),
+            Some(n) => self
+                .pods
+                .iter()
+                .filter(|p| p.namespace == n && is_failing(p, self.now))
+                .count(),
+        }
     }
 }
 
@@ -749,6 +785,10 @@ pub fn reduce(state: &mut KubeState, action: MoreAction) -> Effect<KubeAction> {
         }
         M::SetFailingOnly(on) => {
             state.more.failing_only = on;
+            if on {
+                // A failing pod never runs: Running Only would hide every one of them.
+                state.pod_filter = crate::kube::PodFilter::All;
+            }
             if let Some(id) = state.selected_pod.clone() {
                 if !state.visible_pods().iter().any(|p| p.id() == id) {
                     return Effect::send(KubeAction::SelectPod(None));
@@ -941,7 +981,7 @@ pub fn reduce(state: &mut KubeState, action: MoreAction) -> Effect<KubeAction> {
                 send.send(KubeAction::More(M::ShellOpened(result)));
             })
         }
-        M::ShellOpened(Ok(_)) => toast(state, "Opened a shell in Terminal"),
+        M::ShellOpened(Ok(_)) => toast(state, SHELL_OPENED),
         M::ShellOpened(Err(e)) => {
             let words = if e.message.contains("No terminal program") {
                 format!(
@@ -1076,7 +1116,14 @@ pub fn reduce(state: &mut KubeState, action: MoreAction) -> Effect<KubeAction> {
             let wanted = state.namespace.clone().or(remembered);
             state.namespace = wanted.filter(|ns| r.namespaces.contains(ns));
             state.namespaces = r.namespaces.clone();
-            state.more.resources = Some(r);
+            // A quiet read that brings the same lists changes only the clock (the ages), so the rows are not built again.
+            match state.more.resources.as_mut() {
+                Some(old) if old.same_lists(&r) => old.now = r.now,
+                _ => {
+                    state.more.resources = Some(r);
+                    state.more.revision += 1;
+                }
+            }
             if let Some(id) = state.more.selected.clone() {
                 if !state.resource_ids().contains(&id) {
                     state.more.selected = None;

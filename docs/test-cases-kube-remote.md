@@ -8,15 +8,16 @@ Spec: [spec-kube-remote.md](spec-kube-remote.md). `CASE-KRM-<n>` covers `kube-re
 | Id | Spec | Title | Priority | Test name |
 |---|---|---|---|---|
 | CASE-KRM-01 | kube-remote-S01, S29 | The big list is read once and listed whole; the view keeps its rows until they change and finds a pod by index; a flow scrolls to the end | P0 | `case_krm_01_the_big_list_is_read_once_and_listed_whole`, flow `kube-big-scroll` |
-| CASE-KRM-03 | kube-remote-S03 | Search narrows by name, namespace, node or status, every word must match | P0 | `case_krm_03_search_narrows_by_name_namespace_node_or_status` |
+| CASE-KRM-03 | kube-remote-S03 | Search narrows by name, namespace, node or status, every word must match | P0 | `case_krm_03_search_narrows_by_name_namespace_node_or_status`, `case_krm_03_the_namespace_picker_lists_all_then_every_namespace_and_searches` |
 | CASE-KRM-04 | kube-remote-S04 | A column title sorts; a second press turns the order round | P1 | `case_krm_04_a_column_title_sorts_and_a_second_press_turns_it_round` |
-| CASE-KRM-05 | kube-remote-S05 | Failing pods (CrashLoopBackOff, Error, ImagePullBackOff, Pending over 5 min) are counted and can be shown alone | P0 | `case_krm_05_failing_pods_are_counted_and_filtered` |
-| CASE-KRM-06 | kube-remote-S06 | A quiet reload keeps the list and the selection (the view reloads every 15 s) | P1 | `case_krm_06_a_quiet_reload_keeps_the_list_and_the_selection` |
+| CASE-KRM-05 | kube-remote-S05 | Failing pods (CrashLoopBackOff, Error, ImagePullBackOff, Pending over 5 min) are counted and can be shown alone | P0 | `case_krm_05_failing_pods_are_counted_and_filtered`, `case_krm_05_one_failing_count_for_badge_page_and_overview` |
+| CASE-KRM-06 | kube-remote-S06 | A quiet reload keeps the list and the selection (the view reloads every 15 s) | P1 | `case_krm_06_a_quiet_reload_keeps_the_list_and_the_selection`, `case_krm_06_a_quiet_read_of_the_same_lists_keeps_the_rows_and_every_kind_searches`, `case_krm_06_the_same_target_written_again_keeps_the_selection` |
 | CASE-KRM-07 | kube-remote-S07, S10 | Selecting a pod reads its whole (owner, containers, conditions) and its events | P0 | `case_krm_07_selecting_a_pod_reads_its_whole_and_its_events` |
 | CASE-KRM-08 | kube-remote-S08 | Env from Secrets and ConfigMaps shows by reference, never resolved | P0 | `case_krm_08_a_pod_whole_with_env_by_reference`, `case_krm_08_env_from_secrets_shows_by_reference_only` |
+| CASE-KRM-09 | kube-remote-S09 | A log follow is `kubectl logs -f` of the chosen container, and stopping it ends kubectl | P0 | `case_krm_09_logs_follow_args_and_stop` |
 | CASE-KRM-11 | kube-remote-S11 | YAML without managed fields, read once per pod | P1 | `case_krm_11_yaml_without_managed_fields`, `case_krm_11_the_yaml_tab_reads_the_pod_once` |
-| CASE-KRM-12 | kube-remote-S12 | Exec runs one command and keeps its output and exit code; a shell opens in the system terminal with a quoted line | P0 | `case_krm_12_exec_runs_one_command_and_keeps_its_output`, `case_krm_12_a_shell_line_is_quoted_for_sh` |
-| CASE-KRM-13 | kube-remote-S13 | A pod port is forwarded and opened | P1 | `case_krm_13_a_pod_port_is_forwarded_and_opened` |
+| CASE-KRM-12 | kube-remote-S12 | Exec runs one command and keeps its output and exit code; a shell opens in the system terminal with a quoted line | P0 | `case_krm_12_exec_runs_one_command_and_keeps_its_output`, `case_krm_12_a_shell_line_is_quoted_for_sh`, `case_krm_12_exec_passes_the_command_as_one_word_after_the_separator`, `case_krm_12_open_shell_line_splits_into_the_exact_kubectl_words`, `case_krm_12_terminal_launchers_per_system` |
+| CASE-KRM-13 | kube-remote-S13 | A pod port is forwarded and opened | P1 | `case_krm_13_a_pod_port_is_forwarded_and_opened`, `case_krm_13_pod_port_forward_args_and_stop` |
 | CASE-KRM-14 | kube-remote-S14 | Restart asks first, then deletes the pod so its controller starts a new one | P0 | `case_krm_14_restart_asks_then_deletes_the_pod` |
 | CASE-KRM-15 | kube-remote-S15 | Workloads list each kind with ready of desired | P0 | `case_krm_15_workloads_list_each_kind_with_ready_of_desired` |
 | CASE-KRM-16 | kube-remote-S16 | Scale a Deployment; the list is read again | P0 | `case_krm_16_scale_a_deployment` |

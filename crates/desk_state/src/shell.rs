@@ -474,14 +474,14 @@ pub enum DockerChip {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Badges {
     pub unhealthy_containers: u32,
-    pub pods_not_running: u32,
+    pub pods_failing: u32,
 }
 
 impl Badges {
     pub fn of(&self, page: ShellPage) -> u32 {
         match page {
             ShellPage::Containers => self.unhealthy_containers,
-            ShellPage::Pods => self.pods_not_running,
+            ShellPage::Pods => self.pods_failing,
             _ => 0,
         }
     }
@@ -1733,10 +1733,9 @@ fn load_badges(state: &ShellState) -> Effect<ShellAction> {
         }
         if kube {
             if let Ok(pods) = deps.clients.kube.pods(&target, None).await {
-                badges.pods_not_running = pods
-                    .iter()
-                    .filter(|p| p.phase != "Running" || p.ready < p.total)
-                    .count() as u32;
+                // One meaning of failing for the badge, the Pods page's Failing button and the Overview's health (kube-remote-S05).
+                let now = desk_model::Timestamp::from(deps.date.now());
+                badges.pods_failing = crate::kube_more::failing_count(&pods, now) as u32;
             }
         }
         send.send(ShellAction::BadgesLoaded(badges));

@@ -265,10 +265,7 @@ fn case_krm_12_exec_runs_one_command_and_keeps_its_output() {
     assert!(out.stderr.contains("not found"));
     // A shell in the system terminal: the fake world opens nothing and says what it would run.
     more(&mut s, MoreAction::OpenShellTapped);
-    assert_eq!(
-        s.state().toast.as_deref(),
-        Some("Opened a shell in Terminal")
-    );
+    assert_eq!(s.state().toast.as_deref(), Some(SHELL_OPENED));
     done(s);
 }
 
@@ -629,4 +626,154 @@ fn case_krm_26_a_colima_machine_with_kubernetes_has_the_same_health() {
     );
     let h = st.health.unwrap().unwrap();
     assert!(h.nodes >= 1 && h.pods > 0);
+}
+
+/// One meaning of failing (kube-remote-S05): the sidebar's Pods badge, the Pods page's Failing button with every namespace on show and
+/// the Overview's health card count the same pods; picked namespace, the button counts that namespace's failing pods, which Failing
+/// Only then lists. A running pod with a container not ready yet is not failing; CrashLoopBackOff, Error, ImagePullBackOff and a pod
+/// pending for more than five minutes are.
+#[test]
+fn case_krm_05_one_failing_count_for_badge_page_and_overview() {
+    use desk_state::shell::{ShellAction, ShellPage, ShellState};
+    let w = desk_fakes::World::load("k8s-big")
+        .unwrap()
+        .with_delay(Duration::ZERO);
+    let clients = w.clients();
+    let now = Timestamp::from(date().now());
+    // The page.
+    let mut s = page(Section::Pods);
+    let on_page = s.state().failing_count();
+    // The Overview.
+    let h =
+        futures_lite::future::block_on(read_health(clients.kube.as_ref(), &big(), now)).unwrap();
+    assert_eq!(h.failing_count, on_page, "Overview and page");
+    // The sidebar: the shell of the cluster's connection reads its badges.
+    let deps = Deps::test()
+        .with_clients(clients.clone())
+        .with_test_clock()
+        .with_date(date())
+        .with_navigator(Default::default());
+    let conn = desk_state::shell::ConnId::Target(big());
+    let shell = ShellState::default().locked_to(conn);
+    let mut sh = TcaStore::with_reducer(
+        desk_state::app::RootState {
+            shell,
+            ..Default::default()
+        },
+        desk_state::app::root_reducer(),
+        deps,
+    );
+    sh.exhaustivity(Exhaustivity::Off);
+    sh.send(
+        desk_state::app::RootAction::Shell(ShellAction::Load),
+        |_| {},
+    );
+    sh.skip_received();
+    assert_eq!(
+        sh.state().shell.badge(ShellPage::Pods) as usize,
+        on_page,
+        "badge and page"
+    );
+    sh.skip_in_flight();
+    // In one namespace the button counts that namespace, and Failing Only lists exactly those.
+    let ns = s
+        .state()
+        .pods
+        .iter()
+        .find(|p| is_failing(p, now))
+        .unwrap()
+        .namespace
+        .clone();
+    send(&mut s, KubeAction::SetNamespace(Some(ns.clone())));
+    let in_ns = s.state().failing_count();
+    assert!(in_ns > 0 && in_ns < on_page);
+    send(&mut s, KubeAction::SetPodFilter(PodFilter::Running));
+    more(&mut s, MoreAction::SetFailingOnly(true));
+    assert_eq!(
+        s.state().pod_filter,
+        PodFilter::All,
+        "Failing Only shows every phase"
+    );
+    assert_eq!(s.state().listed_pods().len(), in_ns);
+    // The words of the definition.
+    let base = s.state().listed_pods()[0].clone();
+    let with = |phase: &str, ready: u32, age: u64| Pod {
+        phase: phase.into(),
+        ready,
+        total: 2,
+        created: now - Duration::from_secs(age),
+        ..base.clone()
+    };
+    assert!(
+        !is_failing(&with("Running", 1, 3600), now),
+        "running, not ready yet"
+    );
+    assert!(is_failing(&with("CrashLoopBackOff", 0, 60), now));
+    assert!(is_failing(&with("Error", 0, 60), now));
+    assert!(is_failing(&with("ImagePullBackOff", 0, 60), now));
+    assert!(!is_failing(&with("Pending", 0, 299), now));
+    assert!(is_failing(&with("Pending", 0, 301), now));
+    assert!(!is_failing(&with("Succeeded", 0, 301), now));
+    done(s);
+}
+
+/// kube-remote-S01, S06 on the other kinds: a quiet read that brings the same lists changes only the clock, so the page keeps its rows
+/// (the revision stays); every kind page has a search, Services too.
+#[test]
+fn case_krm_06_a_quiet_read_of_the_same_lists_keeps_the_rows_and_every_kind_searches() {
+    for section in [
+        Section::Workloads,
+        Section::Ingresses,
+        Section::ConfigMaps,
+        Section::Secrets,
+        Section::Nodes,
+        Section::Events,
+    ] {
+        let mut s = page(section);
+        let before = s.state().more.revision;
+        assert!(before > 0, "{section:?} read");
+        let ids = s.state().resource_ids();
+        assert!(!ids.is_empty(), "{section:?} lists something");
+        send(&mut s, KubeAction::ReloadQuietly);
+        assert_eq!(
+            s.state().more.revision,
+            before,
+            "{section:?}: the same lists"
+        );
+        assert_eq!(s.state().resource_ids(), ids);
+        // The search narrows the list to rows that have the words.
+        more(&mut s, MoreAction::SetFilter("zz-no-such-thing".into()));
+        assert!(s.state().resource_ids().is_empty(), "{section:?} search");
+        done(s);
+    }
+    let mut s = page(Section::Services);
+    let all = s.state().visible_services().len();
+    assert!(all > 1);
+    let first = s.state().visible_services()[0].name.clone();
+    more(&mut s, MoreAction::SetFilter(first.clone()));
+    let found = s.state().visible_services();
+    assert!(!found.is_empty() && found.len() < all);
+    assert!(found
+        .iter()
+        .all(|v| v.name.contains(&first) || v.namespace.contains(&first)));
+    done(s);
+}
+
+/// kube-remote-S06: the shell writing the same target again (it picks it once more as its lists come in) is no change: the pod picked
+/// stays picked and the list does not go back to loading; another target still resets the page.
+#[test]
+fn case_krm_06_the_same_target_written_again_keeps_the_selection() {
+    let mut s = page(Section::Pods);
+    let id = s.state().pods[0].id();
+    send(&mut s, KubeAction::SelectPod(Some(id.clone())));
+    s.state().target.set(Some(big()));
+    s.skip_received();
+    assert_eq!(s.state().selected_pod.as_deref(), Some(id.as_str()));
+    assert_eq!(s.state().load, Load::Loaded);
+    s.state()
+        .target
+        .set(Some(TargetId::kube(DEFAULT_KUBECONFIG, "other")));
+    s.skip_received();
+    assert_eq!(s.state().selected_pod, None, "another target resets");
+    done(s);
 }

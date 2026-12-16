@@ -350,25 +350,98 @@ fn run_process(
     }
 }
 
-/// Opens the person's terminal program on `command` (with `env` for it) and returns at once: the shell of a pod (R07, kube-remote-S11).
-/// The script it runs is written to a private temporary file (0700) that removes itself.
-pub fn open_in_terminal(
-    command: &str,
-    env: &std::collections::BTreeMap<String, String>,
-) -> DeskResult<()> {
-    let dir = std::env::temp_dir().join(format!("colima-desk-shell-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).map_err(|e| {
-        DeskError::new(
-            ErrorCode::CommandFailed,
-            format!("No temporary folder: {e}"),
-        )
-    })?;
+/// The ways to open a terminal window that runs `sh <script>`, in the order they are tried, on `os` (`std::env::consts::OS`):
+/// on a Mac, Terminal through `open -a Terminal` and, should that fail, through AppleScript; elsewhere `$TERMINAL` when it is set, then
+/// the usual terminal programs that `exists` finds (`x-terminal-emulator`, GNOME Terminal, Konsole...). Pure, for tests.
+pub fn terminal_launchers(
+    os: &str,
+    script: &str,
+    terminal_env: Option<&str>,
+    exists: impl Fn(&str) -> bool,
+) -> Vec<(String, Vec<String>)> {
+    let owned = |v: &[&str]| v.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+    if os == "macos" {
+        // AppleScript gets the script as one quoted word for `sh` inside a quoted AppleScript string.
+        let word = format!("'{}'", script.replace('\'', "'\\''"));
+        let line = format!("sh {word}")
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"");
+        return vec![
+            ("open".into(), owned(&["-a", "Terminal", script])),
+            (
+                "osascript".into(),
+                vec![
+                    "-e".into(),
+                    "tell application \"Terminal\"".into(),
+                    "-e".into(),
+                    "activate".into(),
+                    "-e".into(),
+                    format!("do script \"{line}\""),
+                    "-e".into(),
+                    "end tell".into(),
+                ],
+            ),
+        ];
+    }
+    let mut out = vec![];
+    if let Some(t) = terminal_env.map(str::trim).filter(|t| !t.is_empty()) {
+        if exists(t) {
+            out.push((t.to_string(), owned(&["-e", "sh", script])));
+        }
+    }
+    for (name, flags) in TERMINALS {
+        if exists(name) && !out.iter().any(|(p, _)| p == name) {
+            let mut args = owned(flags);
+            args.extend(["sh".to_string(), script.to_string()]);
+            out.push((name.to_string(), args));
+        }
+    }
+    out
+}
+
+/// A folder of our own for the scripts of terminal windows: made new (never one that was there, so no one else can have put a file in
+/// it), readable by us only.
+fn private_script_dir(prefix: &str) -> DeskResult<PathBuf> {
+    let base = std::env::temp_dir();
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    let script = dir.join(format!("shell-{stamp}.sh"));
-    let mut text = String::from("#!/bin/sh\nrm -f \"$0\"\n");
+    for attempt in 0..16u32 {
+        let dir = base.join(format!("{prefix}-{}-{stamp}-{attempt}", std::process::id()));
+        let mut builder = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        match builder.create(&dir) {
+            Ok(()) => return Ok(dir),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => {
+                return Err(DeskError::new(
+                    ErrorCode::CommandFailed,
+                    format!("No temporary folder: {e}"),
+                ))
+            }
+        }
+    }
+    Err(DeskError::new(
+        ErrorCode::CommandFailed,
+        "No temporary folder",
+    ))
+}
+
+/// Opens the person's terminal on `command` (a line for `sh`), with the PATH, KUBECONFIG and HOME of `env`. The script removes itself
+/// as it starts.
+pub fn open_in_terminal(
+    command: &str,
+    env: &std::collections::BTreeMap<String, String>,
+) -> DeskResult<()> {
+    let dir = private_script_dir("colima-desk-shell")?;
+    let script = dir.join("shell.sh");
+    let mut text =
+        String::from("#!/bin/sh\nrm -f \"$0\"\nrmdir \"$(dirname \"$0\")\" 2>/dev/null\n");
     for key in ["PATH", "KUBECONFIG", "HOME"] {
         if let Some(v) = env.get(key) {
             text.push_str(&format!("export {key}='{}'\n", v.replace('\'', "'\\''")));
@@ -382,25 +455,39 @@ pub fn open_in_terminal(
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700));
     }
-    let launched = if std::env::consts::OS == "macos" {
-        Command::new("open")
-            .args(["-a", "Terminal"])
-            .arg(&script)
-            .spawn()
-            .is_ok()
-    } else {
-        TERMINALS.iter().any(|(name, flags)| {
-            find_program(name).is_some()
-                && Command::new(name)
-                    .args(*flags)
-                    .arg("sh")
-                    .arg(&script)
-                    .spawn()
-                    .is_ok()
-        })
-    };
+    let script_text = script.display().to_string();
+    let terminal = std::env::var("TERMINAL").ok();
+    let launchers = terminal_launchers(
+        std::env::consts::OS,
+        &script_text,
+        terminal.as_deref(),
+        |name| find_program(name).is_some(),
+    );
+    let mac = std::env::consts::OS == "macos";
+    let launched = launchers.iter().any(|(program, args)| {
+        let mut c = Command::new(program);
+        c.args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        if mac {
+            // `open` and `osascript` hand the window to Terminal and end: their status says whether it worked.
+            c.status().is_ok_and(|s| s.success())
+        } else {
+            match c.spawn() {
+                Ok(mut child) => {
+                    // The terminal lives on its own; a thread reaps it when it ends.
+                    std::thread::spawn(move || {
+                        let _ = child.wait();
+                    });
+                    true
+                }
+                Err(_) => false,
+            }
+        }
+    });
     if !launched {
-        let _ = std::fs::remove_file(&script);
+        let _ = std::fs::remove_dir_all(&dir);
         return Err(DeskError::new(
             ErrorCode::CommandFailed,
             "No terminal program was found to open.",

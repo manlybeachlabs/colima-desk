@@ -28,14 +28,6 @@ pub fn shape_of(shape: PodShape) -> StatusShape {
     }
 }
 
-pub fn service_rows(state: &KubeState) -> Vec<TableRow> {
-    state
-        .visible_services()
-        .iter()
-        .map(|s| TableRow::new(s.id()))
-        .collect()
-}
-
 /// A name over a quiet line, in the 48 pt row.
 fn two_lines(
     window: &Window,
@@ -76,10 +68,12 @@ fn two_lines(
         .into_any_element()
 }
 
-/// The mark of a status is 10 points wide and its gap 8; this is what the column keeps beyond the word.
-const STATUS_MARK_ROOM: f32 = 22.0;
+/// A status word in a row is drawn in this style (`StatusSize::Row`): it is measured in it too, or a long word runs into the next column.
+const STATUS_TEXT: TextStyle = TextStyle::BodyMedium;
+/// The mark of a status in a row is 14 points wide and its gap 8, and 12 more part the word from the next column: what the column keeps beyond the word.
+const STATUS_MARK_ROOM: f32 = 34.0;
 /// The status column is never narrower than this ("Pending") nor wider than this.
-const STATUS_COLUMN_RANGE: (f32, f32) = (84.0, 190.0);
+const STATUS_COLUMN_RANGE: (f32, f32) = (96.0, 200.0);
 /// The width of the age column ("196d").
 const AGE_COLUMN: f32 = 30.0;
 /// What of the list's width the margins, the card and the gaps take.
@@ -89,7 +83,7 @@ const LIST_MARGINS: f32 = 96.0;
 /// `Running` pods leaves the room to the names): the word's width and the room of its mark.
 fn status_column(window: &Window, words: impl Iterator<Item = String>) -> f32 {
     let widest = words
-        .map(|w| castle_kit::text_fit::text_width(window, &w, TextStyle::Body))
+        .map(|w| castle_kit::text_fit::text_width(window, &w, STATUS_TEXT))
         .fold(0.0_f32, f32::max);
     (widest + STATUS_MARK_ROOM)
         .ceil()
@@ -221,15 +215,26 @@ pub fn pods_table(page: &KubePage, window: &Window, _cx: &mut Context<KubePage>)
     let now = state.now;
     let finished_count = memo.finished;
     let wide = state.pod_detail().is_none();
-    let status_width = memo.status_width;
+    // Beside a pod's detail the status column gives way too (its word is cut in the middle), so the age stays in the list.
+    let status_width = if wide {
+        memo.status_width
+    } else {
+        memo.status_width.min(NARROW_STATUS)
+    };
     let status_budget = status_width - STATUS_MARK_ROOM;
     let list = if wide {
         page.width.get().max(castle_kit::list_detail::list_width())
     } else {
-        NARROW_LIST
+        page.list_beside.get()
     };
+    // In a small window the Node column gives way (the pod's detail says it), so a pod's name is not cut to a few letters.
+    let with_node = wide && list >= NODE_FROM;
     let fixed = if wide {
-        status_width + READY_COLUMN + RESTARTS_COLUMN + AGE_WIDE + NODE_COLUMN
+        status_width
+            + READY_COLUMN
+            + RESTARTS_COLUMN
+            + AGE_WIDE
+            + if with_node { NODE_COLUMN } else { 0.0 }
     } else {
         status_width + AGE_COLUMN
     };
@@ -265,9 +270,10 @@ pub fn pods_table(page: &KubePage, window: &Window, _cx: &mut Context<KubePage>)
             .width(if wide { AGE_WIDE } else { AGE_COLUMN })
             .sortable(true)
             .resizable(false)
-            .align(if wide { Align::Start } else { Align::End }),
+            // Centred between Restarts (right-aligned) and Node (left-aligned), so their titles and figures never touch.
+            .align(if wide { Align::Center } else { Align::End }),
     );
-    if wide {
+    if with_node {
         columns.push(
             Column::new("node", "Node")
                 .width(NODE_COLUMN)
@@ -301,7 +307,7 @@ pub fn pods_table(page: &KubePage, window: &Window, _cx: &mut Context<KubePage>)
                     let word = castle_kit::text_fit::fit_middle(
                         window,
                         &s.word,
-                        TextStyle::Body,
+                        STATUS_TEXT,
                         status_budget,
                     );
                     let _ = is_failing;
@@ -359,14 +365,62 @@ const READY_COLUMN: f32 = 56.0;
 const RESTARTS_COLUMN: f32 = 72.0;
 const AGE_WIDE: f32 = 60.0;
 const NODE_COLUMN: f32 = 150.0;
+/// The status column beside a pod's detail is never wider than this.
+const NARROW_STATUS: f32 = 104.0;
+/// The list is this wide at least before it shows the Node column.
+const NODE_FROM: f32 = 820.0;
+
+/// The rows of Services, made again only when the services read, the namespace or the search change (kube-remote-S01).
+pub struct ServicesMemo {
+    source: Vec<desk_model::KubeService>,
+    namespace: Option<String>,
+    filter: String,
+    pub services: Rc<Vec<desk_model::KubeService>>,
+    pub index: Rc<HashMap<String, usize>>,
+    pub rows: Rc<[TableRow]>,
+}
+
+pub fn services_memo(page: &KubePage) -> Rc<ServicesMemo> {
+    let state = &page.state;
+    if let Some(m) = page.services_memo.borrow().as_ref() {
+        if m.namespace == state.namespace
+            && m.filter == state.more.filter
+            && m.source == state.services
+        {
+            return m.clone();
+        }
+    }
+    let services = state.visible_services();
+    let index = services
+        .iter()
+        .enumerate()
+        .map(|(i, s)| (s.id(), i))
+        .collect::<HashMap<_, _>>();
+    let rows: Rc<[TableRow]> = services
+        .iter()
+        .map(|s| TableRow::new(s.id()))
+        .collect::<Vec<_>>()
+        .into();
+    let memo = Rc::new(ServicesMemo {
+        source: state.services.clone(),
+        namespace: state.namespace.clone(),
+        filter: state.more.filter.clone(),
+        services: Rc::new(services),
+        index: Rc::new(index),
+        rows,
+    });
+    *page.services_memo.borrow_mut() = Some(memo.clone());
+    memo
+}
 
 /// The services table.
 pub fn services_table(page: &KubePage, cx: &mut Context<KubePage>) -> Table {
     let state = &page.state;
-    let services = Rc::new(state.visible_services());
+    let memo = services_memo(page);
+    let (services, index) = (memo.services.clone(), memo.index.clone());
     let namespace = state.namespace.clone();
     let view: WeakEntity<KubePage> = cx.entity().downgrade();
-    let rows: Rc<[TableRow]> = service_rows(state).into();
+    let rows: Rc<[TableRow]> = memo.rows.clone();
     Table::new("services-table", &page.table)
         .columns([
             Column::new("name", "Name")
@@ -383,7 +437,7 @@ pub fn services_table(page: &KubePage, cx: &mut Context<KubePage>) -> Table {
         .header(false)
         .row_height(47.0)
         .cell(move |key, column, window: &mut Window, cx| {
-            let Some(service) = services.iter().find(|s| s.id() == key) else {
+            let Some(service) = index.get(key).and_then(|i| services.get(*i)) else {
                 return div().into_any_element();
             };
             if column == "name" {

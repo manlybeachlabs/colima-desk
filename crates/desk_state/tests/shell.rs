@@ -17,6 +17,13 @@ use desk_state::{Deps, Exhaustivity, PresentationAction, Presents, Shared, TcaSt
 use futures_lite::future::block_on;
 use std::time::Duration;
 
+/// The date of the fake worlds: 2026-12-01 09:00 UTC.
+fn world_date() -> std::sync::Arc<dyn desk_state::DateClient> {
+    std::sync::Arc::new(desk_state::ConstantDate(
+        std::time::UNIX_EPOCH + Duration::from_secs(1_796_115_600),
+    ))
+}
+
 /// The root's store, spoken to in the shell's actions and states.
 struct Store(TcaStore<RootState, RootAction>);
 
@@ -82,6 +89,7 @@ fn new_store(world: &str) -> (Store, DeskClients) {
     let deps = Deps::test()
         .with_clients(clients.clone())
         .with_test_clock()
+        .with_date(world_date())
         .with_navigator(Default::default());
     (Store::new(deps), clients)
 }
@@ -99,12 +107,9 @@ fn expected_badges(clients: &DeskClients, state: &ShellState) -> Badges {
                 .unwrap_or(0);
         }
         if state.capabilities().is_some_and(|c| c.kubernetes) || state.picked_machine().is_some() {
-            b.pods_not_running = block_on(clients.kube.pods(&t, None))
-                .map(|l| {
-                    l.iter()
-                        .filter(|p| p.phase != "Running" || p.ready < p.total)
-                        .count() as u32
-                })
+            let now = Timestamp::from(world_date().now());
+            b.pods_failing = block_on(clients.kube.pods(&t, None))
+                .map(|l| desk_state::kube_more::failing_count(&l, now) as u32)
                 .unwrap_or(0);
         }
     }
@@ -152,6 +157,7 @@ fn opened_on(world: &str, conn: ConnId) -> (Store, DeskClients) {
     let deps = Deps::test()
         .with_clients(clients.clone())
         .with_test_clock()
+        .with_date(world_date())
         .with_navigator(Default::default());
     let mut root = RootState::default();
     root.shell = root.shell.locked_to(conn);
@@ -325,6 +331,7 @@ fn case_shell_64_loading_failing_and_empty_target_lists_have_a_state() {
         Deps::test()
             .with_clients(clients("busy-20"))
             .with_test_clock()
+            .with_date(world_date())
             .with_navigator(Default::default()),
     );
     assert_eq!(store.state().load, TargetsLoad::Loading);
@@ -351,7 +358,8 @@ fn case_shell_64_loading_failing_and_empty_target_lists_have_a_state() {
     let mut store = Store::new(
         Deps::test()
             .with_clients(clients("empty"))
-            .with_test_clock(),
+            .with_test_clock()
+            .with_date(world_date()),
     );
     store.send(ShellAction::Loaded(Ok(vec![])), |s| {
         s.load = TargetsLoad::Loaded
@@ -461,15 +469,16 @@ fn case_shell_14_the_machines_badge_counts_the_machines_in_error() {
 }
 
 #[test]
-fn case_shell_15_the_pods_badge_counts_pods_not_running_and_ready() {
+fn case_shell_15_the_pods_badge_counts_failing_pods() {
     let (store, clients) = opened("k8s-on");
     let t = store.state().target_id().unwrap();
-    let down = block_on(clients.kube.pods(&t, None))
+    let now = Timestamp::from(world_date().now());
+    let failing = block_on(clients.kube.pods(&t, None))
         .unwrap_or_default()
         .iter()
-        .filter(|p| p.phase != "Running" || p.ready < p.total)
+        .filter(|p| desk_state::kube_more::is_failing(p, now))
         .count() as u32;
-    assert_eq!(store.state().badge(ShellPage::Pods), down);
+    assert_eq!(store.state().badge(ShellPage::Pods), failing);
 }
 
 #[test]

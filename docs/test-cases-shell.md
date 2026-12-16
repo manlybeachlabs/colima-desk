@@ -20,7 +20,7 @@ Folders: FeatureShellTests
 | CASE-SHELL-12 | shell-S12 | Failed list, Try Again | P1 | `CASE_SHELL_12_retry` |
 | CASE-SHELL-13 | shell-S13 | Unhealthy containers badge | P1 | `CASE_SHELL_13_containersBadge`, `case_shell_13_the_containers_badge_counts_the_unhealthy_containers` |
 | CASE-SHELL-14 | shell-S14 | Machines in error badge | P2 | `CASE_SHELL_14_machinesBadge`, `case_shell_14_the_machines_badge_counts_the_machines_in_error` |
-| CASE-SHELL-15 | shell-S15 | Pods not running badge | P2 | `CASE_SHELL_15_podsBadge`, `case_shell_15_the_pods_badge_counts_pods_not_running_and_ready` |
+| CASE-SHELL-15 | shell-S15 | Pods badge: failing pods (one meaning with the Pods page and the Overview) | P2 | `CASE_SHELL_15_podsBadge`, `case_shell_15_the_pods_badge_counts_failing_pods` |
 | CASE-SHELL-16 | shell-S16 | Navigation request with a machine | P0 | `CASE_SHELL_16_navigate`, `case_shell_16_a_page_jump_through_the_navigator_shows_the_page_and_the_target` |
 | CASE-SHELL-17 | shell-S17 | Navigation to services | P2 | `CASE_SHELL_17_services` |
 | CASE-SHELL-18 | shell-S18 | Operations reload the machines | P1 | `CASE_SHELL_18_operationsReload` |

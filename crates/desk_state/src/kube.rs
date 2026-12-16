@@ -668,9 +668,15 @@ impl KubeState {
     }
 
     pub fn visible_services(&self) -> Vec<KubeService> {
+        // The search above the list (the other kinds' filter): every word in the name, the namespace or the type.
+        let words = crate::kube_more::search_words(&self.more.filter);
         self.services
             .iter()
             .filter(|s| self.namespace.as_deref().is_none_or(|n| s.namespace == n))
+            .filter(|s| {
+                let hay = format!("{} {} {}", s.name, s.namespace, s.kind).to_lowercase();
+                words.iter().all(|w| hay.contains(w.as_str()))
+            })
             .cloned()
             .collect()
     }
@@ -968,6 +974,21 @@ fn show_toast(state: &mut KubeState, text: impl Into<String>) -> Effect<KubeActi
 }
 
 /// Resolves the picked target to its cluster.
+/// The window's target as it changes. A write of the value it already has (the shell picks the same target again as its lists come
+/// in) is no change: the page keeps its selection and its lists, with no loading screen.
+fn watch_target(target: &Shared<Option<TargetId>>) -> Effect<KubeAction> {
+    let changes = target.changes();
+    let mut last = target.get();
+    Effect::run_with("target changed", move |_deps, send| async move {
+        while let Ok(now) = changes.recv().await {
+            if now != last {
+                last = now.clone();
+                send.send(KubeAction::TargetChanged(now));
+            }
+        }
+    })
+}
+
 fn resolve(state: &mut KubeState) -> Effect<KubeAction> {
     state.cluster = ClusterState::Unknown;
     state.load = Load::Idle;
@@ -1262,8 +1283,7 @@ fn logic(state: &mut KubeState, action: KubeAction) -> Effect<KubeAction> {
             }
             let target = state.target.clone();
             Effect::merge([
-                Effect::observe_shared("target changed", &target, A::TargetChanged)
-                    .cancellable(CancelID::Watch, true),
+                watch_target(&target).cancellable(CancelID::Watch, true),
                 ticker(),
                 resolve(state),
             ])
@@ -1308,6 +1328,7 @@ fn logic(state: &mut KubeState, action: KubeAction) -> Effect<KubeAction> {
             state.namespaces.clear();
             state.more = crate::kube_more::MoreState {
                 workload_kind: state.more.workload_kind,
+                revision: state.more.revision,
                 ..Default::default()
             };
             let _ = target;
