@@ -40,14 +40,13 @@ pub fn compact_width() -> f32 {
 /// The most the picker's label takes in the head (its name is cut with an ellipsis after that).
 pub const PICKER_MAX: f32 = 132.0;
 
-/// The width of the picker's label: "› default ⌄" with the state when the machine does not run, at most [`PICKER_MAX`].
+/// The width of the picker's label: "› default ⌄" (with the state dot when the machine does not run), at most [`PICKER_MAX`]. The
+/// state's words are never in the label (a narrow head cut them, "default · Docker…"): the open head puts them on their own line
+/// under it, the folded head in the picker's tooltip (shell-S85).
 pub fn picker_width(shell: &Shell, window: &mut Window) -> Option<f32> {
     let (name, _, note) = super::toolbar::engine_words(shell)?;
-    let shown = match note {
-        Some(n) => format!("{name} · {n}"),
-        None => name,
-    };
-    Some((text_width(window, &shown, TextStyle::Caption) + 38.0).min(PICKER_MAX))
+    let dot = if note.is_some() { 9.0 } else { 0.0 };
+    Some((text_width(window, &name, TextStyle::Caption) + 38.0 + dot).min(PICKER_MAX))
 }
 
 /// The compact head's width in this window: the head, then the picker when Colima's window has one (ia-S41).
@@ -67,10 +66,12 @@ pub fn picker(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Op
     let (name, tone, note) = super::toolbar::engine_words(shell)?;
     let id = "toolbar-engine";
     let open = shell.root.shell.chip_open();
+    // The test text keeps the state's words; the label shows the name only (the state is on its own line, or in the tooltip).
     let shown = match &note {
         Some(n) => format!("{name} · {n}"),
         None => name.clone(),
     };
+    let tip = note.clone();
     let el = div()
         .id(ElementId::from(id))
         .relative()
@@ -102,7 +103,7 @@ pub fn picker(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Op
                 .min_w_0()
                 .truncate()
                 .text_color(theme.color(&color::TEXT2))
-                .child(shown.clone()),
+                .child(name.clone()),
         )
         .child(
             icon(
@@ -113,6 +114,9 @@ pub fn picker(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Op
             .point(8.0)
             .weight(Weight::Bold),
         )
+        .when_some(tip, |d, t| {
+            d.tooltip(castle_kit::tooltip::Tooltip::text(format!("{name} · {t}")))
+        })
         .on_click(cx.listener(|s, _, _, cx| s.act(ShellAction::PickerTapped, cx)));
     let el = with_focus_ring(el, id, 4.0, false, false, &theme, window, cx);
     let el = act_on_enter(
@@ -191,10 +195,20 @@ pub fn head(
     let icon_only = compact && compact_width() < COMPACT_WIDTH;
     let picker = picker(shell, window, cx);
     let has_picker = picker.is_some();
-    let line_text = match super::toolbar::engine_words(shell) {
+    let words = super::toolbar::engine_words(shell);
+    let line_text = match &words {
         Some((name, _, _)) => format!("› {name}"),
         None => row.line.clone(),
     };
+    // The machine's state when it does not run ("Docker not answering", "stopped"): its own line under the picker in the open head,
+    // whole at the sidebar's width (shell-S85).
+    let state_line = words
+        .as_ref()
+        .and_then(|(_, tone, note)| {
+            note.clone()
+                .map(|n| (n, matches!(tone, Tone::Orange | Tone::Red)))
+        })
+        .filter(|_| !compact);
     let text = format!("{} · {}", row.name, line_text);
     let width = if compact {
         compact_width_of(shell, window)
@@ -271,6 +285,17 @@ pub fn head(
                             .child(p)
                             .test_id("shell.connection-line")
                             .text(line_text.clone()),
+                    )
+                })
+                .when_some(state_line, |d, (words, warn)| {
+                    d.child(
+                        text_style(div(), TextStyle::Caption)
+                            .flex_none()
+                            .whitespace_nowrap()
+                            .text_color(words_color(&theme, warn))
+                            .child(words.clone())
+                            .test_id("shell.connection-state")
+                            .text(words),
                     )
                 }),
         )

@@ -144,4 +144,10 @@ Feature: A stronger cluster Overview (R07-3)
 
   Scenario: kube-remote-S30 The sidebar
     Then the Kubernetes group lists Workloads, Pods, Services, Ingresses, ConfigMaps, Secrets, Nodes and Events
+
+  Scenario: kube-remote-S31 The Overview's headline follows what the cluster's lists answer (rc1 self-test E)
+    Given a cluster connection whose test answered, but whose lists fail (the kubeconfig has no context of that name, a refusal)
+    Then Overview's headline says "sbase-dev cannot be read" with an orange dot, never "sbase-dev answers" with a green one
+    And no counts show (no "…" that never fills), and the reason stays as the line under the cards
+    And a read that answers again (Refresh) says "sbase-dev answers" with a green dot and shows the counts
 ```

@@ -9,7 +9,8 @@
 //! those hosts and puts a `ssh` on PATH that is the fake one; `ok` mode reaches a fake engine (the world's connection `remote`), any other
 //! mode (`host-key-unknown`, `auth-failed`, ...) fails the way a real one does.
 //!
-//! `connections` is a list of saved connections to start with (the JSON of `connections.json`).
+//! `connections` is a list of saved connections to start with (the JSON of `connections.json`; `$XRUN_DIR` in it is the private folder),
+//! and `files` more files to write in the private folder (`{"kube/sbase.yaml": "<text>"}`).
 //!
 //! The fake tools are found next to the app binary (the same cargo `target` folder), or in `DESK_FAKES_DIR`.
 
@@ -128,11 +129,29 @@ impl Live {
             )
             .map_err(|e| e.to_string())?;
         }
+        // `files`: more files in the private folder (`{"kube/other.yaml": "<text>"}`), for a kubeconfig of a saved connection.
+        if let Some(files) = launch.get("files").and_then(|f| f.as_object()) {
+            for (name, body) in files {
+                if name.starts_with('/') || name.contains("..") {
+                    return Err(format!(
+                        "files: {name} must be a path inside the run's folder"
+                    ));
+                }
+                let path = dir.join(name);
+                if let Some(parent) = path.parent() {
+                    std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                }
+                std::fs::write(&path, body.as_str().unwrap_or_default())
+                    .map_err(|e| format!("{}: {e}", path.display()))?;
+            }
+        }
         // `connections`: saved connections to start with (the same JSON as in `connections.json`), so the page has rows and its toolbar.
+        // `$XRUN_DIR` in them is the run's private folder (a kubeconfig written by `files`).
         if let Some(list) = launch.get("connections").filter(|c| c.is_array()) {
-            let file = serde_json::json!({"version": 1, "connections": list});
-            std::fs::write(dir.join("config/connections.json"), file.to_string())
-                .map_err(|e| e.to_string())?;
+            let file = serde_json::json!({"version": 1, "connections": list})
+                .to_string()
+                .replace("$XRUN_DIR", &dir.display().to_string());
+            std::fs::write(dir.join("config/connections.json"), file).map_err(|e| e.to_string())?;
         }
         if let Some(ssh) = launch.get("ssh") {
             let hosts: Vec<&str> = ssh
@@ -211,6 +230,43 @@ impl Live {
             removed: vec!["DOCKER_HOST", "DOCKER_CONTEXT", "SSH_AUTH_SOCK"],
             children,
         })
+    }
+}
+
+impl Live {
+    /// `{"killDockerd": "default"}`: the fake dockerd of that machine of this run dies (SIGKILL, by the pid file in the run's own
+    /// `COLIMA_HOME`): Docker in a running machine that stops answering. Nothing outside the run's folder is touched.
+    pub fn kill_dockerd(&self, machine: &str) -> Result<(), String> {
+        if machine.is_empty() || machine.contains('/') || machine.contains("..") {
+            return Err(format!(
+                "killDockerd needs a machine name, not \"{machine}\""
+            ));
+        }
+        let file = self.dir.join("colima").join(machine).join("dockerd.pid");
+        let pid = std::fs::read_to_string(&file)
+            .ok()
+            .and_then(|t| t.trim().parse::<u32>().ok())
+            .ok_or_else(|| format!("no dockerd pid in {}", file.display()))?;
+        // Only a fake-dockerd of this run's folder.
+        let cmdline = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
+        let cmdline = String::from_utf8_lossy(&cmdline).replace('\0', " ");
+        if !cmdline.contains("fake-dockerd") {
+            return Err(format!(
+                "the pid {pid} of {} is not a fake-dockerd ({cmdline})",
+                file.display()
+            ));
+        }
+        let ok = Command::new("kill")
+            .args(["-KILL", &pid.to_string()])
+            .stderr(Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if ok {
+            Ok(())
+        } else {
+            Err(format!("kill {pid} failed"))
+        }
     }
 }
 

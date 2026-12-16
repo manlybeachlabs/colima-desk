@@ -141,7 +141,8 @@ impl OverviewView {
         let s = &self.state;
         let headline = s.headline();
         let facts = s.facts().join(" · ");
-        let tone = if s.needs_sign_in() || s.engine_down.is_some() {
+        let cluster_failed = s.kind() == Some(OverviewKind::Cluster) && s.kube_failed;
+        let tone = if s.needs_sign_in() || s.engine_down.is_some() || cluster_failed {
             Tone::Orange
         } else if s.reachable() {
             Tone::Green
@@ -149,7 +150,36 @@ impl OverviewView {
             Tone::Gray
         };
         let mut buttons = div().flex().items_center().gap(px(8.0)).flex_none();
-        if s.kind() == Some(OverviewKind::Colima) && s.machine.is_some() {
+        // Docker in the running machine does not answer (containers-list-S64, S66): the same way out as the Docker pages, Try Again
+        // and a green Restart <machine>; no Stop and no Refresh beside them.
+        let not_answering = s.kind() == Some(OverviewKind::Colima)
+            && s.engine_down.is_some()
+            && s.busy.is_none()
+            && s.machine
+                .as_ref()
+                .is_some_and(|m| m.status == MachineStatus::Running);
+        if not_answering {
+            let name = s.machine_name().unwrap_or_default();
+            buttons = buttons
+                .child(button(
+                    "overview.try-again",
+                    "Try Again",
+                    ButtonRole::Secondary,
+                    false,
+                    self.press(A::RefreshTapped, cx),
+                    window,
+                    cx,
+                ))
+                .child(button(
+                    "overview.restart",
+                    &format!("Restart {name}"),
+                    ButtonRole::Primary,
+                    false,
+                    self.press(A::RestartTapped, cx),
+                    window,
+                    cx,
+                ));
+        } else if s.kind() == Some(OverviewKind::Colima) && s.machine.is_some() {
             let running = s
                 .machine
                 .as_ref()
@@ -202,15 +232,17 @@ impl OverviewView {
                 cx,
             ));
         }
-        buttons = buttons.child(button(
-            "overview.refresh",
-            "Refresh",
-            ButtonRole::Secondary,
-            false,
-            self.press(A::RefreshTapped, cx),
-            window,
-            cx,
-        ));
+        if !not_answering {
+            buttons = buttons.child(button(
+                "overview.refresh",
+                "Refresh",
+                ButtonRole::Secondary,
+                false,
+                self.press(A::RefreshTapped, cx),
+                window,
+                cx,
+            ));
+        }
         card(theme)
             .child(
                 div()

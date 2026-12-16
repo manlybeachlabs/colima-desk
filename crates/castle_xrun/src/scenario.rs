@@ -23,6 +23,7 @@ pub const STEPS: &[&str] = &[
     "note",
     "pictures",
     "screenshot",
+    "killDockerd",
     "quit",
 ];
 

@@ -20,6 +20,7 @@ futures-lite.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }
 
 [dev-dependencies]
+async-trait.workspace = true
 desk_fakes = { path = "../desk_fakes" }
 gpui = { workspace = true, features = ["test-support"] }
 gpui_platform = { workspace = true, features = ["test-support"] }
