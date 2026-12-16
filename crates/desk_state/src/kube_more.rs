@@ -28,6 +28,12 @@ pub fn is_failing(pod: &Pod, now: Timestamp) -> bool {
     }
 }
 
+/// How many of `pods` are failing at `now`: the one count of the sidebar's Pods badge, the Pods page's Failing button and the Overview's
+/// health card (S05).
+pub fn failing_count(pods: &[Pod], now: Timestamp) -> usize {
+    pods.iter().filter(|p| is_failing(p, now)).count()
+}
+
 /// `3d 4h`, `12m`: how long since `from`.
 pub fn uptime(from: Timestamp, now: Timestamp) -> String {
     let s = (now - from).num_seconds().max(0);
@@ -155,6 +161,7 @@ pub fn health(
             .then_with(|| a.name.cmp(&b.name))
     });
     let failing_count = failing.len();
+    debug_assert_eq!(failing_count, self::failing_count(pods, now));
     failing.truncate(HEALTH_LIST);
     let mut not_ready: Vec<Workload> = workloads
         .iter()
@@ -555,9 +562,17 @@ impl KubeState {
         }
     }
 
-    /// Pods failing now (S05).
+    /// Pods failing now in the namespace on show, every namespace when none is picked (S05): the sidebar's badge and the Overview count
+    /// the same pods of the whole cluster.
     pub fn failing_count(&self) -> usize {
-        self.pods.iter().filter(|p| is_failing(p, self.now)).count()
+        match self.namespace.as_deref() {
+            None => failing_count(&self.pods, self.now),
+            Some(n) => self
+                .pods
+                .iter()
+                .filter(|p| p.namespace == n && is_failing(p, self.now))
+                .count(),
+        }
     }
 }
 
@@ -749,6 +764,10 @@ pub fn reduce(state: &mut KubeState, action: MoreAction) -> Effect<KubeAction> {
         }
         M::SetFailingOnly(on) => {
             state.more.failing_only = on;
+            if on {
+                // A failing pod never runs: Running Only would hide every one of them.
+                state.pod_filter = crate::kube::PodFilter::All;
+            }
             if let Some(id) = state.selected_pod.clone() {
                 if !state.visible_pods().iter().any(|p| p.id() == id) {
                     return Effect::send(KubeAction::SelectPod(None));

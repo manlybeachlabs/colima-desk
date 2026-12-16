@@ -696,7 +696,7 @@ impl Shell {
                 self.seed(|s| {
                     s.badges = desk_state::shell::Badges {
                         unhealthy_containers: 3,
-                        pods_not_running: 12,
+                        pods_failing: 12,
                     }
                 });
             }
