@@ -68,8 +68,10 @@ fn two_lines(
         .into_any_element()
 }
 
-/// The mark of a status is 10 points wide and its gap 8; this is what the column keeps beyond the word.
-const STATUS_MARK_ROOM: f32 = 22.0;
+/// A status word in a row is drawn in this style (`StatusSize::Row`): it is measured in it too, or a long word runs into the next column.
+const STATUS_TEXT: TextStyle = TextStyle::BodyMedium;
+/// The mark of a status in a row is 14 points wide and its gap 8; this is what the column keeps beyond the word.
+const STATUS_MARK_ROOM: f32 = 24.0;
 /// The status column is never narrower than this ("Pending") nor wider than this.
 const STATUS_COLUMN_RANGE: (f32, f32) = (84.0, 190.0);
 /// The width of the age column ("196d").
@@ -81,7 +83,7 @@ const LIST_MARGINS: f32 = 96.0;
 /// `Running` pods leaves the room to the names): the word's width and the room of its mark.
 fn status_column(window: &Window, words: impl Iterator<Item = String>) -> f32 {
     let widest = words
-        .map(|w| castle_kit::text_fit::text_width(window, &w, TextStyle::Body))
+        .map(|w| castle_kit::text_fit::text_width(window, &w, STATUS_TEXT))
         .fold(0.0_f32, f32::max);
     (widest + STATUS_MARK_ROOM)
         .ceil()
@@ -305,7 +307,7 @@ pub fn pods_table(page: &KubePage, window: &Window, _cx: &mut Context<KubePage>)
                     let word = castle_kit::text_fit::fit_middle(
                         window,
                         &s.word,
-                        TextStyle::Body,
+                        STATUS_TEXT,
                         status_budget,
                     );
                     let _ = is_failing;
