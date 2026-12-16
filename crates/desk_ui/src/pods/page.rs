@@ -7,7 +7,6 @@ use super::{detail, rows, states};
 use crate::{runtime::EffectRunner, PageEnv, PageId};
 use castle_kit::{
     compact_menu::{compact_menu, CompactItem},
-    floating::FloatingSurfaceExt as _,
     keep_menu,
     list_detail::{tab_bar, DetailTab, ListDetail, ListDetailEvent, ListDetailState},
     popover::{CloseCause, Popover},
@@ -57,6 +56,11 @@ pub struct KubePage {
     menu: Option<MenuKind>,
     fixed: Option<Fixed>,
     script: Option<String>,
+    /// A named state, and the target it last ran on: it runs again on the first answer of another target (the window may get its
+    /// `--target` a moment after it opened on another one).
+    script_later: Option<(String, Option<desk_model::TargetId>)>,
+    /// The list's width beside an open detail, as the page last laid it out.
+    pub(crate) list_beside: std::cell::Cell<f32>,
     synced_logs: usize,
     /// A named state of Turn On shows the step before the download.
     pub(crate) starting_only: bool,
@@ -197,6 +201,8 @@ impl KubePage {
             menu: None,
             fixed: None,
             script: env.state.clone(),
+            script_later: None,
+            list_beside: std::cell::Cell::new(rows::NARROW_LIST),
             synced_logs: 0,
             starting_only: false,
             search,
@@ -254,14 +260,27 @@ impl KubePage {
         self.runner
             .run_effect(effect, cx, |this, action, cx| this.dispatch(action, cx));
         // A named state runs once the first answer is in, whatever it was (a list, Kubernetes off, an error).
-        let settled = (!matches!(self.state.load, Load::Idle | Load::Loading)
-            && self.state.cluster().is_some())
+        // A page of another kind has its answer once its lists are in (the cluster alone is not enough to pick a row).
+        let listed = !self.state.section.is_more() || self.state.more.resources.is_some();
+        let answered = (!matches!(self.state.load, Load::Idle | Load::Loading)
+            && self.state.cluster().is_some()
+            && listed)
             || matches!(self.state.cluster, ClusterState::NoCluster { .. })
-            || matches!(self.state.load, Load::Failed(_))
-            || self.state.target.get().is_none();
-        if settled {
+            || matches!(self.state.load, Load::Failed(_));
+        let target = self.state.target.get();
+        if answered || target.is_none() {
             if let Some(name) = self.script.take() {
+                self.script_later = Some((name.clone(), target.clone()));
                 self.run_script(&name, cx);
+            } else if answered {
+                let again = match &self.script_later {
+                    Some((name, ran_on)) if *ran_on != target => Some(name.clone()),
+                    _ => None,
+                };
+                if let Some(name) = again {
+                    self.script_later = Some((name.clone(), target));
+                    self.run_script(&name, cx);
+                }
             }
         }
         self.sync(cx);
@@ -746,9 +765,9 @@ impl KubePage {
                 let field = castle_kit::text_field(&self.ns_search)
                     .icon("search")
                     .build(window, cx);
+                // The popover is the panel: what is in it draws no second one.
                 div()
                     .id(SharedString::from(format!("{id}-box")))
-                    .floating_surface(&theme, castle_kit::compact_menu::metrics::PANEL_RADIUS)
                     .w(px(NAMESPACE_MENU_WIDTH))
                     .max_h(px(room))
                     .flex()
@@ -757,7 +776,9 @@ impl KubePage {
                     .child(
                         div()
                             .flex_none()
-                            .p(px(metrics::S8))
+                            .px(px(castle_kit::compact_menu::metrics::PADDING))
+                            .pt(px(castle_kit::compact_menu::metrics::PADDING))
+                            .pb(px(metrics::S4))
                             .child(field)
                             .test_id("pods.namespace-search"),
                     )
@@ -773,9 +794,16 @@ impl KubePage {
                     )
                     .into_any_element()
             } else {
-                menu.max_h(px(room))
+                menu.bg(gpui::transparent_black())
+                    .shadow(vec![])
+                    .border_0()
+                    .max_h(px(room))
                     .overflow_y_scroll()
-                    .test_id(format!("{id}-list"))
+                    .test_id(if kind == MenuKind::Namespace {
+                        "pods.namespace-list".to_string()
+                    } else {
+                        format!("{id}-list")
+                    })
                     .into_any_element()
             };
         Popover::new(SharedString::from(format!("{id}-pop")), open)
@@ -789,6 +817,11 @@ impl KubePage {
             .build(&theme, window, cx)
     }
 }
+
+/// The least width a detail keeps beside the list, and the least the list keeps beside a detail.
+const DETAIL_ROOM: f32 = 360.0;
+const LIST_LEAST: f32 = 300.0;
+const SIDEBAR_ROOM: f32 = 270.0;
 
 /// The namespace picker has a search above its rows from this many namespaces on.
 pub const NAMESPACE_SEARCH_FROM: usize = 15;
@@ -1388,18 +1421,29 @@ impl KubePage {
                 .map(|s| detail::service_detail(self, &s, window, cx)),
             _ => super::kinds::detail(self, window, cx),
         };
-        // Pods take the whole width while none is open (every column shows, kube-remote-S02); a pod's detail leaves the list room for
-        // its name, status and age.
-        if section == Section::Pods && detail.is_none() {
-            return list.test_id("pods-list").into_any_element();
+        // A pod's detail leaves the list room for its name, status and age.
+        // Every list takes the whole width while nothing is open (the pods' every column shows, kube-remote-S02; no "No Selection"
+        // pane squeezed into a small window).
+        if detail.is_none() {
+            return list.test_id(format!("{ids}-list")).into_any_element();
         }
-        let width = match section {
+        let designed = match section {
             Section::Pods => rows::NARROW_LIST,
             Section::Services => castle_kit::list_detail::list_width(),
             Section::Workloads => 580.0,
             Section::Events => 540.0,
             _ => 440.0,
         };
+        // In a small window the detail keeps room enough for its words (a pod's name, its status): the list gives way, never the
+        // detail (a 900 × 600 window squeezed the detail to a column of letters).
+        let width = if detail.is_some() {
+            // The page's width is the window's less the sidebar (taken at its widest, so a folded sidebar only leaves more room).
+            let page_width = f32::from(window.viewport_size().width) - SIDEBAR_ROOM;
+            designed.min((page_width - DETAIL_ROOM).max(LIST_LEAST))
+        } else {
+            designed
+        };
+        self.list_beside.set(width);
         ListDetail::new(ids, &self.list_detail)
             .list(list)
             .detail(detail)

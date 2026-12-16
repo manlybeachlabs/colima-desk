@@ -28,6 +28,7 @@ use std::rc::Rc;
 struct KindsKey {
     section: Section,
     revision: u64,
+    listed: bool,
     namespace: Option<String>,
     filter: String,
     workload_kind: WorkloadKind,
@@ -59,6 +60,7 @@ pub fn kinds_memo(page: &KubePage) -> Rc<KindsMemo> {
     let key = KindsKey {
         section: state.section,
         revision: state.more.revision,
+        listed: state.more.resources.is_some(),
         namespace: state.namespace.clone(),
         filter: state.more.filter.clone(),
         workload_kind: state.more.workload_kind,
@@ -319,6 +321,8 @@ pub fn table(page: &KubePage, _window: &Window, _cx: &mut Context<KubePage>) -> 
     };
     let memo = kinds_memo(page);
     let (list, index, rows) = (memo.list.clone(), memo.index.clone(), memo.rows.clone());
+    // Beside an open detail in a small window, the columns the detail says again give way so the name keeps its room.
+    let narrow = state.more.selected.is_some() && page.list_beside.get() < 440.0;
     let t = Table::new(format!("{id}-table"), &page.table)
         .header(true)
         .row_height(47.0);
@@ -479,82 +483,96 @@ pub fn table(page: &KubePage, _window: &Window, _cx: &mut Context<KubePage>) -> 
                 .and_then(|r| r.node_metrics.clone())
                 .unwrap_or_default();
             let metrics = Rc::new(metrics);
-            t.columns([
+            let mut columns = vec![
                 Column::new("name", "Name")
                     .grow()
                     .sortable(false)
-                    .min_width(120.0),
+                    .min_width(if narrow { 90.0 } else { 120.0 }),
                 Column::new("status", "Status")
                     .width(110.0)
                     .sortable(false)
                     .resizable(false),
-                Column::new("use", "CPU · Memory")
-                    .width(150.0)
-                    .sortable(false)
-                    .resizable(false),
-                Column::new("age", "Age")
-                    .width(52.0)
-                    .sortable(false)
-                    .resizable(false)
-                    .align(Align::End),
-            ])
-            .rows(rows)
-            .cell(move |key, column, window: &mut Window, cx| {
-                let Some(n) = item_of!(list, index, key, Nodes) else {
-                    return div().into_any_element();
-                };
-                match column {
-                    "name" => {
-                        let roles = if n.roles.is_empty() {
-                            "worker".to_string()
-                        } else {
-                            n.roles.join(", ")
-                        };
-                        name_cell(
-                            window,
-                            "nodes",
-                            key,
-                            &n.name,
-                            format!("{roles} · {}", n.version),
-                            cx,
-                        )
+            ];
+            if !narrow {
+                columns.push(
+                    Column::new("use", "CPU · Memory")
+                        .width(150.0)
+                        .sortable(false)
+                        .resizable(false),
+                );
+                columns.push(
+                    Column::new("age", "Age")
+                        .width(52.0)
+                        .sortable(false)
+                        .resizable(false)
+                        .align(Align::End),
+                );
+            }
+            t.columns(columns)
+                .rows(rows)
+                .cell(move |key, column, window: &mut Window, cx| {
+                    let Some(n) = item_of!(list, index, key, Nodes) else {
+                        return div().into_any_element();
+                    };
+                    match column {
+                        "name" => {
+                            let roles = if n.roles.is_empty() {
+                                "worker".to_string()
+                            } else {
+                                n.roles.join(", ")
+                            };
+                            name_cell(
+                                window,
+                                "nodes",
+                                key,
+                                &n.name,
+                                format!("{roles} · {}", n.version),
+                                cx,
+                            )
+                        }
+                        "status" => node_status(n, cx),
+                        "use" => {
+                            let words = match metrics.iter().find(|m| m.name == n.name) {
+                                Some(m) => format!(
+                                    "{}% · {}%",
+                                    percent(m.cpu_millicores as f64, n.cpu_millicores as f64),
+                                    percent(m.memory_bytes as f64, n.memory_bytes as f64)
+                                ),
+                                None => format!(
+                                    "{} · {}",
+                                    cpu_words(n.cpu_millicores),
+                                    memory_words(n.memory_bytes)
+                                ),
+                            };
+                            secondary_cell(words, cx)
+                        }
+                        _ => secondary_cell(age(n.created, now), cx),
                     }
-                    "status" => node_status(n, cx),
-                    "use" => {
-                        let words = match metrics.iter().find(|m| m.name == n.name) {
-                            Some(m) => format!(
-                                "{}% · {}%",
-                                percent(m.cpu_millicores as f64, n.cpu_millicores as f64),
-                                percent(m.memory_bytes as f64, n.memory_bytes as f64)
-                            ),
-                            None => format!(
-                                "{} · {}",
-                                cpu_words(n.cpu_millicores),
-                                memory_words(n.memory_bytes)
-                            ),
-                        };
-                        secondary_cell(words, cx)
-                    }
-                    _ => secondary_cell(age(n.created, now), cx),
-                }
-            })
+                })
         }
         Section::Events => t
-            .columns([
-                Column::new("name", "Object")
-                    .grow()
-                    .sortable(false)
-                    .min_width(160.0),
-                Column::new("reason", "Reason")
-                    .width(150.0)
-                    .sortable(false)
-                    .resizable(false),
-                Column::new("age", "Last Seen")
-                    .width(72.0)
-                    .sortable(false)
-                    .resizable(false)
-                    .align(Align::End),
-            ])
+            .columns({
+                let mut columns = vec![
+                    Column::new("name", "Object")
+                        .grow()
+                        .sortable(false)
+                        .min_width(if narrow { 100.0 } else { 160.0 }),
+                    Column::new("reason", "Reason")
+                        .width(if narrow { 120.0 } else { 150.0 })
+                        .sortable(false)
+                        .resizable(false),
+                ];
+                if !narrow {
+                    columns.push(
+                        Column::new("age", "Last Seen")
+                            .width(72.0)
+                            .sortable(false)
+                            .resizable(false)
+                            .align(Align::End),
+                    );
+                }
+                columns
+            })
             .rows(rows)
             .cell(move |key, column, window: &mut Window, cx| {
                 let Some(e) = item_of!(list, index, key, Events) else {

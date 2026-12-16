@@ -1,0 +1,215 @@
+{
+ "name": "kube-remote-live-pages",
+ "tags": [
+  "live",
+  "kube"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "backend": "live",
+    "world": "k8s-on",
+    "firstRunDone": true,
+    "appearance": "light",
+    "size": "900x600",
+    "env": {
+     "FAKE_KUBECTL_SIGNIN": "gke-prod",
+     "FAKE_KUBECTL_SIGNIN_MS": "800"
+    },
+    "connections": [
+     {
+      "name": "gke-prod",
+      "kind": {
+       "kind": "kube",
+       "kubeconfig": "~/.kube/config",
+       "context": "gke-prod"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "note": "kube-remote-S01 to S30 on a remote cluster through the live app and fake-kubectl: sign in, then every Kubernetes page opens with its list, its search and (not Nodes) its namespace picker, in a 900 x 600 window"
+  },
+  {
+   "waitFor": "manager.row.gke-prod.sign-in"
+  },
+  {
+   "press": "manager.row.gke-prod"
+  },
+  {
+   "key": "enter"
+  },
+  {
+   "waitFor": {
+    "id": "overview.sign-in",
+    "timeout": 25
+   }
+  },
+  {
+   "press": "overview.sign-in.start"
+  },
+  {
+   "waitFor": {
+    "id": "overview.counts",
+    "timeout": 20
+   }
+  },
+  {
+   "press": "sidebar.pods"
+  },
+  {
+   "waitFor": {
+    "id": "page.pods",
+    "timeout": 20
+   }
+  },
+  {
+   "waitFor": {
+    "id": "pods.search",
+    "timeout": 20
+   }
+  },
+  {
+   "waitFor": "pods.namespace"
+  },
+  {
+   "press": "pods.namespace"
+  },
+  {
+   "waitFor": "pods.namespace-list"
+  },
+  {
+   "key": "escape"
+  },
+  {
+   "expectAbsent": "pods.namespace-list"
+  },
+  {
+   "press": "sidebar.services"
+  },
+  {
+   "waitFor": {
+    "id": "page.services",
+    "timeout": 20
+   }
+  },
+  {
+   "waitFor": {
+    "id": "services.search",
+    "timeout": 20
+   }
+  },
+  {
+   "waitFor": "services.namespace"
+  },
+  {
+   "press": "sidebar.workloads"
+  },
+  {
+   "waitFor": {
+    "id": "page.workloads",
+    "timeout": 20
+   }
+  },
+  {
+   "waitFor": {
+    "id": "workloads.search",
+    "timeout": 20
+   }
+  },
+  {
+   "waitFor": "workloads.namespace"
+  },
+  {
+   "press": "sidebar.ingresses"
+  },
+  {
+   "waitFor": {
+    "id": "page.ingresses",
+    "timeout": 20
+   }
+  },
+  {
+   "waitFor": {
+    "id": "ingresses.search",
+    "timeout": 20
+   }
+  },
+  {
+   "waitFor": "ingresses.namespace"
+  },
+  {
+   "press": "sidebar.configmaps"
+  },
+  {
+   "waitFor": {
+    "id": "page.configmaps",
+    "timeout": 20
+   }
+  },
+  {
+   "waitFor": {
+    "id": "configmaps.search",
+    "timeout": 20
+   }
+  },
+  {
+   "waitFor": "configmaps.namespace"
+  },
+  {
+   "press": "sidebar.secrets"
+  },
+  {
+   "waitFor": {
+    "id": "page.secrets",
+    "timeout": 20
+   }
+  },
+  {
+   "waitFor": {
+    "id": "secrets.search",
+    "timeout": 20
+   }
+  },
+  {
+   "waitFor": "secrets.namespace"
+  },
+  {
+   "press": "sidebar.nodes"
+  },
+  {
+   "waitFor": {
+    "id": "page.nodes",
+    "timeout": 20
+   }
+  },
+  {
+   "waitFor": {
+    "id": "nodes.search",
+    "timeout": 20
+   }
+  },
+  {
+   "press": "sidebar.events"
+  },
+  {
+   "waitFor": {
+    "id": "page.events",
+    "timeout": 20
+   }
+  },
+  {
+   "waitFor": {
+    "id": "events.search",
+    "timeout": 20
+   }
+  },
+  {
+   "waitFor": "events.namespace"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

@@ -218,10 +218,16 @@ pub fn pods_table(page: &KubePage, window: &Window, _cx: &mut Context<KubePage>)
     let list = if wide {
         page.width.get().max(castle_kit::list_detail::list_width())
     } else {
-        NARROW_LIST
+        page.list_beside.get()
     };
+    // In a small window the Node column gives way (the pod's detail says it), so a pod's name is not cut to a few letters.
+    let with_node = wide && list >= NODE_FROM;
     let fixed = if wide {
-        status_width + READY_COLUMN + RESTARTS_COLUMN + AGE_WIDE + NODE_COLUMN
+        status_width
+            + READY_COLUMN
+            + RESTARTS_COLUMN
+            + AGE_WIDE
+            + if with_node { NODE_COLUMN } else { 0.0 }
     } else {
         status_width + AGE_COLUMN
     };
@@ -257,9 +263,10 @@ pub fn pods_table(page: &KubePage, window: &Window, _cx: &mut Context<KubePage>)
             .width(if wide { AGE_WIDE } else { AGE_COLUMN })
             .sortable(true)
             .resizable(false)
-            .align(if wide { Align::Start } else { Align::End }),
+            // Centred between Restarts (right-aligned) and Node (left-aligned), so their titles and figures never touch.
+            .align(if wide { Align::Center } else { Align::End }),
     );
-    if wide {
+    if with_node {
         columns.push(
             Column::new("node", "Node")
                 .width(NODE_COLUMN)
@@ -351,6 +358,8 @@ const READY_COLUMN: f32 = 56.0;
 const RESTARTS_COLUMN: f32 = 72.0;
 const AGE_WIDE: f32 = 60.0;
 const NODE_COLUMN: f32 = 150.0;
+/// The list is this wide at least before it shows the Node column.
+const NODE_FROM: f32 = 820.0;
 
 /// The rows of Services, made again only when the services read, the namespace or the search change (kube-remote-S01).
 pub struct ServicesMemo {

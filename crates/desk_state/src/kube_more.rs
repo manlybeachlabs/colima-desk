@@ -386,7 +386,7 @@ pub struct MoreState {
     /// The page's search for the other kinds.
     pub filter: String,
     /// Goes up each time the lists of `resources` change (not when a quiet read brings the same lists): the page builds its rows again
-    /// only then (S01, S06). It never goes back, not even for another cluster.
+    /// only then (S01, S06). It never goes back, not even for another cluster (whose lists start empty, then count one more).
     pub revision: u64,
 }
 

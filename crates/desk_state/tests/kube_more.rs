@@ -758,3 +758,22 @@ fn case_krm_06b_a_quiet_read_of_the_same_lists_keeps_the_rows_and_every_kind_sea
         .all(|v| v.name.contains(&first) || v.namespace.contains(&first)));
     done(s);
 }
+
+/// kube-remote-S26: the shell writing the same target again (it picks it once more as its lists come in) is no change: the pod picked
+/// stays picked and the list does not go back to loading; another target still resets the page.
+#[test]
+fn case_krm_26b_the_same_target_written_again_keeps_the_selection() {
+    let mut s = page(Section::Pods);
+    let id = s.state().pods[0].id();
+    send(&mut s, KubeAction::SelectPod(Some(id.clone())));
+    s.state().target.set(Some(big()));
+    s.skip_received();
+    assert_eq!(s.state().selected_pod.as_deref(), Some(id.as_str()));
+    assert_eq!(s.state().load, Load::Loaded);
+    s.state()
+        .target
+        .set(Some(TargetId::kube(DEFAULT_KUBECONFIG, "other")));
+    s.skip_received();
+    assert_eq!(s.state().selected_pod, None, "another target resets");
+    done(s);
+}
