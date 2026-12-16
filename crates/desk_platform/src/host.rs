@@ -1,7 +1,7 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
 //! The desktop as the app sees it, the same on every system: start at login, notifications, opening links and files, the secret store
-//! and the tray. [`Desktop::current`] gives the real ones of this system (the Linux ones today); [`Desktop::unsupported`] gives ones
-//! that do nothing and say so (the Mac until its own services land, and tests that must not reach any desktop).
+//! and the tray. [`Desktop::current`] gives the real ones of this system (Linux; the Mac's start at login and notifications);
+//! [`Desktop::unsupported`] gives ones that do nothing and say so (another system, and tests that must not reach any desktop).
 //!
 //! This is the one place the choice of system is made (`cfg(target_os)` is allowed in this crate only), so the app and its pages
 //! never name a system.
@@ -284,8 +284,12 @@ mod imp {
         }
     }
 
+    /// Start at login is the app's `SMAppService` login item and notifications go through `UNUserNotificationCenter` (`osascript`
+    /// outside a bundle); links still open through GPUI, and secrets stay in memory (none is stored yet).
     pub fn current(_options: Options) -> Desktop {
         Desktop {
+            autostart: Arc::new(crate::mac::login::MacLoginItem),
+            notify: Arc::new(crate::mac::notify::MacNotify::new()),
             has_tray_service: true,
             ..Desktop::unsupported()
         }
