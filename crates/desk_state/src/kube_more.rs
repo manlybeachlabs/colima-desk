@@ -1225,12 +1225,7 @@ pub fn reduce(state: &mut KubeState, action: MoreAction) -> Effect<KubeAction> {
                 None => toast(state, "This ingress has no host to open."),
             }
         }
-        M::OpenPod(id) => Effect::fire_and_forget("open a pod", move |deps| async move {
-            deps.navigator.open(
-                crate::deps::NavigationRequest::page(crate::app::Page::Kubernetes)
-                    .with_selection(format!("pods/{id}")),
-            );
-        }),
+        M::OpenPod(id) => open_pod(id),
     }
 }
 
@@ -1256,4 +1251,32 @@ impl KubeState {
         }
         pods
     }
+}
+
+static FOCUS: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// Opens the Pods page on this pod (`namespace/name`): the page, when it appears, searches for it and selects it (a link of the Overview's
+/// health card, a pod of a workload).
+pub fn open_pod<A: Send + 'static>(id: String) -> Effect<A> {
+    Effect::fire_and_forget("open a pod", move |deps| async move {
+        *FOCUS.lock().unwrap_or_else(|e| e.into_inner()) = Some(id.clone());
+        deps.navigator.open(
+            crate::deps::NavigationRequest::page(crate::app::Page::Kubernetes)
+                .with_selection(format!("pods/{id}")),
+        );
+    })
+}
+
+/// The pod a link asked the Pods page to show, once.
+pub fn take_focus(state: &mut KubeState) {
+    if state.section != Section::Pods {
+        return;
+    }
+    let Some(id) = FOCUS.lock().unwrap_or_else(|e| e.into_inner()).take() else {
+        return;
+    };
+    if let Some((_, name)) = id.split_once('/') {
+        state.more.search = name.to_string();
+    }
+    state.selected_pod = Some(id);
 }

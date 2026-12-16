@@ -1239,6 +1239,7 @@ fn logic(state: &mut KubeState, action: KubeAction) -> Effect<KubeAction> {
     use KubeAction as A;
     match action {
         A::OnAppear => {
+            crate::kube_more::take_focus(state);
             // Back on a page that was read before: show what it had and read again without the loading screen.
             if state.cluster().is_some() && !matches!(state.load, Load::Idle | Load::Loading) {
                 return Effect::merge([ticker(), start_load(state, true)]);

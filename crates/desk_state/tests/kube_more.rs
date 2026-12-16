@@ -379,7 +379,7 @@ fn case_krm_24_events_warnings_first_and_all_on_request() {
 }
 
 #[test]
-fn case_krm_25_cluster_health_from_one_list_per_kind() {
+fn case_krm_27_cluster_health_from_one_list_per_kind() {
     let w = desk_fakes::World::load("k8s-big").unwrap();
     let clients = w.clients();
     let now = Timestamp::from(date().now());
@@ -422,4 +422,51 @@ fn case_krm_06_a_quiet_reload_keeps_the_list_and_the_selection() {
     s.skip_received();
     assert_eq!(s.state().selected_pod, Some(pod.id()));
     done(s);
+}
+
+fn overview_health(world: &str, target: TargetId) -> desk_state::overview::OverviewState {
+    use desk_state::overview::{self, OverviewAction as O, OverviewState};
+    let w = desk_fakes::World::load(world).unwrap().with_delay(Duration::ZERO);
+    let deps = Deps::test()
+        .with_clients(w.clients())
+        .with_test_clock()
+        .with_date(date())
+        .with_navigator(Default::default());
+    let mut s = TcaStore::with_reducer(OverviewState::new(Some(target), None), overview::reducer(), deps);
+    s.exhaustivity(Exhaustivity::Off);
+    s.send(O::OnAppear, |_| {});
+    for _ in 0..20 {
+        s.skip_received();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    s.send(O::HealthWanted, |_| {});
+    for _ in 0..20 {
+        s.skip_received();
+        if s.state().health.is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let state = s.state().clone();
+    s.skip_in_flight();
+    state
+}
+
+#[test]
+fn case_krm_25_the_overview_of_a_cluster_has_its_health() {
+    let st = overview_health("k8s-big", big());
+    let h = st.health.unwrap().unwrap();
+    assert_eq!(h.pods, 1550);
+    assert!(h.failing_count > 0);
+}
+
+#[test]
+fn case_krm_26_a_colima_machine_with_kubernetes_has_the_same_health() {
+    let st = overview_health("k8s-on", TargetId::colima("default"));
+    assert_eq!(
+        st.health_target(),
+        Some(TargetId::kube(DEFAULT_KUBECONFIG, "colima"))
+    );
+    let h = st.health.unwrap().unwrap();
+    assert!(h.nodes >= 1 && h.pods > 0);
 }
