@@ -310,17 +310,19 @@ fn bind_private(path: &std::path::Path) -> std::io::Result<std::os::unix::net::U
         Some(p) if !p.as_os_str().is_empty() => p.to_path_buf(),
         _ => std::path::PathBuf::from("."),
     };
-    let name = path
-        .file_name()
+    path.file_name()
         .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "no file name"))?;
-    let private = parent.join(format!(
-        ".{}.{}.tmp",
-        name.to_string_lossy(),
-        std::process::id()
-    ));
+    let private = parent.join(format!(".t{}", std::process::id()));
+    let inner = private.join("s");
+    // A socket path has a short limit (104 bytes on the Mac, 108 on Linux): when the private folder's path is too long but the asked
+    // path is not, bind there and make it 0600 at once (the moment between is the only time it has the umask's mode).
+    if inner.as_os_str().len() >= 100 && path.as_os_str().len() < 100 {
+        let listener = std::os::unix::net::UnixListener::bind(path)?;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+        return Ok(listener);
+    }
     let _ = std::fs::remove_dir_all(&private);
     std::fs::DirBuilder::new().mode(0o700).create(&private)?;
-    let inner = private.join("s");
     let result = std::os::unix::net::UnixListener::bind(&inner).and_then(|listener| {
         std::fs::set_permissions(&inner, std::fs::Permissions::from_mode(0o600))?;
         std::fs::rename(&inner, path)?;

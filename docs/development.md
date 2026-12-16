@@ -57,7 +57,7 @@ Colima Desk keeps two things apart that are easy to mix up: the machine a page *
 - **Apps that skip contexts.** Tools that read `/var/run/docker.sock` directly (some IDEs, Testcontainers) don't follow contexts; the
   Commands page gives the machine's `DOCKER_HOST=unix://…` line to copy.
 
-Every change of docker's context the app makes or sees is one line in `~/Library/Logs/Colima Desk/operations.log`. The full rules are in
+Every change of docker's context the app makes or sees is one line in the app's log, `colima-desk.log` (`~/Library/Logs/Colima Desk` on the Mac, `~/.config/colima-desk/logs` on Linux). The full rules are in
 [docs/spec-docker-target.md](spec-docker-target.md).
 
 ## Architecture
