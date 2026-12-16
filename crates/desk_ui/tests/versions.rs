@@ -56,11 +56,13 @@ fn case_about_13_the_app_version_is_the_packaged_one(cx: &mut TestAppContext) {
         _ => assert_eq!(version, env!("CARGO_PKG_VERSION")),
     }
     let line = text_of(cx, PageId::About, "about.version-line");
-    assert!(
-        line.starts_with(&format!("Version {version} · ")),
-        "About says: {line}"
-    );
-    assert!(!line.contains("(1)"), "no build number: {line}");
+    // The packaged app names its build (the commit) after the version (R07 old-3); a plain cargo build has none.
+    let shown = match desk_ui::about::app_build() {
+        Some(b) => format!("Version {version} (build {b}) · "),
+        None => format!("Version {version} · "),
+    };
+    assert!(line.starts_with(&shown), "About says: {line}");
+    assert!(!line.contains("(1)"), "no made-up build number: {line}");
 }
 
 #[gpui::test]

@@ -287,7 +287,11 @@ impl Shell {
             reducer: Box::new(root_reducer()),
             navigator: navigator.clone(),
             runner: EffectRunner::with_deps(
-                Deps::live(env.clients.clone()).with_navigator(navigator.clone()),
+                // The window's own loops (Follow, R07-4) sleep on GPUI's executor, as the pages do, so a test that parks the app
+                // sees them as its own tasks and never an outside timer thread.
+                Deps::live(env.clients.clone())
+                    .with_navigator(navigator.clone())
+                    .with_clock(std::sync::Arc::new(crate::settings::ui::GpuiClock::new(cx))),
             ),
             page_view: Self::build(
                 &env,

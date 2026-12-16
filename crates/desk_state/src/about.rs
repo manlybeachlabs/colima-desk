@@ -469,6 +469,22 @@ mod tests {
         store.finish();
     }
 
+    /// R07 old-3: a packaged app says its build (the commit) after the version; with none the line is the version alone.
+    #[test]
+    fn case_about_13_the_build_follows_the_version() {
+        let mut state = store("busy-20", None).state().clone();
+        state.app_version = "0.3.0".into();
+        assert_eq!(
+            state.version_line(),
+            "Version 0.3.0 · Free and open source (MIT)"
+        );
+        let state = state.with_build(Some("f3269c9".into()));
+        assert_eq!(
+            state.version_line(),
+            "Version 0.3.0 (build f3269c9) · Free and open source (MIT)"
+        );
+    }
+
     #[test]
     fn case_about_03_missing_tool_reads_not_installed() {
         let mut store = store("no-colima", None);
