@@ -77,7 +77,8 @@ fn parts<'a>(table: &'a [test_id::Entry], prefix: &str) -> Vec<&'a test_id::Entr
         }
     }
     for id in [format!("{prefix}-tabs"), format!("{prefix}-search")] {
-        if let Some(e) = find(table, &id) {
+        // Below 1100 pt Machines draws its tabs over the detail, under the row (r07 M1): only a part in the row is the toolbar's.
+        if let Some(e) = find(table, &id).filter(|e| e.y < ROW) {
             out.push(e);
         }
     }
