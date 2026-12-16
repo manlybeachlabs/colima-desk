@@ -1,6 +1,6 @@
 #!/bin/bash
 # The shared gate (copied from Castle's gate.sh, cut down to this repo). Every branch passes it before it is merged, on Linux and on macOS alike:
-#   cargo fmt --check, clippy -D warnings, cargo test, cargo deny check licenses bans, crate layering, case ids of Rust tests, the case tables
+#   cargo fmt --check, clippy -D warnings, cargo test, cargo deny check licenses bans, third-party notices, VERSION, crate layering, case ids of Rust tests, the case tables
 #   name real Rust tests, doc links, brand and privacy, the script tests. Ends with GATE OK.
 #   Scripts/gate.sh            # everything
 #   Scripts/gate.sh --checks   # the Python checks and script tests only (seconds): no cargo fmt, clippy, test or deny
@@ -44,7 +44,14 @@ rust_cargo() {   # fmt, clippy, tests, deny; an empty workspace (no crate yet) p
   step "cargo test --workspace" nice -n 10 cargo test --workspace -j 4
   step "cargo deny check licenses bans (deny.toml)" cargo deny check licenses bans
 }
+version_agrees() {   # VERSION (what the packages and the release tag read) is the workspace version in Cargo.toml
+  local file cargo
+  file="$(tr -d '[:space:]' < VERSION)"
+  cargo="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
+  [[ -n "$file" && "$file" == "$cargo" ]] || { echo "VERSION says '$file' but Cargo.toml [workspace.package] says '$cargo'"; return 1; }
+}
 [[ $checks_only -eq 1 ]] || rust_cargo
+step "VERSION is the Cargo workspace version" version_agrees
 step "crate layering (Scripts/check-crate-layers.py)" python3 Scripts/check-crate-layers.py
 step "case ids in Rust test names (Scripts/check-case-test-names-rs.py)" python3 Scripts/check-case-test-names-rs.py
 step "case tables name real Rust tests (Scripts/check-case-tables-rs.py)" python3 Scripts/check-case-tables-rs.py

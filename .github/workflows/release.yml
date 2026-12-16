@@ -1,5 +1,5 @@
 name: Release (Linux packages)
-# A tag v<VERSION> builds the Linux packages (.deb, .rpm, AppImage) and uploads them to a DRAFT release. Nothing here publishes: the
+# A tag v<VERSION> (or v<VERSION>-<pre-release>, e.g. v0.3.0-beta.14) builds the Linux packages (.deb, .rpm, AppImage) and uploads them to a DRAFT release. Nothing here publishes: the
 # owner publishes the draft (docs/release-linux.md). The Mac part (signed, notarized, Velopack) joins this file in phase X.
 on:
   push:
@@ -15,8 +15,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: The tag is the version
         run: |
-          version="$(tr -d '[:space:]' < VERSION)"
-          [[ "$GITHUB_REF_NAME" == "v$version" ]] || { echo "tag $GITHUB_REF_NAME does not match VERSION $version" >&2; exit 1; }
+          base="$(tr -d '[:space:]' < VERSION)"
+          version="${GITHUB_REF_NAME#v}"
+          # The tag is VERSION itself, or VERSION with a pre-release suffix (the packages take the whole tag as --version).
+          [[ "$version" == "$base" || "$version" =~ ^"$base"-[0-9A-Za-z.]+$ ]] || { echo "tag $GITHUB_REF_NAME does not match VERSION $base" >&2; exit 1; }
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Install build dependencies and tools
         run: |
