@@ -31,6 +31,13 @@ pub enum ShellPage {
     Networks,
     Pods,
     Services,
+    // R07 (docs/spec-kube-remote.md): the other kinds of a cluster, in the Kubernetes group after Pods and Services.
+    Workloads,
+    Ingresses,
+    ConfigMaps,
+    Secrets,
+    Nodes,
+    Events,
     Machines,
     Connections,
     Monitor,
@@ -56,6 +63,21 @@ impl ShellPage {
         ShellPage::Connections,
     ];
 
+    /// The pages of R07 after Pods and Services (no digit key of their own).
+    pub const KUBE_MORE: [ShellPage; 6] = [
+        ShellPage::Workloads,
+        ShellPage::Ingresses,
+        ShellPage::ConfigMaps,
+        ShellPage::Secrets,
+        ShellPage::Nodes,
+        ShellPage::Events,
+    ];
+
+    /// A page of the Kubernetes group (Pods, Services and the kinds of R07).
+    pub fn is_kube(self) -> bool {
+        matches!(self, ShellPage::Pods | ShellPage::Services) || Self::KUBE_MORE.contains(&self)
+    }
+
     pub fn id(self) -> &'static str {
         match self {
             ShellPage::Overview => "overview",
@@ -65,6 +87,12 @@ impl ShellPage {
             ShellPage::Networks => "networks",
             ShellPage::Pods => "pods",
             ShellPage::Services => "services",
+            ShellPage::Workloads => "workloads",
+            ShellPage::Ingresses => "ingresses",
+            ShellPage::ConfigMaps => "configmaps",
+            ShellPage::Secrets => "secrets",
+            ShellPage::Nodes => "nodes",
+            ShellPage::Events => "events",
             ShellPage::Machines => "machines",
             ShellPage::Connections => "connections",
             ShellPage::Monitor => "monitor",
@@ -85,6 +113,12 @@ impl ShellPage {
             ShellPage::Networks => "Networks",
             ShellPage::Pods => "Pods",
             ShellPage::Services => "Services",
+            ShellPage::Workloads => "Workloads",
+            ShellPage::Ingresses => "Ingresses",
+            ShellPage::ConfigMaps => "ConfigMaps",
+            ShellPage::Secrets => "Secrets",
+            ShellPage::Nodes => "Nodes",
+            ShellPage::Events => "Events",
             ShellPage::Machines => "Machines",
             ShellPage::Connections => "Connections",
             ShellPage::Monitor => "Activity Monitor",
@@ -104,6 +138,7 @@ impl ShellPage {
                 ShellPage::FirstRun,
                 ShellPage::Overview,
             ])
+            .chain(ShellPage::KUBE_MORE)
             .find(|p| p.id() == id)
     }
 
@@ -123,7 +158,7 @@ impl ShellPage {
             ShellPage::Images => caps.images,
             ShellPage::Volumes => caps.volumes,
             ShellPage::Networks => caps.networks,
-            ShellPage::Pods | ShellPage::Services => caps.kubernetes,
+            p if p.is_kube() => caps.kubernetes,
             ShellPage::Machines | ShellPage::Commands => caps.machine_lifecycle,
             ShellPage::Monitor => caps.stats,
             ShellPage::Overview
@@ -131,6 +166,7 @@ impl ShellPage {
             | ShellPage::Settings
             | ShellPage::About
             | ShellPage::FirstRun => true,
+            _ => caps.kubernetes,
         }
     }
 
@@ -1037,7 +1073,7 @@ impl ShellState {
             P::Connections | P::FirstRun => false,
             _ => match self.conn_kind() {
                 ConnKind::Computer => match page {
-                    P::Pods | P::Services => self
+                    p if p.is_kube() => self
                         .target
                         .get()
                         .is_some_and(|id| self.machine_has_kubernetes(&id)),
@@ -1045,7 +1081,7 @@ impl ShellState {
                 },
                 ConnKind::Local => docker || matches!(page, P::Monitor | P::Commands),
                 ConnKind::Ssh | ConnKind::Tls | ConnKind::Tcp => docker || page == P::Monitor,
-                ConnKind::Cluster => matches!(page, P::Pods | P::Services),
+                ConnKind::Cluster => page.is_kube(),
             },
         }
     }
@@ -1381,8 +1417,7 @@ impl ShellState {
     /// A Colima machine never gets one for Pods and Services: as in the Swift app they open and say Kubernetes is off on the machine.
     /// `None` while no target is chosen (the page says why there is none, [`ShellState::no_target`]).
     pub fn page_notice(&self, page: ShellPage) -> Option<PageNotice> {
-        if matches!(page, ShellPage::Pods | ShellPage::Services) && self.picked_machine().is_some()
-        {
+        if page.is_kube() && self.picked_machine().is_some() {
             return None;
         }
         let target = self.selected()?;
@@ -1408,7 +1443,7 @@ impl ShellState {
         );
         let reason = match page {
             ShellPage::Machines | ShellPage::Commands => NoticeReason::NoColima,
-            ShellPage::Pods | ShellPage::Services => NoticeReason::NoKubernetes,
+            p if p.is_kube() => NoticeReason::NoKubernetes,
             _ => NoticeReason::NoDockerEngine,
         };
         Some(PageNotice {

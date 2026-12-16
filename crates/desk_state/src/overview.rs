@@ -241,6 +241,9 @@ pub struct OverviewState {
     /// The window's jobs: a migration (or a container, image or volume job) that ends reads the page again (ia-S60).
     pub jobs: Jobs,
     pub jobs_seen: BTreeSet<JobId>,
+    /// The cluster's health (R07, kube-remote-S25/S26): read when the view asks ([`OverviewAction::HealthWanted`]).
+    pub health: Option<Result<crate::kube_more::ClusterHealth, String>>,
+    pub health_reading: bool,
 }
 
 impl OverviewState {
@@ -266,6 +269,28 @@ impl OverviewState {
             reading: 0,
             jobs: Jobs::default(),
             jobs_seen: BTreeSet::new(),
+            health: None,
+            health_reading: false,
+        }
+    }
+
+    /// The cluster whose health the page shows: a cluster, or a Colima machine with Kubernetes running.
+    pub fn health_target(&self) -> Option<TargetId> {
+        let target = self.target.as_ref()?;
+        match OverviewKind::of(target) {
+            OverviewKind::Cluster if self.reachable() && !self.needs_sign_in() => {
+                Some(target.clone())
+            }
+            OverviewKind::Colima => {
+                let m = self.machine.as_ref()?;
+                (m.kubernetes && m.status == MachineStatus::Running).then(|| {
+                    TargetId::kube(
+                        desk_model::DEFAULT_KUBECONFIG,
+                        &crate::kube::colima_kube_context(&m.name),
+                    )
+                })
+            }
+            _ => None,
         }
     }
 
@@ -592,6 +617,11 @@ pub enum OverviewAction {
     MigrateDismissTapped,
     SignIn(PresentationAction<SignInAction>),
     DismissToast,
+    /// The view shows a cluster without its health yet (R07): read it (nodes, workloads, pods, events: one list each).
+    HealthWanted,
+    HealthLoaded(Result<crate::kube_more::ClusterHealth, DeskError>),
+    /// A failing pod of the health card was pressed (`namespace/name`): the Pods page on it.
+    HealthLinkTapped(String),
 }
 
 #[derive(Hash, PartialEq, Eq, Debug)]
@@ -762,7 +792,13 @@ fn logic(state: &mut OverviewState, action: OverviewAction) -> Effect<OverviewAc
                 .cancellable(CancelId::Jobs, true);
             Effect::merge([follow, read_all(state)])
         }
-        A::RefreshTapped => read_all(state),
+        A::RefreshTapped => {
+            // The cluster's health is read again once the view asks.
+            if !state.health_reading {
+                state.health = None;
+            }
+            read_all(state)
+        }
         A::JobsChanged(jobs) => {
             // A copy from Docker Desktop that ended (ia-S60), or a container, image or volume job of this target: the counts and the
             // migration card are read again.
@@ -970,6 +1006,27 @@ fn logic(state: &mut OverviewState, action: OverviewAction) -> Effect<OverviewAc
             state.toast = None;
             Effect::none()
         }
+        A::HealthWanted => {
+            let Some(target) = state.health_target() else {
+                return Effect::none();
+            };
+            if state.health_reading {
+                return Effect::none();
+            }
+            state.health_reading = true;
+            Effect::run_with("overview: health", move |deps, send| async move {
+                let now = desk_model::Timestamp::from(deps.date.now());
+                let r =
+                    crate::kube_more::read_health(deps.clients.kube.as_ref(), &target, now).await;
+                send.send(OverviewAction::HealthLoaded(r));
+            })
+        }
+        A::HealthLoaded(r) => {
+            state.health_reading = false;
+            state.health = Some(r.map_err(|e| e.plain_text()));
+            Effect::none()
+        }
+        A::HealthLinkTapped(id) => crate::kube_more::open_pod(id),
     }
 }
 

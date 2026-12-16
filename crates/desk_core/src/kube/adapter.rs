@@ -2,6 +2,7 @@
 
 use crate::kube::errors::{self, classify, kubectl_missing};
 use crate::kube::parse;
+use crate::kube::parse_more;
 use crate::kube::proc::{self, Exit, Spawn};
 use crate::kube::pty::PtySession;
 use crate::kube::target::KubeTarget;
@@ -9,8 +10,10 @@ use async_channel::bounded;
 use async_trait::async_trait;
 use desk_model::clients::{EventStream, Exec, Kube, Logs, TerminalSession};
 use desk_model::{
-    DeskError, DeskResult, ErrorCode, KubeObjectKind, KubeService, LogOptions, LogStream, Pod,
-    PodMetrics, PortForward, TargetId, TerminalSize,
+    yaml_resource, DeskError, DeskResult, ErrorCode, ExecOutput, KubeConfigMap, KubeEvent,
+    KubeIngress, KubeNode, KubeObjectKind, KubeSecret, KubeService, LogOptions, LogStream,
+    NodeMetrics, Pod, PodDetail, PodMetrics, PortForward, TargetId, TerminalSize, Workload,
+    WorkloadKind,
 };
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::PathBuf;
@@ -535,6 +538,311 @@ impl Kube for KubeAdapter {
         }
         Ok(())
     }
+
+    async fn workloads(
+        &self,
+        target: &TargetId,
+        kind: WorkloadKind,
+        namespace: Option<&str>,
+    ) -> DeskResult<Vec<Workload>> {
+        let kube = KubeTarget::from_id(target)?;
+        let mut args = vec!["get", kind.resource()];
+        args.extend(Inner::scope(namespace));
+        args.extend(["--chunk-size=500", "-o", "json"]);
+        parse_more::workloads(&self.inner.execute(&kube, &args).await?, kind)
+    }
+
+    async fn nodes(&self, target: &TargetId) -> DeskResult<Vec<KubeNode>> {
+        let kube = KubeTarget::from_id(target)?;
+        parse_more::nodes(
+            &self
+                .inner
+                .execute(&kube, &["get", "nodes", "-o", "json"])
+                .await?,
+        )
+    }
+
+    async fn node_metrics(&self, target: &TargetId) -> DeskResult<Option<Vec<NodeMetrics>>> {
+        let kube = KubeTarget::from_id(target)?;
+        match self
+            .inner
+            .execute(&kube, &["top", "nodes", "--no-headers"])
+            .await
+        {
+            Ok(text) => Ok(Some(parse_more::top_nodes(&text))),
+            Err(e) if e.code == ErrorCode::CommandFailed => match parse::top_failure(&e.message) {
+                Some(_) => Ok(None),
+                None => Err(e),
+            },
+            Err(e) => Err(e),
+        }
+    }
+
+    async fn events(
+        &self,
+        target: &TargetId,
+        namespace: Option<&str>,
+        object: Option<(&str, &str)>,
+    ) -> DeskResult<Vec<KubeEvent>> {
+        let kube = KubeTarget::from_id(target)?;
+        let mut args: Vec<String> = vec!["get".into(), "events".into()];
+        args.extend(Inner::scope(namespace).into_iter().map(String::from));
+        if let Some((kind, name)) = object {
+            args.push(format!(
+                "--field-selector=involvedObject.kind={kind},involvedObject.name={name}"
+            ));
+        }
+        args.extend(["--chunk-size=500".into(), "-o".into(), "json".into()]);
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        parse_more::events(&self.inner.execute(&kube, &refs).await?)
+    }
+
+    async fn config_maps(
+        &self,
+        target: &TargetId,
+        namespace: Option<&str>,
+    ) -> DeskResult<Vec<KubeConfigMap>> {
+        let kube = KubeTarget::from_id(target)?;
+        let mut args = vec!["get", "configmaps"];
+        args.extend(Inner::scope(namespace));
+        args.extend(["--chunk-size=500", "-o", "json"]);
+        parse_more::config_maps(&self.inner.execute(&kube, &args).await?)
+    }
+
+    async fn secrets(
+        &self,
+        target: &TargetId,
+        namespace: Option<&str>,
+    ) -> DeskResult<Vec<KubeSecret>> {
+        let kube = KubeTarget::from_id(target)?;
+        let mut args = vec!["get", "secrets"];
+        args.extend(Inner::scope(namespace));
+        args.extend(["--chunk-size=500", "-o", "json"]);
+        parse_more::secrets(&self.inner.execute(&kube, &args).await?)
+    }
+
+    async fn secret_value(
+        &self,
+        target: &TargetId,
+        namespace: &str,
+        name: &str,
+        key: &str,
+    ) -> DeskResult<String> {
+        let kube = KubeTarget::from_id(target)?;
+        // A key with dots (`tls.crt`) is escaped in the JSONPath.
+        let path = format!("jsonpath={{.data.{}}}", key.replace('.', "\\."));
+        let raw = self
+            .inner
+            .execute(
+                &kube,
+                &["get", "secret", name, "-n", namespace, "-o", &path],
+            )
+            .await?;
+        parse_more::base64_text(raw.trim()).ok_or_else(|| {
+            DeskError::new(ErrorCode::CommandFailed, "The secret's value is not base64")
+        })
+    }
+
+    async fn ingresses(
+        &self,
+        target: &TargetId,
+        namespace: Option<&str>,
+    ) -> DeskResult<Vec<KubeIngress>> {
+        let kube = KubeTarget::from_id(target)?;
+        let mut args = vec!["get", "ingresses"];
+        args.extend(Inner::scope(namespace));
+        args.extend(["-o", "json"]);
+        parse_more::ingresses(&self.inner.execute(&kube, &args).await?)
+    }
+
+    async fn pod_detail(
+        &self,
+        target: &TargetId,
+        namespace: &str,
+        name: &str,
+    ) -> DeskResult<PodDetail> {
+        let kube = KubeTarget::from_id(target)?;
+        parse_more::pod_detail(
+            &self
+                .inner
+                .execute(&kube, &["get", "pod", name, "-n", namespace, "-o", "json"])
+                .await?,
+        )
+    }
+
+    async fn yaml(
+        &self,
+        target: &TargetId,
+        kind: &str,
+        namespace: Option<&str>,
+        name: &str,
+    ) -> DeskResult<String> {
+        let kube = KubeTarget::from_id(target)?;
+        let mut args = vec!["get", yaml_resource(kind), name];
+        if let Some(ns) = namespace {
+            args.extend(["-n", ns]);
+        }
+        args.extend(["-o", "yaml"]);
+        let text = self.inner.execute(&kube, &args).await?;
+        // The managed fields are kubectl's bookkeeping, long and of no use to read.
+        Ok(strip_managed_fields(&text))
+    }
+
+    async fn exec_command(
+        &self,
+        target: &TargetId,
+        namespace: &str,
+        pod: &str,
+        container: Option<&str>,
+        command: &str,
+    ) -> DeskResult<ExecOutput> {
+        let kube = KubeTarget::from_id(target)?;
+        let mut args: Vec<String> = vec!["exec".into(), pod.into(), "-n".into(), namespace.into()];
+        if let Some(c) = container {
+            args.extend(["-c".into(), c.into()]);
+        }
+        args.extend(["--".into(), "sh".into(), "-c".into(), command.into()]);
+        let mut spec = self.inner.prepare(&kube, args).await?;
+        spec.deadline = Some(EXEC_TIMEOUT);
+        let output = proc::run(spec).await.map_err(Inner::spawn_error)?;
+        if output.exit.killed {
+            return Err(DeskError::new(
+                ErrorCode::Timeout,
+                "The command did not end within a minute",
+            )
+            .with_recovery("Open a shell in Terminal for a long command"));
+        }
+        let code = output.exit.code.unwrap_or(-1);
+        // kubectl's own failure (no such pod or container, the cluster refused): plain words, not the command's output.
+        let said = output.stderr.to_lowercase();
+        if code != 0
+            && output.stdout.is_empty()
+            && (said.contains("error from server")
+                || said.contains("unable to upgrade connection")
+                || said.contains("does not have a host assigned")
+                || said.contains("container not found")
+                || said.contains("unable to connect"))
+        {
+            return Err(classify(&output.stderr, &kube));
+        }
+        Ok(ExecOutput {
+            stdout: output.stdout,
+            stderr: output.stderr,
+            code,
+        })
+    }
+
+    async fn open_shell_in_terminal(
+        &self,
+        target: &TargetId,
+        namespace: &str,
+        pod: &str,
+        container: Option<&str>,
+    ) -> DeskResult<String> {
+        let kube = KubeTarget::from_id(target)?;
+        let mut extra: Vec<String> = vec![
+            "exec".into(),
+            "-it".into(),
+            pod.into(),
+            "-n".into(),
+            namespace.into(),
+        ];
+        if let Some(c) = container {
+            extra.extend(["-c".into(), c.into()]);
+        }
+        extra.extend(["--".into(), "sh".into(), "-c".into(), SHELL_COMMAND.into()]);
+        let spec = self.inner.prepare_with(&kube, extra, false).await?;
+        let line = std::iter::once(spec.program.display().to_string())
+            .chain(spec.args.iter().cloned())
+            .map(|a| shell_quote(&a))
+            .collect::<Vec<_>>()
+            .join(" ");
+        crate::install::open_in_terminal(&line, &spec.env)?;
+        Ok(line)
+    }
+
+    async fn scale(
+        &self,
+        target: &TargetId,
+        kind: WorkloadKind,
+        namespace: &str,
+        name: &str,
+        replicas: u32,
+    ) -> DeskResult<()> {
+        let kube = KubeTarget::from_id(target)?;
+        let what = format!("{}/{name}", kind.resource());
+        let count = format!("--replicas={replicas}");
+        self.inner
+            .execute(&kube, &["scale", &what, "-n", namespace, &count])
+            .await
+            .map(|_| ())
+    }
+
+    async fn rollout_restart(
+        &self,
+        target: &TargetId,
+        kind: WorkloadKind,
+        namespace: &str,
+        name: &str,
+    ) -> DeskResult<()> {
+        let kube = KubeTarget::from_id(target)?;
+        let what = format!("{}/{name}", kind.resource());
+        self.inner
+            .execute(&kube, &["rollout", "restart", &what, "-n", namespace])
+            .await
+            .map(|_| ())
+    }
+
+    async fn server_version(&self, target: &TargetId) -> DeskResult<String> {
+        let kube = KubeTarget::from_id(target)?;
+        let text = self
+            .inner
+            .execute(&kube, &["version", "-o", "json"])
+            .await?;
+        parse_more::server_version(&text)
+            .ok_or_else(|| DeskError::new(ErrorCode::CommandFailed, "No server version"))
+    }
+}
+
+/// A command in a container may run this long (`exec_command`); a longer one belongs in a terminal.
+pub const EXEC_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// A word for `sh`: as is when it is plain, else in single quotes.
+pub fn shell_quote(word: &str) -> String {
+    if !word.is_empty()
+        && word
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_./=:,@%+".contains(c))
+    {
+        return word.to_string();
+    }
+    format!("'{}'", word.replace('\'', "'\\''"))
+}
+
+/// `metadata.managedFields` out of kubectl's YAML (a block of lines indented deeper than its key).
+pub fn strip_managed_fields(yaml: &str) -> String {
+    let mut out = Vec::new();
+    let mut skip: Option<usize> = None;
+    for line in yaml.lines() {
+        let indent = line.len() - line.trim_start().len();
+        if let Some(depth) = skip {
+            if line.trim().is_empty()
+                || indent > depth
+                || (indent == depth && line.trim_start().starts_with("- "))
+            {
+                continue;
+            }
+            skip = None;
+        }
+        if line.trim_start().starts_with("managedFields:") {
+            skip = Some(indent);
+            continue;
+        }
+        out.push(line);
+    }
+    let mut text = out.join("\n");
+    text.push('\n');
+    text
 }
 
 /// How long a sign-in may take: the browser page of an exec plugin waits for the person (ia-S62).

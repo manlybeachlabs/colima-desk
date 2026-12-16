@@ -8,6 +8,7 @@
 mod adapter;
 mod errors;
 mod parse;
+mod parse_more;
 pub mod proc;
 mod pty;
 mod target;
@@ -17,4 +18,5 @@ mod tests;
 
 pub use adapter::{KubeAdapter, KubeConfig, KubeExec, KubeLogs, SHELL_COMMAND};
 pub use errors::classify as classify_kubectl_error;
+pub use parse_more::base64_text;
 pub use target::KubeTarget;

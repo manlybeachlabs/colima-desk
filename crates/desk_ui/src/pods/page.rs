@@ -59,11 +59,34 @@ pub struct KubePage {
     synced_logs: usize,
     /// A named state of Turn On shows the step before the download.
     pub(crate) starting_only: bool,
+    // ---- R07 (docs/spec-kube-remote.md)
+    /// The search field above the list (Pods: `SetSearch`; the other kinds: `SetFilter`).
+    pub(crate) search: castle_kit::FieldEditor,
+    pub(crate) log_filter: castle_kit::FieldEditor,
+    pub(crate) exec_field: castle_kit::FieldEditor,
+    pub(crate) exec_scroll: ScrollHandle,
+    synced_runs: usize,
+    /// The pods list's rows, made again only when they change (kube-remote-S01).
+    pub(crate) memo: std::cell::RefCell<Option<Rc<rows::PodsMemo>>>,
+    /// The width the list has while no pod is open.
+    pub(crate) width: std::cell::Cell<f32>,
+    _refresh: gpui::Task<()>,
 }
 
-pub fn view(section: Section, env: &PageEnv, _window: &mut Window, cx: &mut App) -> AnyView {
+pub fn view(section: Section, env: &PageEnv, window: &mut Window, cx: &mut App) -> AnyView {
     let env = env.clone();
-    cx.new(|cx| KubePage::new(section, &env, cx)).into()
+    let search = castle_kit::text_field::new_single_line(
+        match section {
+            Section::Pods => "Search pods",
+            _ => "Search",
+        },
+        window,
+        cx,
+    );
+    let log_filter = castle_kit::text_field::new_single_line("Filter lines", window, cx);
+    let exec_field = castle_kit::text_field::new_single_line("Command, e.g. ls -la /", window, cx);
+    cx.new(|cx| KubePage::new(section, &env, [search, log_filter, exec_field], cx))
+        .into()
 }
 
 impl KubePage {
@@ -92,7 +115,34 @@ impl KubePage {
         self.dispatch(KubeAction::MenuCommand(id.into()), cx);
     }
 
-    fn new(section: Section, env: &PageEnv, cx: &mut Context<Self>) -> Self {
+    fn new(
+        section: Section,
+        env: &PageEnv,
+        fields: [castle_kit::FieldEditor; 3],
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let [search, log_filter, exec_field] = fields;
+        // The list reads the cluster again every 15 s while it shows, quietly (kube-remote-S06).
+        let refresh = cx.spawn(async move |this, cx| loop {
+            cx.background_executor()
+                .timer(desk_state::kube_more::REFRESH_EVERY)
+                .await;
+            let alive = this
+                .update(cx, |p, cx| {
+                    if p.fixed.is_none()
+                        && p.script.is_none()
+                        && matches!(p.state.load, Load::Loaded)
+                        && !p.state.alert.is_presented()
+                        && p.state.more.scale.is_none()
+                    {
+                        p.dispatch(KubeAction::ReloadQuietly, cx);
+                    }
+                })
+                .is_ok();
+            if !alive {
+                break;
+            }
+        });
         let target = env.target_handle.clone();
         let table = cx.new(TableState::new);
         let list_detail = cx.new(ListDetailState::new);
@@ -135,6 +185,14 @@ impl KubePage {
             script: env.state.clone(),
             synced_logs: 0,
             starting_only: false,
+            search,
+            log_filter,
+            exec_field,
+            exec_scroll: ScrollHandle::new(),
+            synced_runs: 0,
+            memo: Default::default(),
+            width: std::cell::Cell::new(castle_kit::list_detail::list_width()),
+            _refresh: refresh,
         };
         page.fix_state(env.state.as_deref());
         page.dispatch(KubeAction::OnAppear, cx);
@@ -193,12 +251,64 @@ impl KubePage {
         cx.notify();
     }
 
+    /// Run: the typed command goes to the reducer, and the field is emptied for the next one.
+    pub(crate) fn run_exec(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use desk_state::kube_more::MoreAction as M;
+        let command = self.exec_field.value(cx);
+        self.dispatch(KubeAction::More(M::SetExecCommand(command)), cx);
+        self.dispatch(KubeAction::More(M::RunExec), cx);
+        self.exec_field.set_value("", window, cx);
+    }
+
     /// Brings the table's selection and the tab bar in line with the state (the reducer is the truth).
     fn sync(&mut self, cx: &mut Context<Self>) {
         let wanted = match self.state.section {
             Section::Pods => self.state.selected_pod.clone(),
             Section::Services => self.state.selected_service.clone(),
+            _ => self.state.more.selected.clone(),
         };
+        // The column the list is sorted by, as the header shows it.
+        let sort = self
+            .state
+            .more
+            .column
+            .map(|(c, asc)| castle_kit::table::Sort {
+                column: c.id().into(),
+                dir: if asc {
+                    castle_kit::table::SortDir::Ascending
+                } else {
+                    castle_kit::table::SortDir::Descending
+                },
+            });
+        if self.state.section == Section::Pods && self.table.read(cx).sort() != sort.as_ref() {
+            self.table.update(cx, |t, cx| t.set_sort(sort, cx));
+        }
+        // The open pod's whole (containers, env, events) is read once per pod.
+        if self.state.section == Section::Pods && self.fixed.is_none() {
+            let have = self.state.more.info.as_ref().map(|i| i.pod_id.clone());
+            if self.state.selected_pod.is_some() && have != self.state.selected_pod {
+                let entity = cx.entity();
+                cx.defer(move |cx| {
+                    entity.update(cx, |p, cx| {
+                        p.dispatch(
+                            KubeAction::More(desk_state::kube_more::MoreAction::LoadPodInfo),
+                            cx,
+                        )
+                    });
+                });
+            }
+        }
+        let runs = self
+            .state
+            .more
+            .exec
+            .as_ref()
+            .map(|e| e.runs.len())
+            .unwrap_or(0);
+        if runs != self.synced_runs {
+            self.synced_runs = runs;
+            self.exec_scroll.scroll_to_bottom();
+        }
         let current = self.table.read(cx).selection().single().cloned();
         if current.as_ref().map(|k| k.as_ref()) != wanted.as_deref() {
             self.table.update(cx, |t, cx| match &wanted {
@@ -236,13 +346,26 @@ impl KubePage {
                 let (current, section) = match self.state.section {
                     Section::Pods => (self.state.selected_pod.clone(), Section::Pods),
                     Section::Services => (self.state.selected_service.clone(), Section::Services),
+                    other => (self.state.more.selected.clone(), other),
                 };
                 if key != current {
                     let action = match section {
                         Section::Pods => KubeAction::SelectPod(key),
                         Section::Services => KubeAction::SelectService(key),
+                        _ => KubeAction::More(desk_state::kube_more::MoreAction::Select(key)),
                     };
                     self.dispatch(action, cx);
+                }
+            }
+            TableEvent::SortChanged(sort) if self.state.section == Section::Pods => {
+                if let Some(column) = desk_state::kube_more::PodColumn::from_id(&sort.column) {
+                    let asc = sort.dir == castle_kit::table::SortDir::Ascending;
+                    if self.state.more.column != Some((column, asc)) {
+                        self.dispatch(
+                            KubeAction::More(desk_state::kube_more::MoreAction::SortColumn(column)),
+                            cx,
+                        );
+                    }
                 }
             }
             TableEvent::GroupToggled { group, collapsed }
@@ -335,7 +458,7 @@ impl KubePage {
                 let mut pods = self.state.pods.clone();
                 for p in &mut pods {
                     p.name = format!(
-                        "{}-a-very-long-generated-pod-name-from-a-deployment",
+                        "{}-a-very-long-generated-pod-name-from-a-deployment-of-the-checkout-team-in-production",
                         p.name
                     );
                 }
@@ -423,6 +546,65 @@ impl KubePage {
                 };
                 let failed = Load::Failed(desk_model::DeskError::new(code, message));
                 self.dispatch(KubeAction::Stage(Stage::Load(failed)), cx);
+            }
+            // R07 (docs/spec-kube-remote.md): the whole pod, and the other kinds.
+            "pod-exec" => {
+                use desk_state::kube_more::MoreAction as M;
+                self.dispatch(KubeAction::SelectPod(first_running), cx);
+                self.dispatch(KubeAction::SetPodTab(PodTab::Terminal), cx);
+                self.dispatch(
+                    KubeAction::More(M::SetExecCommand("cat /etc/os-release".into())),
+                    cx,
+                );
+                self.dispatch(KubeAction::More(M::RunExec), cx);
+            }
+            "pod-events" | "pod-yaml" | "pod-info" => {
+                self.dispatch(KubeAction::SelectPod(crashing.or(first_running)), cx);
+                let tab = match name {
+                    "pod-events" => PodTab::Events,
+                    "pod-yaml" => PodTab::Yaml,
+                    _ => PodTab::Info,
+                };
+                self.dispatch(KubeAction::SetPodTab(tab), cx);
+            }
+            "failing-only" => self.dispatch(
+                KubeAction::More(desk_state::kube_more::MoreAction::SetFailingOnly(true)),
+                cx,
+            ),
+            "selected" | "secret-revealed" | "scale-sheet" => {
+                use desk_state::kube_more::MoreAction as M;
+                let ids = self.state.resource_ids();
+                let pick = match self.state.section {
+                    // A Deployment that has pods, a secret with keys.
+                    Section::Workloads => self
+                        .state
+                        .visible_workloads()
+                        .into_iter()
+                        .find(|w| w.desired > 1)
+                        .map(|w| w.id()),
+                    Section::Secrets => self
+                        .state
+                        .visible_secrets()
+                        .into_iter()
+                        .find(|s| s.kind == "Opaque")
+                        .map(|s| format!("{}/{}", s.namespace, s.name)),
+                    _ => None,
+                }
+                .or_else(|| ids.first().cloned());
+                self.dispatch(KubeAction::More(M::Select(pick.clone())), cx);
+                if name == "secret-revealed" {
+                    let key = self
+                        .state
+                        .visible_secrets()
+                        .into_iter()
+                        .find(|s| Some(format!("{}/{}", s.namespace, s.name)) == pick)
+                        .and_then(|s| s.keys.first().cloned());
+                    if let (Some(secret_id), Some(key)) = (pick, key) {
+                        self.dispatch(KubeAction::More(M::Reveal { secret_id, key }), cx);
+                    }
+                } else if name == "scale-sheet" {
+                    self.dispatch(KubeAction::More(M::ScaleTapped), cx);
+                }
             }
             "no-cluster" => {
                 let none = ClusterState::NoCluster {
@@ -542,12 +724,15 @@ impl Drop for KubePage {
     }
 }
 
-fn alert_sheet(alert: &AlertState<AlertAction>, this: &Entity<KubePage>, delete: bool) -> Sheet {
-    let id = if delete {
-        "pods.delete-dialog"
+fn alert_sheet(alert: &AlertState<AlertAction>, this: &Entity<KubePage>, ids: &str) -> Sheet {
+    let id = if alert.title.starts_with("Delete") {
+        "pods.delete-dialog".to_string()
+    } else if alert.title.starts_with("Restart") {
+        format!("{ids}.restart-dialog")
     } else {
-        "pods.turn-dialog"
+        "pods.turn-dialog".to_string()
     };
+    let id = id.as_str();
     let mut buttons = vec![];
     for b in &alert.buttons {
         let role = match b.role {
@@ -574,7 +759,11 @@ fn alert_sheet(alert: &AlertState<AlertAction>, this: &Entity<KubePage>, delete:
             .default_button(role == SheetRole::Action),
         );
     }
-    let mut sheet = Sheet::new(id, alert.title.clone(), SheetWidth::Alert);
+    let mut sheet = Sheet::new(
+        SharedString::from(id.to_string()),
+        alert.title.clone(),
+        SheetWidth::Alert,
+    );
     if let Some(m) = &alert.message {
         sheet = sheet.message(m.clone());
     }
@@ -586,14 +775,38 @@ impl Render for KubePage {
         let theme = cx.theme();
         let this = cx.entity();
         let section = self.state.section;
-        let page = match section {
-            Section::Pods => PageId::Pods,
-            Section::Services => PageId::Services,
+        let page = PageId::from_id(section.id()).unwrap_or(PageId::Pods);
+        let ids = section.id();
+        // The search field's words drive the list (the Pods search, or the filter of another kind).
+        let typed = self.search.value(cx);
+        let have = if section == Section::Pods {
+            self.state.more.search.clone()
+        } else {
+            self.state.more.filter.clone()
         };
-        let ids = match section {
-            Section::Pods => "pods",
-            Section::Services => "services",
-        };
+        if typed != have {
+            cx.defer_in(window, move |this, _, cx| {
+                use desk_state::kube_more::MoreAction as M;
+                let action = if this.state.section == Section::Pods {
+                    M::SetSearch(typed)
+                } else {
+                    M::SetFilter(typed)
+                };
+                this.dispatch(KubeAction::More(action), cx)
+            });
+        }
+        let typed = self.log_filter.value(cx);
+        if typed != self.state.more.log_filter {
+            cx.defer_in(window, move |this, _, cx| {
+                this.dispatch(
+                    KubeAction::More(desk_state::kube_more::MoreAction::SetLogFilter(typed)),
+                    cx,
+                )
+            });
+        }
+        let viewport = f32::from(window.viewport_size().width);
+        self.width
+            .set((viewport - 240.0).max(castle_kit::list_detail::list_width()));
         let loaded = self.fixed.is_none()
             && matches!(self.state.load, Load::Loaded)
             && self.state.turn_on.is_none()
@@ -662,17 +875,33 @@ impl Render for KubePage {
                 toolbar = toolbar
                     .tabs(
                         "pods-tabs",
-                        castle_kit::list_detail::tab_bar_width(4),
+                        castle_kit::list_detail::tab_bar_width(desk_state::kube::PodTab::ALL.len()),
                         move |window, cx| {
-                            let tabs = [
-                                DetailTab::new("info", "Info"),
-                                DetailTab::new("logs", "Logs"),
-                                DetailTab::new("terminal", "Terminal"),
-                                DetailTab::new("stats", "Stats"),
-                            ];
+                            let tabs: Vec<DetailTab> = desk_state::kube::PodTab::ALL
+                                .iter()
+                                .map(|t| DetailTab::new(t.id(), t.title()))
+                                .collect();
                             tab_bar(ids_for_tabs, &ld, &tabs, window, cx)
                         },
                     )
+                    .tail_item(ToolbarItem::icon(
+                        "restart",
+                        "rotate-cw",
+                        "Restart Pod…",
+                        {
+                            let this = this.clone();
+                            move |_, _, cx| {
+                                this.update(cx, |p, cx| {
+                                    p.dispatch(
+                                        KubeAction::More(
+                                            desk_state::kube_more::MoreAction::RestartPodTapped,
+                                        ),
+                                        cx,
+                                    )
+                                })
+                            }
+                        },
+                    ))
                     .tail_item(ToolbarItem::icon("delete", "trash", "Delete Pod…", {
                         let this = this.clone();
                         move |_, _, cx| {
@@ -750,9 +979,6 @@ impl Render for KubePage {
                 )
         });
         let alert = self.state.alert.as_ref().cloned();
-        let delete = alert
-            .as_ref()
-            .is_some_and(|a| a.title.starts_with("Delete"));
         let sheet = sheet_host(
             SharedString::from(format!("{ids}-alert-host")),
             alert,
@@ -762,7 +988,59 @@ impl Render for KubePage {
             {
                 let this = this.clone();
                 move |a: &AlertState<AlertAction>, _, _| {
-                    alert_sheet(a, &this, delete).into_any_element()
+                    alert_sheet(a, &this, ids).into_any_element()
+                }
+            },
+        );
+        // The Scale sheet of a workload (kube-remote-S16).
+        let scale_body = super::kinds::scale_body(self, window, cx);
+        let scale_title = self
+            .state
+            .workload_detail()
+            .map(|w| format!("Scale {}", w.name))
+            .unwrap_or_default();
+        let scale_running = self.state.more.scale.as_ref().is_some_and(|d| d.running);
+        let scale = sheet_host(
+            SharedString::from(format!("{ids}-scale-host")),
+            scale_body.is_some().then_some(()),
+            &theme,
+            window,
+            cx,
+            {
+                let this = this.clone();
+                let body = std::cell::RefCell::new(scale_body);
+                move |_: &(), _, _| {
+                    use desk_state::kube_more::MoreAction as M;
+                    let (t1, t2) = (this.clone(), this.clone());
+                    let mut sheet = Sheet::new(
+                        "workloads.scale-sheet",
+                        scale_title.clone(),
+                        SheetWidth::Alert,
+                    )
+                    .message("How many pods should run.")
+                    .buttons(vec![
+                        SheetButton::new("Cancel", SheetRole::Cancel, move |_, _, cx| {
+                            t1.update(cx, |p, cx| {
+                                p.dispatch(KubeAction::More(M::ScaleCancelled), cx)
+                            });
+                        })
+                        .test_id("workloads.scale-sheet.cancel"),
+                        SheetButton::new(
+                            if scale_running { "Scaling…" } else { "Scale" },
+                            SheetRole::Action,
+                            move |_, _, cx| {
+                                t2.update(cx, |p, cx| {
+                                    p.dispatch(KubeAction::More(M::ScaleConfirmed), cx)
+                                });
+                            },
+                        )
+                        .test_id("workloads.scale-sheet.confirm")
+                        .default_button(true),
+                    ]);
+                    if let Some(b) = body.borrow_mut().take() {
+                        sheet = sheet.child(b);
+                    }
+                    sheet.into_any_element()
                 }
             },
         );
@@ -783,6 +1061,12 @@ impl Render for KubePage {
                     (true, false, "l") => Some(KubeAction::MenuCommand("kubernetes-logs".into())),
                     (true, true, "1") => Some(KubeAction::SelectSection(Section::Pods)),
                     (true, true, "2") => Some(KubeAction::SelectSection(Section::Services)),
+                    (true, false, "f") => {
+                        let editor = key_this.read(cx).search.clone();
+                        editor.focus(window, cx);
+                        cx.stop_propagation();
+                        None
+                    }
                     _ => None,
                 };
                 let _ = window;
@@ -795,6 +1079,7 @@ impl Render for KubePage {
             .children(sort_popover)
             .children(toast_el)
             .children(sheet)
+            .children(scale)
             .test_id(format!("page.{ids}"))
             .text(page.title())
     }
@@ -803,14 +1088,12 @@ impl Render for KubePage {
 impl KubePage {
     /// The list and the detail under the toolbar.
     fn loaded(&mut self, window: &mut Window, cx: &mut Context<Self>) -> gpui::AnyElement {
+        use desk_state::kube_more::MoreAction as M;
         let theme = cx.theme();
         let this = cx.entity();
         let section = self.state.section;
-        let ids = match section {
-            Section::Pods => "pods",
-            Section::Services => "services",
-        };
-        // The namespace button above the list.
+        let ids = section.id();
+        // The namespace button above the list (Nodes have none).
         let label: SharedString = self
             .state
             .namespace
@@ -820,6 +1103,7 @@ impl KubePage {
         let ns_button = Button::new("pods.namespace-btn", ButtonRole::Secondary)
             .size(ButtonSize::Small)
             .label(label.clone())
+            .trailing_glyph("chevron-down")
             .on_click({
                 let this = this.clone();
                 move |_, _, cx| {
@@ -837,19 +1121,80 @@ impl KubePage {
             .test_id(format!("{ids}.namespace"))
             .text(label);
         let ns_popover = self.menu_popover(MenuKind::Namespace, "pods-namespace-menu", window, cx);
-        let ns_row = div()
+        let search = castle_kit::text_field(&self.search)
+            .icon("search")
+            .build(window, cx);
+        let mut ns_row = div()
             .flex_none()
             .px(px(metrics::size::PAGE_MARGIN))
             .pt(px(metrics::S8))
             .pb(px(metrics::S8))
             .flex()
             .flex_row()
-            .child(div().relative().child(ns_button).children(ns_popover));
+            .items_center()
+            .gap(px(metrics::S8));
+        if section != Section::Nodes {
+            ns_row = ns_row.child(
+                div()
+                    .relative()
+                    .flex_none()
+                    .child(ns_button)
+                    .children(ns_popover),
+            );
+        }
+        ns_row = ns_row.child(
+            div()
+                .flex_1()
+                .min_w(px(120.0))
+                .max_w(px(360.0))
+                .child(search)
+                .test_id(format!("{ids}.search")),
+        );
+        if section == Section::Pods {
+            // Failing pods stand out: their count, and a button that shows only them (kube-remote-S05).
+            let failing = rows::pods_memo(self, window).failing;
+            let on = self.state.more.failing_only;
+            if failing > 0 || on {
+                let words = format!("{failing} failing");
+                ns_row = ns_row.child(div().flex_1()).child(
+                    Button::new(
+                        "pods.failing-only",
+                        if on {
+                            ButtonRole::Primary
+                        } else {
+                            ButtonRole::Destructive
+                        },
+                    )
+                    .size(ButtonSize::Small)
+                    .label(words.clone())
+                    .on_click({
+                        let this = this.clone();
+                        move |_, _, cx| {
+                            this.update(cx, |p, cx| {
+                                p.dispatch(KubeAction::More(M::SetFailingOnly(!on)), cx)
+                            })
+                        }
+                    })
+                    .build(window, cx)
+                    .test_id("pods.failing-only")
+                    .text(words),
+                );
+            }
+        }
+        let controls = super::kinds::list_controls(self, window, cx);
+        let controls_row = controls.map(|c| {
+            div()
+                .flex_none()
+                .px(px(metrics::size::PAGE_MARGIN))
+                .pb(px(metrics::S8))
+                .child(c)
+        });
 
         // The empty lists.
         let empty_running = section == Section::Pods
             && self.state.visible_pods().is_empty()
             && self.state.pod_filter == desk_state::kube::PodFilter::Running
+            && self.state.more.search.is_empty()
             && self.state.pods.iter().any(|p| {
                 self.state
                     .namespace
@@ -857,8 +1202,15 @@ impl KubePage {
                     .is_none_or(|n| p.namespace == n)
             });
         let nothing = match section {
-            Section::Pods => self.state.visible_pods().is_empty(),
+            Section::Pods => rows::pods_memo(self, window).rows.is_empty(),
             Section::Services => self.state.visible_services().is_empty(),
+            _ => self.state.resource_ids().is_empty(),
+        };
+        let searching = match section {
+            Section::Pods => {
+                !self.state.more.search.trim().is_empty() || self.state.more.failing_only
+            }
+            _ => !self.state.more.filter.trim().is_empty(),
         };
         let body: gpui::AnyElement = if empty_running {
             let this = this.clone();
@@ -879,10 +1231,20 @@ impl KubePage {
                     },
                 ))
                 .build(window, cx)
+        } else if nothing && searching {
+            super::form::CentredState::new("pods.search-none", "magnifyingglass", "No matches")
+                .line("Nothing here matches the search. Clear it to see the whole list.")
+                .build(window, cx)
         } else if nothing {
             let (title, line) = match section {
                 Section::Pods => ("No pods here", "This namespace has no pods."),
                 Section::Services => ("No services here", "This namespace has no services."),
+                Section::Workloads => ("None here", "No workloads of this kind in this scope."),
+                Section::Events => (
+                    "No events",
+                    "Nothing to report. Kubernetes keeps events for about an hour.",
+                ),
+                _ => ("None here", "Nothing of this kind in this scope."),
             };
             super::form::CentredState::new("pods.empty", "package:tray", title)
                 .line(line)
@@ -908,6 +1270,7 @@ impl KubePage {
             .flex()
             .flex_col()
             .child(ns_row)
+            .children(controls_row)
             .child(div().flex_1().min_h_0().child(body));
 
         let detail: Option<gpui::AnyElement> = match section {
@@ -919,10 +1282,24 @@ impl KubePage {
                 .state
                 .service_detail()
                 .map(|s| detail::service_detail(self, &s, window, cx)),
+            _ => super::kinds::detail(self, window, cx),
+        };
+        // Pods take the whole width while none is open (every column shows, kube-remote-S02); a pod's detail leaves the list room for
+        // its name, status and age.
+        if section == Section::Pods && detail.is_none() {
+            return list.test_id("pods-list").into_any_element();
+        }
+        let width = match section {
+            Section::Pods => rows::NARROW_LIST,
+            Section::Services => castle_kit::list_detail::list_width(),
+            Section::Workloads => 580.0,
+            Section::Events => 540.0,
+            _ => 440.0,
         };
         ListDetail::new(ids, &self.list_detail)
             .list(list)
             .detail(detail)
+            .list_width(width)
             .tabs_in_pane(false)
             .into_any_element()
     }

@@ -52,6 +52,14 @@ impl OverviewView {
             .run_effect(effect, cx, |this, action, cx| this.dispatch(action, cx));
         let subtitle = self.subtitle();
         self.toolbar.set_subtitle(subtitle, cx);
+        // A cluster, or a machine with Kubernetes running: its health is read once the page knows it can (R07, kube-remote-S25/S26).
+        if self.state.health.is_none()
+            && !self.state.health_reading
+            && self.state.health_target().is_some()
+        {
+            let entity = cx.entity();
+            cx.defer(move |cx| entity.update(cx, |v, cx| v.dispatch(A::HealthWanted, cx)));
+        }
         cx.notify();
     }
 
@@ -664,6 +672,12 @@ impl Render for OverviewView {
                 column = column.child(c);
             }
             if let Some(c) = self.running(&theme, window, cx) {
+                column = column.child(c);
+            }
+            let press = |id: String, cx: &mut Context<Self>| -> super::health::Press {
+                Box::new(self.press(A::HealthLinkTapped(id), cx))
+            };
+            if let Some(c) = super::health::card(&self.state, &theme, cx, &press) {
                 column = column.child(c);
             }
             if let Some(e) = &self.state.error {

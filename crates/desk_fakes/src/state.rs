@@ -63,6 +63,10 @@ pub struct Inner {
     pub host: HostResources,
     pub port_forwards: Vec<PortForward>,
     pub next_local_port: u16,
+    /// Workloads scaled in this run (by id), so one scaled to zero stays listed (R07).
+    pub scaled: std::collections::BTreeMap<String, Workload>,
+    /// The commands `open_shell_in_terminal` would have run (nothing opens in a fake world).
+    pub opened_shells: Vec<String>,
     pub activity: Vec<ActivityEntry>,
     pub process_ticks: u64,
     /// The fake Docker Desktop (Migrate from Docker Desktop).
@@ -225,6 +229,8 @@ impl Inner {
             local_probe,
             port_forwards: vec![],
             next_local_port: 18080,
+            scaled: Default::default(),
+            opened_shells: vec![],
             activity: vec![],
             process_ticks: 0,
             desktop: file.docker_desktop,

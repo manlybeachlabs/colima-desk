@@ -550,6 +550,134 @@ impl Kube for AgentKube {
     async fn sign_in(&self, target: &TargetId) -> DeskResult<()> {
         self.base.sign_in(target).await
     }
+    async fn workloads(
+        &self,
+        target: &TargetId,
+        kind: WorkloadKind,
+        namespace: Option<&str>,
+    ) -> DeskResult<Vec<Workload>> {
+        self.base.workloads(target, kind, namespace).await
+    }
+    async fn nodes(&self, target: &TargetId) -> DeskResult<Vec<KubeNode>> {
+        self.base.nodes(target).await
+    }
+    async fn node_metrics(&self, target: &TargetId) -> DeskResult<Option<Vec<NodeMetrics>>> {
+        self.base.node_metrics(target).await
+    }
+    async fn events(
+        &self,
+        target: &TargetId,
+        namespace: Option<&str>,
+        object: Option<(&str, &str)>,
+    ) -> DeskResult<Vec<KubeEvent>> {
+        self.base.events(target, namespace, object).await
+    }
+    async fn config_maps(
+        &self,
+        target: &TargetId,
+        namespace: Option<&str>,
+    ) -> DeskResult<Vec<KubeConfigMap>> {
+        self.base.config_maps(target, namespace).await
+    }
+    async fn secrets(
+        &self,
+        target: &TargetId,
+        namespace: Option<&str>,
+    ) -> DeskResult<Vec<KubeSecret>> {
+        self.base.secrets(target, namespace).await
+    }
+    async fn secret_value(
+        &self,
+        target: &TargetId,
+        namespace: &str,
+        name: &str,
+        key: &str,
+    ) -> DeskResult<String> {
+        self.base.secret_value(target, namespace, name, key).await
+    }
+    async fn ingresses(
+        &self,
+        target: &TargetId,
+        namespace: Option<&str>,
+    ) -> DeskResult<Vec<KubeIngress>> {
+        self.base.ingresses(target, namespace).await
+    }
+    async fn pod_detail(
+        &self,
+        target: &TargetId,
+        namespace: &str,
+        name: &str,
+    ) -> DeskResult<PodDetail> {
+        self.base.pod_detail(target, namespace, name).await
+    }
+    async fn yaml(
+        &self,
+        target: &TargetId,
+        kind: &str,
+        namespace: Option<&str>,
+        name: &str,
+    ) -> DeskResult<String> {
+        self.base.yaml(target, kind, namespace, name).await
+    }
+    async fn exec_command(
+        &self,
+        target: &TargetId,
+        namespace: &str,
+        pod: &str,
+        container: Option<&str>,
+        command: &str,
+    ) -> DeskResult<ExecOutput> {
+        self.base
+            .exec_command(target, namespace, pod, container, command)
+            .await
+    }
+    async fn open_shell_in_terminal(
+        &self,
+        target: &TargetId,
+        namespace: &str,
+        pod: &str,
+        container: Option<&str>,
+    ) -> DeskResult<String> {
+        self.base
+            .open_shell_in_terminal(target, namespace, pod, container)
+            .await
+    }
+    async fn scale(
+        &self,
+        target: &TargetId,
+        kind: WorkloadKind,
+        namespace: &str,
+        name: &str,
+        replicas: u32,
+    ) -> DeskResult<()> {
+        let done = self
+            .base
+            .scale(target, kind, namespace, name, replicas)
+            .await;
+        if let Some(route) = self.t.route(target) {
+            route.invalidate();
+        }
+        done
+    }
+    async fn rollout_restart(
+        &self,
+        target: &TargetId,
+        kind: WorkloadKind,
+        namespace: &str,
+        name: &str,
+    ) -> DeskResult<()> {
+        let done = self
+            .base
+            .rollout_restart(target, kind, namespace, name)
+            .await;
+        if let Some(route) = self.t.route(target) {
+            route.invalidate();
+        }
+        done
+    }
+    async fn server_version(&self, target: &TargetId) -> DeskResult<String> {
+        self.base.server_version(target).await
+    }
 }
 
 // ---- Logs, terminals, files ---------------------------------------------------------------------------------------------------------

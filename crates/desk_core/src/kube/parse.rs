@@ -16,9 +16,9 @@ fn bad_json() -> DeskError {
 }
 
 fn items(text: &str) -> DeskResult<Vec<Value>> {
-    let root: Value = serde_json::from_str(text).map_err(|_| bad_json())?;
-    if let Some(list) = root.get("items").and_then(Value::as_array) {
-        return Ok(list.clone());
+    let mut root: Value = serde_json::from_str(text).map_err(|_| bad_json())?;
+    if let Some(list) = root.get_mut("items").and_then(Value::as_array_mut) {
+        return Ok(std::mem::take(list));
     }
     Ok(if root.get("metadata").is_some() {
         vec![root]

@@ -102,7 +102,9 @@ const fn s(
 }
 
 use Group::*;
-use PageId::{Connections as ConnectionsPage, Containers, FirstRun, Machines, Overview, Pods};
+use PageId::{
+    Connections as ConnectionsPage, Containers, FirstRun, Machines, Overview, Pods, Workloads,
+};
 
 /// Every scenario, in the order the window and the menu list them.
 pub const SCENARIOS: &[Scenario] = &[
@@ -118,6 +120,25 @@ pub const SCENARIOS: &[Scenario] = &[
     s("kubernetes", Everyday, "Kubernetes on",
       "One machine with Kubernetes: ten pods and six services.",
       Some("k8s-on"), Some("k8s-on-linux"), Pods),
+    // R07 (docs/spec-kube-remote.md): a remote cluster as big as a real team's, on Pods, Workloads and its Overview.
+    Scenario {
+        target: Some("kube/sbase-dev"),
+        ..s("big-cluster", Everyday, "A big remote cluster",
+            "sbase-dev: 1550 pods in 53 namespaces on 8 nodes, some failing; workloads, ingresses, config maps, secrets and events.",
+            Some("k8s-big"), Some("k8s-big-linux"), Pods)
+    },
+    Scenario {
+        target: Some("kube/sbase-dev"),
+        ..s("big-cluster-workloads", Everyday, "A big cluster's workloads",
+            "The same cluster on Workloads: Deployments with Scale and Restart, StatefulSets, DaemonSets, Jobs and CronJobs.",
+            Some("k8s-big"), Some("k8s-big-linux"), Workloads)
+    },
+    Scenario {
+        target: Some("kube/sbase-dev"),
+        ..s("big-cluster-health", Everyday, "A big cluster's health",
+            "The same cluster on its Overview: nodes ready, what they use, failing pods, workloads not ready and recent warnings.",
+            Some("k8s-big"), Some("k8s-big-linux"), Overview)
+    },
     s("many", Everyday, "200 containers",
       "One machine with 12 Compose projects of 14 services and 32 loose containers.",
       Some("busy-200"), Some("busy-200-linux"), Containers),

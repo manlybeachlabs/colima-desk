@@ -25,6 +25,7 @@ pub mod containers;
 pub mod first_run;
 pub mod images;
 pub mod install;
+pub mod kube_pages;
 pub mod machines;
 pub mod manager;
 pub mod menubar;

@@ -306,6 +306,13 @@ pub fn problem_of(error: &DeskError, stopping: bool) -> Problem {
 pub enum Section {
     Pods,
     Services,
+    // R07 (docs/spec-kube-remote.md): the other kinds of a cluster.
+    Workloads,
+    Ingresses,
+    ConfigMaps,
+    Secrets,
+    Nodes,
+    Events,
 }
 
 impl Section {
@@ -313,13 +320,42 @@ impl Section {
         match self {
             Section::Pods => "Pods",
             Section::Services => "Services",
+            Section::Workloads => "Workloads",
+            Section::Ingresses => "Ingresses",
+            Section::ConfigMaps => "ConfigMaps",
+            Section::Secrets => "Secrets",
+            Section::Nodes => "Nodes",
+            Section::Events => "Events",
         }
     }
     pub fn noun(self) -> &'static str {
         match self {
             Section::Pods => "pods",
             Section::Services => "services",
+            Section::Workloads => "workloads",
+            Section::Ingresses => "ingresses",
+            Section::ConfigMaps => "config maps",
+            Section::Secrets => "secrets",
+            Section::Nodes => "nodes",
+            Section::Events => "events",
         }
+    }
+    /// The page's id (`pods`, `workloads`, `configmaps`): its test ids start with it.
+    pub fn id(self) -> &'static str {
+        match self {
+            Section::Pods => "pods",
+            Section::Services => "services",
+            Section::Workloads => "workloads",
+            Section::Ingresses => "ingresses",
+            Section::ConfigMaps => "configmaps",
+            Section::Secrets => "secrets",
+            Section::Nodes => "nodes",
+            Section::Events => "events",
+        }
+    }
+    /// A page of the kinds of R07 (it reads its own kind, `kube_more`).
+    pub fn is_more(self) -> bool {
+        !matches!(self, Section::Pods | Section::Services)
     }
 }
 
@@ -327,17 +363,29 @@ impl Section {
 pub enum PodTab {
     Info,
     Logs,
+    /// Exec: run a command, or open a shell in Terminal (R07, kube-remote-S12). Its id stays `terminal`.
     Terminal,
+    Events,
+    Yaml,
     Stats,
 }
 
 impl PodTab {
-    pub const ALL: [PodTab; 4] = [PodTab::Info, PodTab::Logs, PodTab::Terminal, PodTab::Stats];
+    pub const ALL: [PodTab; 6] = [
+        PodTab::Info,
+        PodTab::Logs,
+        PodTab::Terminal,
+        PodTab::Events,
+        PodTab::Yaml,
+        PodTab::Stats,
+    ];
     pub fn title(self) -> &'static str {
         match self {
             PodTab::Info => "Info",
             PodTab::Logs => "Logs",
-            PodTab::Terminal => "Terminal",
+            PodTab::Terminal => "Exec",
+            PodTab::Events => "Events",
+            PodTab::Yaml => "YAML",
             PodTab::Stats => "Stats",
         }
     }
@@ -346,6 +394,8 @@ impl PodTab {
             PodTab::Info => "info",
             PodTab::Logs => "logs",
             PodTab::Terminal => "terminal",
+            PodTab::Events => "events",
+            PodTab::Yaml => "yaml",
             PodTab::Stats => "stats",
         }
     }
@@ -503,6 +553,10 @@ pub enum TurnOn {
 pub enum AlertAction {
     ConfirmDelete(String),
     ConfirmTurn,
+    /// Restart a pod: delete it so its controller starts a new one (R07, kube-remote-S14).
+    ConfirmRestart(String),
+    /// `kubectl rollout restart` of a workload, by its id (kube-remote-S17).
+    ConfirmRollout(String),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -542,6 +596,8 @@ pub struct KubeState {
     pub toast: Option<String>,
     /// The time ages are counted to: set on every load and tick (never read from the wall clock by the view).
     pub now: Timestamp,
+    /// R07: search, the whole pod, the other kinds (`crate::kube_more`).
+    pub more: crate::kube_more::MoreState,
 }
 
 impl KubeState {
@@ -576,6 +632,7 @@ impl KubeState {
             opening: None,
             toast: None,
             now: Timestamp::from(SystemTime::UNIX_EPOCH),
+            more: Default::default(),
         }
     }
 
@@ -588,16 +645,25 @@ impl KubeState {
 
     /// The pods on show, in the Sort & Filter order.
     pub fn visible_pods(&self) -> Vec<Pod> {
+        // R07: the search words, Failing Only and the column order of the list's header (`kube_more`).
+        let words = crate::kube_more::search_words(&self.more.search);
         let mut pods: Vec<Pod> = self
             .pods
             .iter()
             .filter(|p| {
                 self.namespace.as_deref().is_none_or(|n| p.namespace == n)
                     && (self.pod_filter == PodFilter::All || p.phase == "Running")
+                    && (!self.more.failing_only || crate::kube_more::is_failing(p, self.now))
+                    && crate::kube_more::matches_search(p, &words)
             })
             .cloned()
             .collect();
-        sort_pods(&mut pods, self.pod_sort);
+        match self.more.column {
+            Some((column, ascending)) => {
+                crate::kube_more::sort_by_column(&mut pods, column, ascending)
+            }
+            None => sort_pods(&mut pods, self.pod_sort),
+        }
         pods
     }
 
@@ -644,6 +710,16 @@ impl KubeState {
                 self.visible_services().len(),
                 self.scope_word()
             ),
+            other => format!(
+                "{} · {} {}",
+                other.title(),
+                self.resource_ids().len(),
+                if other == Section::Nodes {
+                    "in the cluster".to_string()
+                } else {
+                    self.scope_word()
+                }
+            ),
         }
     }
 
@@ -670,6 +746,7 @@ impl KubeState {
         match self.section {
             Section::Pods => self.pod_detail().is_some(),
             Section::Services => self.service_detail().is_some(),
+            _ => self.more.selected.is_some(),
         }
     }
 }
@@ -749,6 +826,7 @@ pub fn shared_namespaces() -> Shared<BTreeMap<String, String>> {
 // Actions
 // ---------------------------------------------------------------------------------------------------------------------------------
 
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, PartialEq)]
 pub enum KubeAction {
     OnAppear,
@@ -826,6 +904,9 @@ pub enum KubeAction {
     MenuCommand(String),
     /// Picture only: a state the world cannot make (`castle_render --state ...`). The live app never sends it.
     Stage(Stage),
+    /// R07: the actions of `crate::kube_more`.
+    More(crate::kube_more::MoreAction),
+    ShowToast(String),
 }
 
 /// What a picture of a named state sets directly (`KubeAction::Stage`). Kept apart from the live actions so that the live path has no
@@ -854,6 +935,9 @@ enum CancelID {
     /// The page's clock: the age column, the forwards and the stats.
     Ticker,
 }
+
+/// The Exec tab of R07 replaces the hidden pod terminal session.
+const EXEC_TAB: bool = true;
 
 /// The Logs tab starts with the last lines, then follows.
 pub const LOGS_TAIL: u32 = 500;
@@ -923,6 +1007,9 @@ fn resolve(state: &mut KubeState) -> Effect<KubeAction> {
 }
 
 fn start_load(state: &mut KubeState, quiet: bool) -> Effect<KubeAction> {
+    if state.section.is_more() {
+        return crate::kube_more::load_resources(state, quiet);
+    }
     let Some(cluster) = state.cluster().cloned() else {
         return Effect::none();
     };
@@ -960,6 +1047,7 @@ fn start_load(state: &mut KubeState, quiet: bool) -> Effect<KubeAction> {
 }
 
 fn stop_logs(state: &mut KubeState) -> Effect<KubeAction> {
+    state.more.leave_pod();
     state.logs = None;
     state.previous_logs = false;
     state.pod_tab = PodTab::Info;
@@ -970,6 +1058,7 @@ fn stop_logs(state: &mut KubeState) -> Effect<KubeAction> {
         Effect::cancel(CancelID::Logs),
         Effect::cancel(CancelID::Stats),
         Effect::cancel(CancelID::Terminal),
+        crate::kube_more::cancel_pod(),
     ])
 }
 
@@ -988,11 +1077,19 @@ fn start_logs(state: &mut KubeState, cluster: &Cluster, pod: &Pod) -> Effect<Kub
         pod.id(),
         state.previous_logs,
     );
+    let container = state.more.log_container.clone();
     Effect::run_with("pod logs", move |deps, send| async move {
         match deps
             .clients
             .logs
-            .pod(&target, &ns, &name, None, Some(LOGS_TAIL), previous)
+            .pod(
+                &target,
+                &ns,
+                &name,
+                container.as_deref(),
+                Some(LOGS_TAIL),
+                previous,
+            )
             .await
         {
             Ok(rx) => {
@@ -1036,7 +1133,8 @@ fn start_terminal(state: &mut KubeState, cluster: &Cluster, pod: &Pod) -> Effect
         lines: vec![],
         error: None,
     });
-    if pod.phase != "Running" {
+    // R07: the tab runs one command at a time and opens a shell in the system terminal (kube_more); no session runs behind it.
+    if pod.phase != "Running" || state.more.exec.is_some() || EXEC_TAB {
         return Effect::none();
     }
     let (target, ns, name, id) = (
@@ -1157,6 +1255,7 @@ fn logic(state: &mut KubeState, action: KubeAction) -> Effect<KubeAction> {
     use KubeAction as A;
     match action {
         A::OnAppear => {
+            crate::kube_more::take_focus(state);
             // Back on a page that was read before: show what it had and read again without the loading screen.
             if state.cluster().is_some() && !matches!(state.load, Load::Idle | Load::Loading) {
                 return Effect::merge([ticker(), start_load(state, true)]);
@@ -1170,6 +1269,7 @@ fn logic(state: &mut KubeState, action: KubeAction) -> Effect<KubeAction> {
             ])
         }
         A::OnDisappear => {
+            state.more.revealed = None;
             state.logs = None;
             state.pod_tab = PodTab::Info;
             state.terminal = None;
@@ -1206,6 +1306,10 @@ fn logic(state: &mut KubeState, action: KubeAction) -> Effect<KubeAction> {
             state.pods.clear();
             state.services.clear();
             state.namespaces.clear();
+            state.more = crate::kube_more::MoreState {
+                workload_kind: state.more.workload_kind,
+                ..Default::default()
+            };
             let _ = target;
             Effect::merge([
                 Effect::cancel(CancelID::Logs),
@@ -1435,7 +1539,10 @@ fn logic(state: &mut KubeState, action: KubeAction) -> Effect<KubeAction> {
             }
             state.pod_tab = tab;
             match tab {
-                PodTab::Info => {}
+                PodTab::Info | PodTab::Events => {}
+                PodTab::Yaml => leaving.push(Effect::send(A::More(
+                    crate::kube_more::MoreAction::LoadYaml,
+                ))),
                 PodTab::Logs => leaving.push(start_logs(state, &cluster, &pod)),
                 PodTab::Terminal => leaving.push(start_terminal(state, &cluster, &pod)),
                 PodTab::Stats => {
@@ -1673,6 +1780,54 @@ fn logic(state: &mut KubeState, action: KubeAction) -> Effect<KubeAction> {
                 send.send(A::TurnFinished(result.err()));
             })
         }
+        A::Alert(PresentationAction::Presented(AlertAction::ConfirmRestart(id))) => {
+            let (Some(pod), Some(cluster)) = (
+                state.pods.iter().find(|p| p.id() == id).cloned(),
+                state.cluster().cloned(),
+            ) else {
+                return Effect::none();
+            };
+            Effect::run_with("restart pod", move |deps, send| async move {
+                let result = deps
+                    .clients
+                    .kube
+                    .delete(
+                        &cluster.target,
+                        KubeObjectKind::Pod,
+                        &pod.namespace,
+                        &pod.name,
+                    )
+                    .await
+                    .map(|_| pod.name.clone());
+                send.send(A::More(crate::kube_more::MoreAction::PodRestarted(
+                    pod.id(),
+                    result,
+                )));
+            })
+        }
+        A::Alert(PresentationAction::Presented(AlertAction::ConfirmRollout(id))) => {
+            let (Some(w), Some(cluster)) = (
+                state
+                    .more
+                    .resources
+                    .as_ref()
+                    .and_then(|r| r.workloads.iter().find(|w| w.id() == id).cloned()),
+                state.cluster().cloned(),
+            ) else {
+                return Effect::none();
+            };
+            Effect::run_with("rollout restart", move |deps, send| async move {
+                let result = deps
+                    .clients
+                    .kube
+                    .rollout_restart(&cluster.target, w.kind, &w.namespace, &w.name)
+                    .await;
+                send.send(A::More(crate::kube_more::MoreAction::RolledOut {
+                    name: w.name.clone(),
+                    result,
+                }));
+            })
+        }
         A::Alert(PresentationAction::Dismiss) => {
             // Cancel changes nothing.
             if state.turn_on.is_none() {
@@ -1787,6 +1942,7 @@ fn logic(state: &mut KubeState, action: KubeAction) -> Effect<KubeAction> {
         }
         A::SetPodSort(sort) => {
             state.pod_sort = sort;
+            state.more.column = None;
             Effect::none()
         }
         A::SetPodFilter(filter) => {
@@ -1888,5 +2044,7 @@ fn logic(state: &mut KubeState, action: KubeAction) -> Effect<KubeAction> {
             _ => Effect::none(),
         },
         A::CopyTapped(text) => Effect::copy(text),
+        A::More(action) => crate::kube_more::reduce(state, action),
+        A::ShowToast(text) => show_toast(state, text),
     }
 }

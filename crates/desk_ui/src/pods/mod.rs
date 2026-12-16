@@ -8,7 +8,9 @@ use gpui::{AnyView, App, Window};
 
 pub(crate) mod detail;
 pub(crate) mod form;
+pub(crate) mod kinds;
 pub(crate) mod page;
+pub(crate) mod pod_more;
 pub(crate) mod rows;
 pub(crate) mod states;
 
@@ -34,6 +36,11 @@ pub const STATES: &[&str] = &[
     "pod-stats",
     "pod-stats-no-metrics",
     "pod-stats-not-yet",
+    "pod-info",
+    "pod-exec",
+    "pod-events",
+    "pod-yaml",
+    "failing-only",
     "delete-confirm",
     "namespace-filtered",
     "namespace-menu",

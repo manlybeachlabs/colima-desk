@@ -350,6 +350,66 @@ fn run_process(
     }
 }
 
+/// Opens the person's terminal program on `command` (with `env` for it) and returns at once: the shell of a pod (R07, kube-remote-S11).
+/// The script it runs is written to a private temporary file (0700) that removes itself.
+pub fn open_in_terminal(
+    command: &str,
+    env: &std::collections::BTreeMap<String, String>,
+) -> DeskResult<()> {
+    let dir = std::env::temp_dir().join(format!("colima-desk-shell-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).map_err(|e| {
+        DeskError::new(
+            ErrorCode::CommandFailed,
+            format!("No temporary folder: {e}"),
+        )
+    })?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let script = dir.join(format!("shell-{stamp}.sh"));
+    let mut text = String::from("#!/bin/sh\nrm -f \"$0\"\n");
+    for key in ["PATH", "KUBECONFIG", "HOME"] {
+        if let Some(v) = env.get(key) {
+            text.push_str(&format!("export {key}='{}'\n", v.replace('\'', "'\\''")));
+        }
+    }
+    text.push_str(&format!("exec {command}\n"));
+    std::fs::write(&script, text)
+        .map_err(|e| DeskError::new(ErrorCode::CommandFailed, format!("No temporary file: {e}")))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700));
+    }
+    let launched = if std::env::consts::OS == "macos" {
+        Command::new("open")
+            .args(["-a", "Terminal"])
+            .arg(&script)
+            .spawn()
+            .is_ok()
+    } else {
+        TERMINALS.iter().any(|(name, flags)| {
+            find_program(name).is_some()
+                && Command::new(name)
+                    .args(*flags)
+                    .arg("sh")
+                    .arg(&script)
+                    .spawn()
+                    .is_ok()
+        })
+    };
+    if !launched {
+        let _ = std::fs::remove_file(&script);
+        return Err(DeskError::new(
+            ErrorCode::CommandFailed,
+            "No terminal program was found to open.",
+        )
+        .with_recovery(format!("Run it yourself: {command}")));
+    }
+    Ok(())
+}
+
 fn run_terminal(
     command: &str,
     running: &Arc<Running>,

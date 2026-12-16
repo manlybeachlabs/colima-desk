@@ -1279,3 +1279,226 @@ fn case_ekube_32_cancelled_sign_in_kills_kubectl_and_its_plugin_not_the_browser(
     }
     assert!(alive, "the browser was killed");
 }
+
+// ---- R07: the kinds of a remote cluster (docs/spec-kube-remote.md, cases CASE-KRM-*) ------------------------------------------------
+
+fn big_synth() -> (desk_fakes::kube_synth::Synth, Vec<desk_model::Pod>) {
+    let file = desk_fakes::World::file("k8s-big").unwrap();
+    let remote = file
+        .remote
+        .iter()
+        .find(|r| r.connection.name == "sbase-dev")
+        .unwrap();
+    let pods = remote.content.pods.clone();
+    (
+        desk_fakes::kube_synth::synth(&pods, &remote.content.services, file.now),
+        pods,
+    )
+}
+
+#[test]
+fn case_krm_29_every_kind_reads_back_from_kubectl_json() {
+    use desk_fakes::kube_synth::json as kj;
+    let (synth, pods) = big_synth();
+    assert_eq!(pods.len(), 1550, "the big world has the owner's 1550 pods");
+    let namespaces: std::collections::BTreeSet<_> = pods.iter().map(|p| &p.namespace).collect();
+    assert_eq!(namespaces.len(), 53);
+    for kind in desk_model::WorkloadKind::ALL {
+        let mine: Vec<_> = synth
+            .workloads
+            .iter()
+            .filter(|w| w.kind == kind)
+            .cloned()
+            .collect();
+        assert!(!mine.is_empty(), "the big world has {kind:?}s");
+        let text = kj::list(mine.iter().map(kj::workload).collect()).to_string();
+        let back = parse_more::workloads(&text, kind).unwrap();
+        for (a, b) in back.iter().zip(&mine) {
+            assert_eq!(
+                (&a.namespace, &a.name, a.desired, a.ready),
+                (&b.namespace, &b.name, b.desired, b.ready)
+            );
+            assert_eq!(a.schedule, b.schedule);
+            assert_eq!(a.images, b.images);
+        }
+        assert_eq!(back.len(), mine.len());
+    }
+    let nodes =
+        parse_more::nodes(&kj::list(synth.nodes.iter().map(kj::node).collect()).to_string())
+            .unwrap();
+    assert_eq!(nodes, synth.nodes);
+    let events =
+        parse_more::events(&kj::list(synth.events.iter().map(kj::event).collect()).to_string())
+            .unwrap();
+    assert_eq!(events.len(), synth.events.len());
+    assert!(
+        events.windows(2).all(|w| w[0].last_seen >= w[1].last_seen),
+        "newest first"
+    );
+    let cms = parse_more::config_maps(
+        &kj::list(synth.config_maps.iter().map(kj::config_map).collect()).to_string(),
+    )
+    .unwrap();
+    assert_eq!(cms, synth.config_maps);
+    let ings = parse_more::ingresses(
+        &kj::list(synth.ingresses.iter().map(kj::ingress).collect()).to_string(),
+    )
+    .unwrap();
+    assert_eq!(ings, synth.ingresses);
+}
+
+#[test]
+fn case_krm_22_a_secret_list_keeps_keys_never_values() {
+    use desk_fakes::kube_synth::json as kj;
+    let (synth, _) = big_synth();
+    let text = kj::list(synth.secrets.iter().map(kj::secret).collect()).to_string();
+    assert!(
+        text.contains("\"data\""),
+        "kubectl's JSON carries the values"
+    );
+    let back = parse_more::secrets(&text).unwrap();
+    assert_eq!(back, synth.secrets);
+    let shown = format!("{back:?}");
+    let value =
+        desk_fakes::kube_synth::secret_value(&back[0].namespace, &back[0].name, &back[0].keys[0]);
+    assert!(!shown.contains(&value), "no value is kept");
+    assert_eq!(
+        parse_more::base64_text(&kj::base64(&value)).as_deref(),
+        Some(value.as_str())
+    );
+    assert_eq!(
+        parse_more::base64_text("aGVsbG8=").as_deref(),
+        Some("hello")
+    );
+    assert_eq!(parse_more::base64_text("not base64!"), None);
+}
+
+#[test]
+fn case_krm_08_a_pod_whole_with_env_by_reference() {
+    let (_, pods) = big_synth();
+    let pod = pods
+        .iter()
+        .find(|p| p.phase == "Running" && p.namespace != "kube-system")
+        .unwrap();
+    let detail = desk_fakes::kube_synth::pod_detail(pod);
+    let mut item = serde_json::json!({
+        "apiVersion": "v1", "kind": "Pod",
+        "metadata": {"name": pod.name, "namespace": pod.namespace, "creationTimestamp": "2026-11-30T09:00:00Z", "labels": pod.labels,
+                     "ownerReferences": [{"kind": "ReplicaSet", "name": "web-7d4b9c8f6d"}]},
+        "spec": {"containers": desk_fakes::kube_synth::json::containers(&detail), "nodeName": "node-1", "serviceAccountName": "default"},
+        "status": {"phase": "Running", "podIP": "10.42.0.9", "qosClass": "Burstable", "startTime": "2026-11-30T09:00:00Z",
+                   "conditions": [{"type": "Ready", "status": "True"}],
+                   "containerStatuses": [{"name": pod.containers[0], "ready": true, "restartCount": 2,
+                                          "state": {"running": {"startedAt": "2026-11-30T09:00:05Z"}},
+                                          "lastState": {"terminated": {"reason": "OOMKilled", "exitCode": 137}}}]},
+    });
+    item["spec"]["containers"][0]["env"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({"name": "API_KEY", "valueFrom": {"secretKeyRef": {"name": "api", "key": "key"}}}));
+    let d = parse_more::pod_detail(&item.to_string()).unwrap();
+    assert_eq!(
+        d.owner,
+        Some(("ReplicaSet".into(), "web-7d4b9c8f6d".into()))
+    );
+    assert_eq!(d.qos.as_deref(), Some("Burstable"));
+    let c = &d.containers[0];
+    assert_eq!(c.state, "Running");
+    assert_eq!(c.restarts, 2);
+    assert_eq!(c.last_terminated.as_deref(), Some("OOMKilled, exit 137"));
+    let words: Vec<String> = c
+        .env
+        .iter()
+        .map(|e| format!("{}={}", e.name, e.value.words()))
+        .collect();
+    assert!(
+        words.contains(&"API_KEY=from Secret api · key".to_string()),
+        "{words:?}"
+    );
+    assert!(
+        words
+            .iter()
+            .any(|w| w.starts_with("LOG_LEVEL=from ConfigMap")),
+        "{words:?}"
+    );
+    assert!(words.contains(&"POD_IP=from field status.podIP".to_string()));
+    assert_eq!(c.env_from.len(), 1);
+    assert_eq!(c.requests.get("cpu").map(String::as_str), Some("100m"));
+}
+
+#[test]
+fn case_krm_11_yaml_without_managed_fields() {
+    let yaml = "apiVersion: v1\nkind: Pod\nmetadata:\n  managedFields:\n  - apiVersion: v1\n    fieldsType: FieldsV1\n    fieldsV1:\n      f:metadata: {}\n  name: web-1\n  namespace: default\nspec:\n  containers:\n  - name: web\n";
+    let out = adapter::strip_managed_fields(yaml);
+    assert!(!out.contains("managedFields"));
+    assert!(!out.contains("fieldsType"));
+    assert!(out.contains("  name: web-1\n"));
+    assert!(out.contains("  - name: web\n"));
+}
+
+#[test]
+fn case_krm_23_node_metrics_read() {
+    let rows = "node-1   640m   8%   5120Mi   16%\nnode-2   1   12%   2Gi   6%\n";
+    let m = parse_more::top_nodes(rows);
+    assert_eq!(m.len(), 2);
+    assert_eq!((m[0].cpu_millicores, m[0].memory_bytes), (640, 5120 << 20));
+    assert_eq!((m[1].cpu_millicores, m[1].memory_bytes), (1000, 2 << 30));
+}
+
+#[test]
+fn case_krm_27_one_list_per_kind_in_chunks() {
+    let lab = Lab::new("kinds");
+    let kube = lab.adapter();
+    let t = default_target("colima");
+    for kind in desk_model::WorkloadKind::ALL {
+        let _ = block_on(kube.workloads(&t, kind, None));
+    }
+    let _ = block_on(kube.config_maps(&t, Some("default")));
+    let _ = block_on(kube.secrets(&t, None));
+    let _ = block_on(kube.events(&t, Some("default"), Some(("Pod", "web-1"))));
+    let _ = block_on(kube.scale(
+        &t,
+        desk_model::WorkloadKind::Deployment,
+        "default",
+        "web",
+        3,
+    ));
+    let _ =
+        block_on(kube.rollout_restart(&t, desk_model::WorkloadKind::Deployment, "default", "web"));
+    let calls = lab.calls();
+    assert_eq!(
+        &calls[..5],
+        [
+            "--context colima get deployments --all-namespaces --chunk-size=500 -o json --request-timeout=20s",
+            "--context colima get statefulsets --all-namespaces --chunk-size=500 -o json --request-timeout=20s",
+            "--context colima get daemonsets --all-namespaces --chunk-size=500 -o json --request-timeout=20s",
+            "--context colima get jobs --all-namespaces --chunk-size=500 -o json --request-timeout=20s",
+            "--context colima get cronjobs --all-namespaces --chunk-size=500 -o json --request-timeout=20s",
+        ]
+    );
+    assert_eq!(
+        calls[5],
+        "--context colima get configmaps -n default --chunk-size=500 -o json --request-timeout=20s"
+    );
+    assert_eq!(calls[6], "--context colima get secrets --all-namespaces --chunk-size=500 -o json --request-timeout=20s");
+    assert_eq!(
+        calls[7],
+        "--context colima get events -n default --field-selector=involvedObject.kind=Pod,involvedObject.name=web-1 --chunk-size=500 -o json --request-timeout=20s"
+    );
+    assert_eq!(
+        calls[8],
+        "--context colima scale deployments/web -n default --replicas=3 --request-timeout=20s"
+    );
+    assert_eq!(
+        calls[9],
+        "--context colima rollout restart deployments/web -n default --request-timeout=20s"
+    );
+    assert_eq!(calls.len(), 10, "one call per list, none per row");
+}
+
+#[test]
+fn case_krm_12_a_shell_line_is_quoted_for_sh() {
+    assert_eq!(adapter::shell_quote("web-1"), "web-1");
+    assert_eq!(adapter::shell_quote("a b"), "'a b'");
+    assert_eq!(adapter::shell_quote("it's"), "'it'\\''s'");
+}

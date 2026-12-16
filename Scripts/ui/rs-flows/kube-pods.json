@@ -49,6 +49,18 @@
    "waitFor": "pods.terminal"
   },
   {
+   "press": "pods-tab-events"
+  },
+  {
+   "waitFor": "pods.events-tab"
+  },
+  {
+   "press": "pods-tab-yaml"
+  },
+  {
+   "waitFor": "pods.yaml-tab"
+  },
+  {
    "press": "pods-tab-stats"
   },
   {

@@ -31,6 +31,7 @@ pub mod images;
 pub mod install;
 pub mod jobs;
 pub mod kube;
+pub mod kube_more;
 pub mod machines;
 pub mod manager;
 pub mod menubar;

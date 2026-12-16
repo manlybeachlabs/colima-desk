@@ -28,6 +28,15 @@
    "waitFor": "services-table-row-default/web"
   },
   {
+   "note": "old-4, kube-remote-S19: a service with no selector has no Open"
+  },
+  {
+   "waitFor": "services-table-row-default/kubernetes"
+  },
+  {
+   "expectAbsent": "services.open.default/kubernetes"
+  },
+  {
    "press": "services-table-row-default/web"
   },
   {

@@ -57,14 +57,15 @@ fn case_skel_01_every_page_has_one_id_a_title_and_an_entry() {
         assert!(!page.title().is_empty());
         assert_eq!(desk_ui::entry(page).id, page);
     }
-    assert_eq!(seen.len(), 14);
-    // Eleven pages sit in the sidebar groups; the first run is reached by `--page first_run` only, Connections by the switcher and Ctrl+0
+    // 14 pages, and the six kinds of a cluster of R07 (Workloads, Ingresses, ConfigMaps, Secrets, Nodes, Events).
+    assert_eq!(seen.len(), 20);
+    // Eleven pages (seventeen with R07's) sit in the sidebar groups; the first run is reached by `--page first_run` only, Connections by the switcher and Ctrl+0
     // (design O1; until the switcher lands it has one temporary row at the foot, outside the groups).
     let in_sidebar: usize = Group::ALL
         .iter()
         .map(|g| PageId::in_group(*g).count())
         .sum();
-    assert_eq!(in_sidebar, 11);
+    assert_eq!(in_sidebar, 17);
     assert_eq!(PageId::FirstRun.group(), None);
     // Overview is the untitled first row (ia-S45), outside the groups.
     assert_eq!(PageId::Overview.group(), None);

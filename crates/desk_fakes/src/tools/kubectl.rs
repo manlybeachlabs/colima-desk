@@ -14,9 +14,10 @@
 //! `fake-kube-signed-in-<context>` next to the kubeconfig, after which the context answers as usual (that context needs no line in the
 //! kubeconfig).
 
+use crate::kube_synth::{self, json as kj};
 use crate::{World, WorldFile};
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
-use desk_model::{KubeService, Pod, TargetKind};
+use desk_model::{KubeService, Pod, TargetKind, WorkloadKind};
 use serde_json::{json, Map, Value};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -59,6 +60,10 @@ struct Opts {
     positional: Vec<String>,
     /// The words after `--` (the command of `exec`).
     command: Vec<String>,
+    /// `-it`: a terminal (the fake's echo shell); without it `exec` runs the command and prints its output.
+    tty: bool,
+    field_selector: Option<String>,
+    replicas: Option<u32>,
 }
 
 fn parse(args: &[String]) -> Opts {
@@ -107,8 +112,12 @@ fn parse(args: &[String]) -> Opts {
             o.no_headers = true;
         } else if a == "-p" || a == "--previous" {
             o.previous = true;
-        } else if a.starts_with("--request-timeout=") {
+        } else if a.starts_with("--request-timeout=") || a.starts_with("--chunk-size=") {
             // accepted, no effect
+        } else if a == "--field-selector" || a.starts_with("--field-selector=") {
+            o.field_selector = Some(value(args, &mut i, "field-selector"));
+        } else if a == "--replicas" || a.starts_with("--replicas=") {
+            o.replicas = value(args, &mut i, "replicas").parse().ok();
         } else if a == "--address" || a.starts_with("--address=") {
             o.address = value(args, &mut i, "address");
         } else if a == "--" {
@@ -118,7 +127,7 @@ fn parse(args: &[String]) -> Opts {
             a.as_str(),
             "-i" | "--stdin" | "-t" | "--tty" | "-it" | "-ti"
         ) {
-            // the fake's exec always reads the terminal's input
+            o.tty = true;
         } else if a.starts_with('-') && a.len() > 1 {
             kfail(&format!("error: unknown flag: {a}"));
         } else {
@@ -504,6 +513,14 @@ impl Ctx {
         if v.pod.phase == "Terminating" {
             metadata["deletionTimestamp"] = json!(iso(self.now));
         }
+        let mut shown = v.pod.clone();
+        shown.name = v.name.clone();
+        let detail = kube_synth::pod_detail(&shown);
+        let containers: Vec<Value> = if v.pod.containers.is_empty() {
+            containers
+        } else {
+            kj::containers(&detail)
+        };
         json!({
             "apiVersion": "v1", "kind": "Pod", "metadata": metadata,
             "spec": {
@@ -584,6 +601,23 @@ impl Ctx {
         })
     }
 
+    /// The pods as the cluster shows them now (a replaced pod under its new name).
+    fn pods(&self) -> Vec<Pod> {
+        views(&self.cluster, &self.state)
+            .into_iter()
+            .map(|v| {
+                let mut p = v.pod.clone();
+                p.name = v.name.clone();
+                p
+            })
+            .collect()
+    }
+
+    fn synth(&self) -> kube_synth::Synth {
+        let services: Vec<KubeService> = self.services().into_iter().cloned().collect();
+        kube_synth::synth(&self.pods(), &services, self.cluster.world_now)
+    }
+
     /// Services not deleted (a deleted one is kept in the state file as `svc:<ns>/<name>`).
     fn services(&self) -> Vec<&KubeService> {
         self.cluster
@@ -638,6 +672,16 @@ fn resource_kind(s: &str) -> Option<&'static str> {
         "pod" | "pods" | "po" => Some("pods"),
         "service" | "services" | "svc" => Some("services"),
         "namespace" | "namespaces" | "ns" => Some("namespaces"),
+        "deployment" | "deployments" | "deploy" => Some("deployments"),
+        "statefulset" | "statefulsets" | "sts" => Some("statefulsets"),
+        "daemonset" | "daemonsets" | "ds" => Some("daemonsets"),
+        "job" | "jobs" => Some("jobs"),
+        "cronjob" | "cronjobs" | "cj" => Some("cronjobs"),
+        "node" | "nodes" | "no" => Some("nodes"),
+        "event" | "events" | "ev" => Some("events"),
+        "configmap" | "configmaps" | "cm" => Some("configmaps"),
+        "secret" | "secrets" => Some("secrets"),
+        "ingress" | "ingresses" | "ing" => Some("ingresses"),
         _ => None,
     }
 }
@@ -736,7 +780,28 @@ fn run(o: &Opts, mut ctx: Ctx, scenario: &str) -> i32 {
         Some(o.namespace.clone().unwrap_or_else(|| "default".into()))
     };
     match verb.as_str() {
+        "version" if o.output == "json" => {
+            connect_or_fail(o, &ctx, scenario);
+            let file = World::file(scenario).ok();
+            let version = file
+                .and_then(|f| {
+                    f.remote.into_iter().find_map(|r| match &r.connection.kind {
+                        TargetKind::Kube { context, .. }
+                            if Some(context.as_str()) == o.context.as_deref() =>
+                        {
+                            r.kube_version
+                        }
+                        _ => None,
+                    })
+                })
+                .unwrap_or_else(|| "v1.33.4+k3s1".into());
+            kout(&format!(
+                "{}\n",
+                json!({"clientVersion": {"gitVersion": "v1.33.4"}, "serverVersion": {"gitVersion": version}})
+            ));
+        }
         "version" => kout("Client Version: v1.33.4\nKustomize Version: v5.6.0\n"),
+        "scale" | "rollout" => return change(o, &ctx, scenario),
         "config" => {
             if words.len() < 2 {
                 kfail("error: no subcommand");
@@ -796,6 +861,24 @@ fn get(o: &Opts, ctx: &Ctx, scenario: &str, ns: Option<String>) -> i32 {
         )),
     };
     let name = words.get(2).cloned();
+    if !matches!(kind, "pods" | "services" | "namespaces") {
+        return get_more(o, ctx, kind, ns, name);
+    }
+    if kind == "pods" && o.output == "yaml" {
+        let target = name.clone().unwrap_or_default();
+        let n = ns.clone().unwrap_or_else(|| "default".into());
+        let Some(pod) = ctx
+            .pods()
+            .into_iter()
+            .find(|p| p.name == target && p.namespace == n)
+        else {
+            kfail(&format!(
+                "Error from server (NotFound): pods \"{target}\" not found"
+            ));
+        };
+        kout(&kube_synth::pod_yaml(&kube_synth::pod_detail(&pod)));
+        return 0;
+    }
     let mut items: Vec<Value> = Vec::new();
     let mut rows: Vec<Vec<String>> = Vec::new();
     let with_ns = ns.is_none();
@@ -1203,8 +1286,25 @@ fn port_forward(o: &Opts, ctx: &Ctx, scenario: &str) -> i32 {
 fn top(o: &Opts, ctx: &Ctx, scenario: &str) -> i32 {
     connect_or_fail(o, ctx, scenario);
     let words = &o.positional;
+    if words.len() >= 2 && resource_kind(&words[1]) == Some("nodes") {
+        if std::env::var("FAKE_KUBECTL_METRICS").as_deref() != Ok("1") {
+            kfail("error: Metrics API not available");
+        }
+        let mut rows = vec![];
+        for n in ctx.synth().nodes.iter().filter(|n| n.ready) {
+            rows.push(vec![
+                n.name.clone(),
+                "640m".into(),
+                "8%".into(),
+                "5120Mi".into(),
+                "16%".into(),
+            ]);
+        }
+        table(&rows);
+        return 0;
+    }
     if words.len() < 2 || resource_kind(&words[1]) != Some("pods") {
-        kfail("error: only `top pod` is supported by the fake");
+        kfail("error: only `top pod` and `top nodes` are supported by the fake");
     }
     if std::env::var("FAKE_KUBECTL_METRICS").as_deref() != Ok("1") {
         kfail("error: Metrics API not available");
@@ -1272,6 +1372,22 @@ fn exec(o: &Opts, ctx: &Ctx, scenario: &str) -> i32 {
     if o.command.is_empty() {
         kfail("error: you must specify at least one command for the container");
     }
+    if !o.tty {
+        // `exec POD -- sh -c CMD`: the command's output, as the fake container answers it.
+        let line = if o.command.len() >= 3 && o.command[0] == "sh" && o.command[1] == "-c" {
+            o.command[2].clone()
+        } else {
+            o.command.join(" ")
+        };
+        let mut shown = pod.pod.clone();
+        shown.name = pod.name.clone();
+        let out = kube_synth::exec_output(&shown, &line);
+        kout(&out.stdout);
+        if !out.stderr.is_empty() {
+            kerr(out.stderr.trim_end());
+        }
+        return out.code;
+    }
     kout("/ # ");
     let stdin = std::io::stdin();
     for line in stdin.lock().lines() {
@@ -1292,6 +1408,163 @@ fn exec(o: &Opts, ctx: &Ctx, scenario: &str) -> i32 {
         }
         kout("/ # ");
     }
+    0
+}
+
+/// `get` of the kinds of R07: deployments ... ingresses, from the pods (`kube_synth`), as JSON, a name list or a table.
+fn get_more(o: &Opts, ctx: &Ctx, kind: &str, ns: Option<String>, name: Option<String>) -> i32 {
+    let synth = ctx.synth();
+    let in_ns = |n: &str| ns.as_deref().is_none_or(|w| w == n);
+    let named = |n: &str| name.as_deref().is_none_or(|w| w == n);
+    let field = o.field_selector.clone().unwrap_or_default();
+    let mut items: Vec<Value> = vec![];
+    let mut words: Vec<String> = vec![];
+    match kind {
+        "nodes" => {
+            for n in synth.nodes.iter().filter(|n| named(&n.name)) {
+                items.push(kj::node(n));
+                words.push(n.name.clone());
+            }
+        }
+        "events" => {
+            for e in synth.events.iter().filter(|e| {
+                in_ns(&e.namespace)
+                    && (field.is_empty()
+                        || (field.contains(&format!("involvedObject.name={}", e.object_name))
+                            && field.contains(&format!("involvedObject.kind={}", e.object_kind))))
+            }) {
+                items.push(kj::event(e));
+                words.push(format!("{} {} {}", e.level, e.reason, e.message));
+            }
+        }
+        "configmaps" => {
+            for c in synth
+                .config_maps
+                .iter()
+                .filter(|c| in_ns(&c.namespace) && named(&c.name))
+            {
+                items.push(kj::config_map(c));
+                words.push(c.name.clone());
+            }
+        }
+        "secrets" => {
+            for c in synth
+                .secrets
+                .iter()
+                .filter(|c| in_ns(&c.namespace) && named(&c.name))
+            {
+                items.push(kj::secret(c));
+                words.push(c.name.clone());
+            }
+        }
+        "ingresses" => {
+            for c in synth
+                .ingresses
+                .iter()
+                .filter(|c| in_ns(&c.namespace) && named(&c.name))
+            {
+                items.push(kj::ingress(c));
+                words.push(c.name.clone());
+            }
+        }
+        workload => {
+            let wk = WorkloadKind::from_kind(workload).unwrap_or(WorkloadKind::Deployment);
+            for w in synth
+                .workloads
+                .iter()
+                .filter(|w| w.kind == wk && in_ns(&w.namespace) && named(&w.name))
+            {
+                items.push(kj::workload(w));
+                words.push(w.name.clone());
+            }
+        }
+    }
+    if let Some(n) = &name {
+        if items.is_empty() {
+            kfail(&format!(
+                "Error from server (NotFound): {kind} \"{n}\" not found"
+            ));
+        }
+    }
+    let out = o.output.as_str();
+    if let Some(path) = out.strip_prefix("jsonpath=") {
+        // `{.data.KEY}` (a dot in the key escaped) of one object.
+        let key = path
+            .trim_start_matches("{.data.")
+            .trim_end_matches('}')
+            .replace("\\.", ".");
+        let item = items.first().cloned().unwrap_or(Value::Null);
+        kout(item["data"][key.as_str()].as_str().unwrap_or(""));
+        return 0;
+    }
+    match out {
+        "json" => {
+            let obj = if name.is_some() {
+                items[0].clone()
+            } else {
+                kj::list(items)
+            };
+            kout(&format!(
+                "{}\n",
+                serde_json::to_string_pretty(&obj).unwrap_or_default()
+            ));
+        }
+        "yaml" => {
+            let item = items.first().cloned().unwrap_or(Value::Null);
+            kout(&format!(
+                "apiVersion: {}\nkind: {}\nmetadata:\n  name: {}\n",
+                item["apiVersion"].as_str().unwrap_or("v1"),
+                item["kind"].as_str().unwrap_or(""),
+                item["metadata"]["name"].as_str().unwrap_or("")
+            ));
+        }
+        _ => {
+            if words.is_empty() {
+                kerr("No resources found.");
+            }
+            for w in words {
+                kout(&format!("{w}\n"));
+            }
+        }
+    }
+    0
+}
+
+/// `scale <kind>/<name> --replicas=N` and `rollout restart <kind>/<name>`: answered as kubectl does (the fake keeps no change).
+fn change(o: &Opts, ctx: &Ctx, scenario: &str) -> i32 {
+    connect_or_fail(o, ctx, scenario);
+    let words = &o.positional;
+    let (verb, what) = match words.first().map(String::as_str) {
+        Some("scale") => ("scaled", words.get(1)),
+        _ if words.get(1).map(String::as_str) == Some("restart") => ("restarted", words.get(2)),
+        _ => kfail("error: unknown rollout subcommand"),
+    };
+    let Some((resource, name)) = what.and_then(|w| w.split_once('/')) else {
+        kfail("error: expected <kind>/<name>");
+    };
+    if verb == "scaled" && o.replicas.is_none() {
+        kfail("error: --replicas=COUNT is required");
+    }
+    let Some(kind) = WorkloadKind::from_kind(resource) else {
+        kfail(&format!(
+            "error: the server doesn't have a resource type \"{resource}\""
+        ));
+    };
+    let ns = o.namespace.clone().unwrap_or_else(|| "default".into());
+    if !ctx
+        .synth()
+        .workloads
+        .iter()
+        .any(|w| w.kind == kind && w.namespace == ns && w.name == name)
+    {
+        kfail(&format!(
+            "Error from server (NotFound): {resource}.apps \"{name}\" not found"
+        ));
+    }
+    kout(&format!(
+        "{}.apps/{name} {verb}\n",
+        kind.kind().to_lowercase()
+    ));
     0
 }
 
