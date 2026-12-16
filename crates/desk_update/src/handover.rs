@@ -204,7 +204,9 @@ mod tests {
         assert!(xml.contains("<sparkle:version>700</sparkle:version>"));
         assert!(xml.contains("sparkle:edSignature=\""));
         assert!(xml.contains("length=\"48000000\""));
-        assert!(xml.contains("<![CDATA[<p>Colima Desk 0.3 is rebuilt in Rust."));
+        assert!(
+            xml.contains("<![CDATA[<p>Colima Desk 0.3 is rebuilt in Rust, for the Mac and Linux.")
+        );
         // a good appcast: the old Swift items, then the Rust build with the highest number
         let good = appcast(&[swift_item("641"), swift_item("642"), xml.clone()]);
         assert_eq!(check_appcast(&good, "0.3.0"), Vec::<String>::new());
