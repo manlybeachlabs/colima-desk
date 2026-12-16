@@ -145,7 +145,7 @@ fn case_updr_18_who_updates_itself() {
     );
     assert_eq!(
         updater.status().reason.as_deref(),
-        Some("This build has no update key, so it does not update itself")
+        Some("This version does not update itself yet: new versions are on github.com/manlybeachlabs/colima-desk/releases")
     );
     assert_eq!(
         counted(&built),

@@ -8,7 +8,8 @@ pub const INSTALL_UPDATE: &str = "Install Update";
 pub const CANNOT_UPDATE: &str = "This copy of Colima Desk does not update itself";
 pub const CANNOT_UPDATE_PACKAGE_MANAGER: &str =
     "This copy of Colima Desk was installed with your package manager; update it there";
-pub const NO_KEY: &str = "This build has no update key, so it does not update itself";
+pub const NO_KEY: &str =
+    "This version does not update itself yet: new versions are on github.com/manlybeachlabs/colima-desk/releases";
 pub const TEST_COPY: &str = "This test copy does not update itself";
 pub const UPDATES_ARE_OFF: &str = "Updates are off";
 pub const AUTOMATIC_CHECKS: &str = "Check for updates automatically";
