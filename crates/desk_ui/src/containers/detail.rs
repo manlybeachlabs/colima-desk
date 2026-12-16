@@ -25,7 +25,11 @@ fn centred(text: &str, id: &'static str, cx: &mut Context<ContainersView>) -> An
         .justify_center()
         .p(px(metrics::S24))
         .child(
+            // Wraps in a narrow pane, never cut (r07 M1).
             text_style(div(), TextStyle::Body)
+                .w_full()
+                .min_w_0()
+                .text_center()
                 .text_color(theme.color(&color::TEXT2))
                 .child(text.to_string()),
         )

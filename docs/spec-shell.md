@@ -157,7 +157,7 @@ Feature: Where docker commands go (machine-ux A2, T2, T6, D-037)
       and the picker's list shows a row "Docker Desktop (not Colima)" with [Use <machine>]
     And while the target is unknown nothing is said
     And the open picker is headed "Show containers of"; docker's machine carries ">_ docker"; a running machine docker does not use offers
-      "Use for docker"; "New Machine…" and "Manage Machines…" close the list
+      "Use for docker commands"; "New Machine…" and "Manage Machines…" close the list
     And while a create runs the picker says "work · Creating… 1:12", the time ticking, with an orange dot (when another machine is on
       show its name stays first: "default · work · Creating… 1:12")
     And the picker's dot follows the engine state of the picked machine (orange at once when a stop starts, grey when stopped)
@@ -182,7 +182,7 @@ Feature: Where docker commands go (machine-ux A2, T2, T6, D-037)
     And under it the first commands, as the reference app lists them: docker help, docker compose, docker run -it -p 80:80 docker/getting-started
     And the Docker group has no "Use this machine for Docker" item
     When docker commands go to work
-    Then it says "docker commands in Terminal use work, not default." with [Use default for docker], which switches
+    Then it says "docker commands in Terminal use work, not default." with [Use for docker commands], which switches
 
   Scenario: shell-S45 Commands starts a stopped machine in place
     Given the machine on show is stopped
@@ -326,7 +326,7 @@ Feature: The engine picker (Rust)
     And there is no target chip at the toolbar's end and no menu of hosts there: the switcher (shell-S75) is the one place that chooses a connection
     When the person presses the engine picker
     Then a menu opens under it headed "Docker commands go to" listing only this computer's engines (the Colima machines with their state, and
-      "Docker Engine · Not Colima" when a local engine is not Colima's), a check on the chosen one, "Use for docker" on a running machine
+      "Docker Engine · Not Colima" when a local engine is not Colima's), a check on the chosen one, "Use for docker commands" on a running machine
       docker does not use, then New Machine… (the Machines page) and Manage Machines… (the Machines page)
     And Esc or a press outside closes it and gives the keyboard back to the picker
     And on an SSH or TLS host, or a cluster, or a computer with no Colima machine, the subtitle is plain words ("prod-1 · 14 containers"), with no picker

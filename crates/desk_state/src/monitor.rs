@@ -986,9 +986,15 @@ pub fn reduce(state: &mut MonitorState, action: MonitorAction) -> Vec<Effect<Mon
             }
             if let Some(row) = state.targets.iter_mut().find(|t| t.id == target) {
                 let mut f = row.figures.unwrap_or_default();
-                f.cpu = usage.cpu_percent;
-                f.memory_bytes = usage.memory_used_bytes;
-                f.memory_limit_bytes = usage.memory_total_bytes;
+                // A probe with no figure (no memory read) leaves the sum of the containers in place, never a 0 % and 0 MB row over
+                // containers that use some (r07 M4).
+                if usage.memory_used_bytes > 0 {
+                    f.cpu = usage.cpu_percent;
+                    f.memory_bytes = usage.memory_used_bytes;
+                }
+                if usage.memory_total_bytes > 0 {
+                    f.memory_limit_bytes = usage.memory_total_bytes;
+                }
                 row.figures = Some(f);
             }
             state.samples += 1;
@@ -1039,8 +1045,9 @@ pub fn reduce(state: &mut MonitorState, action: MonitorAction) -> Vec<Effect<Mon
                 let mut f = row.figures.unwrap_or_default();
                 f.network_bytes_per_second = net;
                 f.disk_bytes_per_second = disk;
-                if !row.is_colima {
-                    // A host without a usage stream: its figures are the sum of its containers.
+                if !row.is_colima || f.memory_bytes <= 0 {
+                    // A host without a usage stream, or a machine whose probe has no figure yet: its figures are the sum of its
+                    // containers (r07 M4).
                     f.cpu = row.containers.iter().map(|c| c.figures.cpu).sum::<f64>()
                         / f64::from(row.cpus.max(1));
                     f.memory_bytes = row.containers.iter().map(|c| c.figures.memory_bytes).sum();
@@ -1461,6 +1468,29 @@ mod tests {
         assert_eq!(s.samples, before, "a paused page takes no samples");
         step(&mut s, MonitorAction::PauseToggled);
         assert!(!s.paused);
+    }
+
+    /// CASE-MONITOR-45 (r07 M4): a machine whose usage probe has no figure keeps its containers' sum, so the machine row and Total are
+    /// never 0 % and 0 MB over containers that use some.
+    #[test]
+    fn case_monitor_45_a_probe_with_no_figure_keeps_the_containers_sum() {
+        let mut s = state(vec![row(
+            "work",
+            MachineStatus::Running,
+            vec![container("a", "web", 2.0), container("b", "db", 1.0)],
+        )]);
+        s.targets[0].figures = Some(fig(1.5, 200 << 20));
+        step(
+            &mut s,
+            MonitorAction::UsageSampled {
+                target: TargetId::colima("work"),
+                usage: desk_model::VmUsage::default(),
+                at: 1.0,
+            },
+        );
+        let f = s.targets[0].figures.unwrap();
+        assert_eq!((f.cpu, f.memory_bytes), (1.5, 200 << 20));
+        assert_eq!(s.totals().memory_bytes, 200 << 20);
     }
 
     #[test]

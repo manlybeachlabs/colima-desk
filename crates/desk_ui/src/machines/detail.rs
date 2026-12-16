@@ -230,6 +230,8 @@ fn info(
         div()
             .flex()
             .flex_row()
+            // The 900 pt window: Delete goes to the next line whole, never cut to "D" (r07 M1).
+            .flex_wrap()
             .gap(px(metrics::S8))
             .child(
                 Button::new("machines-edit", ButtonRole::Secondary)
@@ -286,27 +288,29 @@ fn info(
                     m.name
                 ),
                 Some((
-                    format!("Use {}", m.name).into(),
+                    "Use for docker commands".into(),
                     Box::new(move |_, _, cx| da(Action::UseForDockerTapped(na.clone()), cx)),
                 )),
                 &theme,
                 window,
                 cx,
             )
+            // Both buttons in the card (r07 M2): Not now beside Use for docker commands.
+            .child(
+                div().flex_none().child(
+                    Button::new("machines-docker-not-now", ButtonRole::Plain)
+                        .size(castle_kit::ButtonSize::Small)
+                        .label("Not now")
+                        .on_click(move |_, _, cx| db(Action::DockerBannerDismissed(nb.clone()), cx))
+                        .build(window, cx)
+                        .test_id("machines-docker-not-now"),
+                ),
+            )
             .test_id("machines-docker-banner")
             .text(format!(
                 "{} is running. docker commands in Terminal still go to {app}.",
                 m.name
             )),
-        );
-        col = col.child(
-            div().flex().flex_row().justify_end().child(
-                Button::new("machines-docker-not-now", ButtonRole::Secondary)
-                    .label("Not now")
-                    .on_click(move |_, _, cx| db(Action::DockerBannerDismissed(nb.clone()), cx))
-                    .build(window, cx)
-                    .test_id("machines-docker-not-now"),
-            ),
         );
     }
     // General.

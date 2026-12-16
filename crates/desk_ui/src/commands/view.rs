@@ -401,7 +401,7 @@ impl CommandsView {
             GetStarted::Differs { machine, .. } | GetStarted::Elsewhere { machine, .. } => sentence
                 .child(ui::small_button(
                     "commands.docker-use",
-                    &format!("Use {machine} for docker"),
+                    "Use for docker commands",
                     ButtonRole::Secondary,
                     window,
                     cx,

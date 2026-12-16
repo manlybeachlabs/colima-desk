@@ -114,7 +114,9 @@ impl ImagesView {
         let focus = cx.focus_handle();
         let mut me = Self {
             state: {
-                state.native_arch = "arm64".into();
+                // The badge marks an image of another architecture than this computer's (an Intel image on Apple silicon); on an x86_64
+                // Linux host every amd64 image is native and has none (r07 M6).
+                state.native_arch = std::env::consts::ARCH.into();
                 state
             },
             runner: EffectRunner::new(env.clients.clone()),
@@ -643,9 +645,13 @@ impl ImagesView {
             .state
             .selected_row()
             .map(|row| self.detail_pane(&row, me, cx));
+        let wide = detail.is_none();
         ListDetail::new("images", &self.ld)
             .list(left)
             .detail(detail)
+            // Nothing selected: the list takes the room, one sentence style with Containers (r07 M5, L2).
+            .wide_list(wide)
+            .empty_text("Select an image to see its details.")
             .tabs(tabs.iter().cloned())
             .tabs_in_pane(false)
             .into_any_element()

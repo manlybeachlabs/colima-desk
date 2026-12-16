@@ -365,7 +365,7 @@ impl Render for MachinesView {
 }
 
 impl MachinesView {
-    fn toolbar(&mut self, dispatch: &Dispatch, _window: &mut Window, cx: &mut Context<Self>) {
+    fn toolbar(&mut self, dispatch: &Dispatch, window: &mut Window, cx: &mut Context<Self>) {
         let s = &self.state;
         let d = dispatch.clone();
         let d2 = dispatch.clone();
@@ -406,11 +406,15 @@ impl MachinesView {
                 .map(|t| KitTab::new(t.id(), t.title()))
                 .collect();
             let ld = self.ld.clone();
-            bar = bar.tabs(
-                "machines-tabs",
-                castle_kit::list_detail::tab_bar_width(tabs.len()),
-                move |window, cx| tab_bar("machines", &ld, &tabs, window, cx),
-            );
+            // A narrow window (the 900 pt minimum) has no room for the tabs beside the toolbar's buttons: they go over the detail
+            // instead, whole (r07 M1).
+            if !tabs_in_pane(window) {
+                bar = bar.tabs(
+                    "machines-tabs",
+                    castle_kit::list_detail::tab_bar_width(tabs.len()),
+                    move |window, cx| tab_bar("machines", &ld, &tabs, window, cx),
+                );
+            }
             let name = m.name.clone();
             let busy = words::busy(s, m).is_some();
             let (d3, d4) = (dispatch.clone(), dispatch.clone());
@@ -718,9 +722,16 @@ impl MachinesView {
             .list(list)
             .detail(detail)
             .tabs(tabs)
-            .tabs_in_pane(false)
+            .tabs_in_pane(tabs_in_pane(window))
             .into_any_element()
     }
+}
+
+/// Below this window width the detail's tabs stand over the detail, not in the toolbar row (r07 M1).
+const NARROW_WINDOW: f32 = 1100.0;
+
+fn tabs_in_pane(window: &Window) -> bool {
+    window.viewport_size().width < gpui::px(NARROW_WINDOW)
 }
 
 /// The page-level frame of an empty state: the tile, the title, the words, buttons and a small line.

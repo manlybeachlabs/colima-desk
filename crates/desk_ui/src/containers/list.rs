@@ -174,9 +174,12 @@ impl ContainersView {
     pub(super) fn split(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let list = self.list_pane(window, cx);
         let detail = self.detail_pane(window, cx);
+        // Nothing selected: the list takes the room beside the one-line detail (r07 M5).
+        let wide = self.state.selection.single().is_none() && self.state.selection.len() <= 1;
         ListDetail::new("containers", &self.ld)
             .list(list)
             .detail(Some(detail))
+            .wide_list(wide)
             .tabs_in_pane(false)
             .list_width(castle_kit::list_detail::list_width())
             .into_any_element()

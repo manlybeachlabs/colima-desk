@@ -49,6 +49,8 @@ pub fn sentence_banner(
             .w_full()
             .flex()
             .flex_row()
+            // A narrow pane (the 900 pt window) puts the button under the sentence instead of squeezing the sentence to a letter a line.
+            .flex_wrap()
             .items_start()
             .gap(px(8.0))
             .p(px(12.0))
@@ -60,7 +62,7 @@ pub fn sentence_banner(
             .child(
                 text_style(div(), TextStyle::Body)
                     .flex_1()
-                    .min_w(px(0.0))
+                    .min_w(px(140.0))
                     .text_color(theme.color(&color::TEXT))
                     .child(sentence.into()),
             );

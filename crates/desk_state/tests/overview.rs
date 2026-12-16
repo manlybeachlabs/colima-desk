@@ -244,7 +244,7 @@ fn case_ia_35_a_cluster_that_needs_sign_in_shows_only_the_card() {
     assert!(nav.opened().contains(&NavigationRequest::refresh_targets()));
 }
 
-/// CASE-IA-36 (ia-S43, S49): "Use for docker command" on Overview switches the context only; picking a machine in the picker changes
+/// CASE-IA-36 (ia-S43, S49): "Use for docker commands" on Overview switches the context only; picking a machine in the picker changes
 /// the window's machine only, never the context.
 #[test]
 fn case_ia_36_the_docker_context_and_the_scope_are_apart() {

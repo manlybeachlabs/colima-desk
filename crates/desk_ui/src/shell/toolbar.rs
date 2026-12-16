@@ -7,7 +7,7 @@
 //! is the head's (`head::picker`); its open list hangs under it ([`menu`]).
 //! Ids: `toolbar`, `toolbar.title`, `toolbar.subtitle`, `toolbar.actions`, `toolbar.search`, `toolbar.open-window`, `toolbar.engine.menu`
 //! (the open picker, titled "Machines"), `toolbar.engine.<slug>` (a machine), `toolbar.engine.<slug>.docker` (the ">_ docker CLI" mark on
-//! the machine docker uses), `toolbar.engine.use.<slug>` ("Use for docker"), `toolbar.engine.new-machine`, `toolbar.engine.manage`.
+//! the machine docker uses), `toolbar.engine.use.<slug>` ("Use for docker commands"), `toolbar.engine.new-machine`, `toolbar.engine.manage`.
 
 use super::{act_on_enter, dot_tone, sidebar, slug, Shell};
 use castle_kit::symbols::Weight;
@@ -33,7 +33,7 @@ pub const HEIGHT: f32 = sidebar::BAND;
 pub fn actions_left() -> f32 {
     castle_kit::list_detail::list_width() + 4.0
 }
-/// The picker's width: room for the name, the docker CLI mark, the state and "Use for docker".
+/// The picker's width: room for the name, the docker CLI mark, the state and "Use for docker commands".
 pub const PICKER_WIDTH: f32 = 430.0;
 /// The least room the title block keeps when the page's buttons over the list column take theirs.
 pub const TITLE_MIN: f32 = 110.0;
@@ -592,7 +592,7 @@ fn picker_panel(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
             .child("Machines"),
     );
     // The rows choose what the window shows (ia-S42). Which machine the docker command uses is apart and quieter (ia-S43): a mark on
-    // that machine, and a small "Use for docker" at the end of a running machine docker does not use, in one slot for every row.
+    // that machine, and a small "Use for docker commands" at the end of a running machine docker does not use, in one slot for every row.
     let docker_known = !matches!(state.docker, desk_state::shell::DockerTarget::Unknown);
     let offers_use = docker_known
         && state.computer_engines().any(|t| {
@@ -723,7 +723,7 @@ fn machine_uses_docker(
     }
 }
 
-/// `Use for docker`: the accent text at the end of a row.
+/// `Use for docker commands`: the accent text at the end of a row.
 fn use_for_docker_link(
     id: String,
     on_press: impl Fn(&mut Shell, &mut Context<Shell>) + 'static,
@@ -737,13 +737,13 @@ fn use_for_docker_link(
         .text_color(theme.color(&color::TEXT3))
         .hover(|d| d.text_color(theme.color(&color::LINK)))
         .cursor_pointer()
-        .child("Use for docker")
+        .child("Use for docker commands")
         .on_click(cx.listener(move |s, _, _, cx| {
             on_press(s, cx);
             cx.stop_propagation();
         }))
         .test_id(id)
-        .text("Use for docker")
+        .text("Use for docker commands")
         .into_any_element()
 }
 

@@ -1825,6 +1825,9 @@ mod tests {
         assert_eq!(arch_badge("amd64", "arm64"), Some("amd64".into()));
         assert_eq!(arch_badge("aarch64", "arm64"), None);
         assert_eq!(arch_badge("", "arm64"), None);
+        // An x86_64 host (the app passes std::env::consts::ARCH): amd64 images are native, arm64 ones are marked (r07 M6).
+        assert_eq!(arch_badge("amd64", "x86_64"), None);
+        assert_eq!(arch_badge("arm64", "x86_64"), Some("arm64".into()));
     }
 
     #[test]

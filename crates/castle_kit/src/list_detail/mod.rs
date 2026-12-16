@@ -246,6 +246,7 @@ pub struct ListDetail {
     list_width: f32,
     empty: SharedString,
     tabs_in_pane: bool,
+    wide_list: bool,
 }
 
 impl ListDetail {
@@ -259,6 +260,7 @@ impl ListDetail {
             list_width: list_width(),
             empty: SharedString::from(NO_SELECTION),
             tabs_in_pane: true,
+            wide_list: false,
         }
     }
     /// The list column's content (a search row and a [`Table`](crate::table::Table), say).
@@ -285,6 +287,12 @@ impl ListDetail {
         self.list_width = points;
         self
     }
+    /// The detail shows nothing (no selection): the list takes the room and the detail keeps a narrow band for its line, so names are
+    /// not cut beside an empty pane (r07 M5). Off by default; a selection gives the detail its room back.
+    pub fn wide_list(mut self, on: bool) -> Self {
+        self.wide_list = on;
+        self
+    }
     /// The words of the empty detail (default "No Selection").
     pub fn empty_text(mut self, text: impl Into<SharedString>) -> Self {
         self.empty = text.into();
@@ -304,8 +312,10 @@ impl RenderOnce for ListDetail {
             list_width,
             empty,
             tabs_in_pane,
+            wide_list,
         } = self;
         let has_detail = detail.is_some();
+        let wide = wide_list;
         let count = tabs.len();
 
         let pane: AnyElement = match detail {
@@ -390,17 +400,17 @@ impl RenderOnce for ListDetail {
                     cx.stop_propagation();
                 }
             })
-            .child(
-                div()
-                    .flex_none()
-                    .w(px(list_width))
-                    .h_full()
-                    .flex()
-                    .flex_col()
-                    .overflow_hidden()
-                    .children(list)
-                    .test_id(format!("{id}-list")),
-            )
+            .child({
+                // Nothing selected: the list takes the room and the empty detail keeps a narrow band for its line, so names are not cut
+                // beside an empty pane (r07 M5). A selection gives the detail its room back.
+                let column = div().h_full().flex().flex_col().overflow_hidden();
+                let column = if wide {
+                    column.flex_1().min_w(px(list_width))
+                } else {
+                    column.flex_none().w(px(list_width))
+                };
+                column.children(list).test_id(format!("{id}-list"))
+            })
             .child(
                 div()
                     .flex_none()
@@ -408,16 +418,20 @@ impl RenderOnce for ListDetail {
                     .h_full()
                     .bg(theme.color(&color::SEP)),
             )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .child(pane)
-                    .test_id(format!("{id}-detail")),
-            )
+            .child({
+                let pane_box = div().min_w_0().h_full();
+                let pane_box = if wide {
+                    pane_box.flex_none().w(px(EMPTY_DETAIL_WIDTH))
+                } else {
+                    pane_box.flex_1()
+                };
+                pane_box.child(pane).test_id(format!("{id}-detail"))
+            })
     }
 }
+
+/// The width of the detail while nothing is selected (r07 M5): room for its one line, the rest goes to the list.
+pub const EMPTY_DETAIL_WIDTH: f32 = 280.0;
 
 #[cfg(test)]
 mod tests {
@@ -429,6 +443,7 @@ mod tests {
     struct Host {
         state: Entity<ListDetailState>,
         open: bool,
+        wide: bool,
         list_focus: FocusHandle,
     }
     impl Render for Host {
@@ -442,6 +457,7 @@ mod tests {
                         .child("list"),
                 )
                 .detail(self.open.then(|| div().child("detail")))
+                .wide_list(self.wide)
                 .tabs(["Info", "Logs", "Terminal"].map(|t| DetailTab::new(t.to_lowercase(), t)))
         }
     }
@@ -456,6 +472,7 @@ mod tests {
             Host {
                 state,
                 open: true,
+                wide: false,
                 list_focus,
             }
         });
@@ -515,6 +532,30 @@ mod tests {
             "no tab bar without a detail"
         );
         assert!(bounds("c-detail-empty").is_some());
+    }
+
+    #[gpui::test]
+    fn with_nothing_selected_the_list_takes_the_room(cx: &mut TestAppContext) {
+        let (host, vcx) = setup(cx);
+        vcx.simulate_resize(size(px(1400.0), px(500.0)));
+        host.update(vcx, |h, cx| {
+            h.open = false;
+            h.wide = true;
+            cx.notify();
+        });
+        redraw(vcx);
+        let (_, _, lw, _) = bounds("c-list").unwrap();
+        let (_, _, dw, _) = bounds("c-detail").unwrap();
+        assert_eq!(dw, EMPTY_DETAIL_WIDTH);
+        assert!(lw > LIST_WIDTH + 400.0, "{lw}");
+        // A selection gives the detail its room back.
+        host.update(vcx, |h, cx| {
+            h.open = true;
+            h.wide = false;
+            cx.notify();
+        });
+        redraw(vcx);
+        assert_eq!(bounds("c-list").unwrap().2, LIST_WIDTH);
     }
 
     #[gpui::test]

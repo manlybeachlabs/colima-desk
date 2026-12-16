@@ -505,9 +505,13 @@ impl NetworksView {
             .selected()
             .cloned()
             .map(|n| self.detail_pane(&n, me, cx));
+        let wide = detail.is_none();
         ListDetail::new("networks", &self.ld)
             .list(left)
             .detail(detail)
+            // Nothing selected: the list takes the room, one sentence style with Containers (r07 M5, L2).
+            .wide_list(wide)
+            .empty_text("Select a network to see its details.")
             .into_any_element()
     }
 

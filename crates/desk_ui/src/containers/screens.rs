@@ -26,7 +26,7 @@ fn screen_of(name: &str, target: &str) -> Option<Screen> {
             ..s("containers.empty", "box", &format!("No containers on {target}"), "Run one with docker run or docker compose up in Terminal and it shows up here.")
         },
         "empty-not-target" => Screen {
-            primary: Some(("Use work for docker".into(), Go::Nothing)),
+            primary: Some(("Use for docker commands".into(), Go::Nothing)),
             secondary: Some(("New Container".into(), Go::New)),
             ..s("containers.empty", "box", "No containers on work", "docker commands in Terminal go to default, so docker run won't show up here.")
         },
