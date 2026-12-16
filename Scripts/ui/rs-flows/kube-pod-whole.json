@@ -1,0 +1,100 @@
+{
+ "name": "kube-pod-whole",
+ "tags": [
+  "kube",
+  "pods"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "k8s-on",
+    "page": "pods",
+    "appearance": "light"
+   }
+  },
+  {
+   "waitFor": "page.pods"
+  },
+  {
+   "waitFor": "pods-table-row-default/web-7d4b9c8f6d-2xkqj"
+  },
+  {
+   "press": "pods-table-row-default/web-7d4b9c8f6d-2xkqj"
+  },
+  {
+   "note": "kube-remote-S07, S08: the Info tab reads the containers and their env"
+  },
+  {
+   "waitFor": "pods.info"
+  },
+  {
+   "waitFor": "pods.env.web.DB_PASSWORD"
+  },
+  {
+   "note": "kube-remote-S09: the Logs bar"
+  },
+  {
+   "press": "pods-tab-logs"
+  },
+  {
+   "waitFor": "pods.logs"
+  },
+  {
+   "waitFor": "pods.logs-copy"
+  },
+  {
+   "note": "kube-remote-S12: Exec runs one command"
+  },
+  {
+   "press": "pods-tab-terminal"
+  },
+  {
+   "waitFor": "pods.exec-command"
+  },
+  {
+   "press": "pods.exec-command"
+  },
+  {
+   "type": "hostname"
+  },
+  {
+   "press": "pods.exec-run"
+  },
+  {
+   "waitFor": "pods.exec-output.0"
+  },
+  {
+   "note": "kube-remote-S10, S11"
+  },
+  {
+   "press": "pods-tab-events"
+  },
+  {
+   "waitFor": "pods.events-tab"
+  },
+  {
+   "press": "pods-tab-yaml"
+  },
+  {
+   "waitFor": "pods.yaml-tab"
+  },
+  {
+   "note": "kube-remote-S14: Restart asks first"
+  },
+  {
+   "press": "pods-restart"
+  },
+  {
+   "waitFor": "pods.restart-dialog.cancel"
+  },
+  {
+   "press": "pods.restart-dialog.cancel"
+  },
+  {
+   "expectAbsent": "pods.restart-dialog.cancel"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

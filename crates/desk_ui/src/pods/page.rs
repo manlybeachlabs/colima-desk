@@ -1292,7 +1292,8 @@ impl KubePage {
         let width = match section {
             Section::Pods => rows::NARROW_LIST,
             Section::Services => castle_kit::list_detail::list_width(),
-            Section::Events | Section::Workloads => 520.0,
+            Section::Workloads => 580.0,
+            Section::Events => 540.0,
             _ => 440.0,
         };
         ListDetail::new(ids, &self.list_detail)

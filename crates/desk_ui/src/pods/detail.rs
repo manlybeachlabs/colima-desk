@@ -347,8 +347,17 @@ pub fn pod_detail(
             )
             .into_any_element(),
         PodTab::Terminal => super::pod_more::exec(page, pod, window, cx),
-        PodTab::Events => super::pod_more::events(page, pod, cx),
-        PodTab::Yaml => super::pod_more::yaml(page, pod, window, cx),
+        // One id for the tab whatever it shows (the list, none, reading, a failure): the flows wait for it.
+        PodTab::Events => div()
+            .size_full()
+            .child(super::pod_more::events(page, pod, cx))
+            .test_id("pods.events-tab")
+            .into_any_element(),
+        PodTab::Yaml => div()
+            .size_full()
+            .child(super::pod_more::yaml(page, pod, window, cx))
+            .test_id("pods.yaml-tab")
+            .into_any_element(),
         PodTab::Stats => stats_pane(page, cx),
     };
     let _ = (pod_info, terminal_pane);

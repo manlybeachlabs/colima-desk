@@ -196,13 +196,6 @@ pub fn card<V: 'static>(
         ))
         .child(figure(
             theme,
-            "pods",
-            format!("{}/{}", health.pods_running, health.pods),
-            "pods running",
-            false,
-        ))
-        .child(figure(
-            theme,
             "failing",
             health.failing_count.to_string(),
             "pods failing",

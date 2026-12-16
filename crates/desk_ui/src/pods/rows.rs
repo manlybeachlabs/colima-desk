@@ -233,7 +233,8 @@ pub fn pods_table(page: &KubePage, window: &Window, _cx: &mut Context<KubePage>)
     } else {
         status_width + AGE_COLUMN
     };
-    let name_budget = (list - LIST_MARGINS - fixed).max(64.0);
+    // The cells' own padding and the sort mark take room too (the narrow list was cut twice without it).
+    let name_budget = (list - LIST_MARGINS - fixed - if wide { 24.0 } else { 56.0 }).max(64.0);
     let mut columns = vec![
         Column::new("name", "Name")
             .grow()
@@ -264,7 +265,7 @@ pub fn pods_table(page: &KubePage, window: &Window, _cx: &mut Context<KubePage>)
             .width(if wide { AGE_WIDE } else { AGE_COLUMN })
             .sortable(true)
             .resizable(false)
-            .align(Align::End),
+            .align(if wide { Align::Start } else { Align::End }),
     );
     if wide {
         columns.push(
@@ -356,7 +357,7 @@ fn cell_ink(text: String, ink: &castle_tokens::color::ColorToken, cx: &App) -> A
 pub const NARROW_LIST: f32 = 440.0;
 const READY_COLUMN: f32 = 56.0;
 const RESTARTS_COLUMN: f32 = 72.0;
-const AGE_WIDE: f32 = 52.0;
+const AGE_WIDE: f32 = 60.0;
 const NODE_COLUMN: f32 = 150.0;
 
 /// The services table.

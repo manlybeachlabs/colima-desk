@@ -1,0 +1,66 @@
+{
+ "name": "kube-big-scroll",
+ "tags": [
+  "kube",
+  "pods",
+  "big"
+ ],
+ "steps": [
+  {
+   "launch": {
+    "world": "k8s-big-linux",
+    "page": "pods",
+    "target": "kube/sbase-dev",
+    "appearance": "light"
+   }
+  },
+  {
+   "note": "kube-remote-S01, S29: 1550 pods in 53 namespaces; the list takes the page's width and scrolls to its end"
+  },
+  {
+   "waitFor": "page.pods"
+  },
+  {
+   "waitFor": "pods-table-row-team-11/activity-feed-0aac712eca-0c156"
+  },
+  {
+   "waitFor": "pods.failing-only"
+  },
+  {
+   "press": "pods-table-row-team-11/activity-feed-0aac712eca-0c156"
+  },
+  {
+   "waitFor": "pods.detail"
+  },
+  {
+   "key": "end"
+  },
+  {
+   "waitFor": "pods-table-row-team-18/worker-faade79bd3-31c6e"
+  },
+  {
+   "key": "home"
+  },
+  {
+   "waitFor": "pods-table-row-team-11/activity-feed-0aac712eca-0c156"
+  },
+  {
+   "note": "kube-remote-S03: the search narrows the list"
+  },
+  {
+   "press": "pods.search"
+  },
+  {
+   "type": "activity-feed-0aac712eca"
+  },
+  {
+   "waitFor": "pods-table-row-team-11/activity-feed-0aac712eca-0c156"
+  },
+  {
+   "expectAbsent": "pods-table-row-team-18/worker-faade79bd3-31c6e"
+  },
+  {
+   "quit": {}
+  }
+ ]
+}

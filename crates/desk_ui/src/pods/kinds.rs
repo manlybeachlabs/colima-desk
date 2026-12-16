@@ -43,8 +43,9 @@ pub fn kv_row(
         })
         .child(
             text_style(div(), TextStyle::Body)
-                .flex_none()
-                .w(px(150.0))
+                .flex_shrink_0()
+                .min_w(px(150.0))
+                .max_w(px(300.0))
                 .overflow_hidden()
                 .text_ellipsis()
                 .whitespace_nowrap()
@@ -585,19 +586,25 @@ pub fn list_controls(
         }
         Section::Events => {
             let on = page.state.more.warnings_only;
-            Some(button(
-                "events.warnings-only",
-                if on { "Warnings Only" } else { "All Events" },
-                if on {
-                    ButtonRole::Primary
-                } else {
-                    ButtonRole::Secondary
-                },
-                &this,
-                more(MoreAction::SetWarningsOnly(!on)),
-                window,
-                cx,
-            ))
+            Some(
+                div()
+                    .flex()
+                    .flex_row()
+                    .child(button(
+                        "events.warnings-only",
+                        if on { "Warnings Only" } else { "All Events" },
+                        if on {
+                            ButtonRole::Primary
+                        } else {
+                            ButtonRole::Secondary
+                        },
+                        &this,
+                        more(MoreAction::SetWarningsOnly(!on)),
+                        window,
+                        cx,
+                    ))
+                    .into_any_element(),
+            )
         }
         _ => None,
     }
