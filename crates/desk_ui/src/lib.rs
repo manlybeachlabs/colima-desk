@@ -35,6 +35,7 @@ mod notices;
 pub mod overview;
 pub mod permissions;
 pub mod pods;
+pub mod kube_pages;
 pub mod services;
 pub mod settings;
 pub mod volumes;

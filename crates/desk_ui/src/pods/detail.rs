@@ -190,7 +190,12 @@ pub fn logs_pane(
         );
     }
     if let Some(logs) = logs {
-        for line in &logs.lines {
+        let filter = state.more.log_filter.to_lowercase();
+        for line in logs
+            .lines
+            .iter()
+            .filter(|l| filter.is_empty() || l.text.to_lowercase().contains(&filter))
+        {
             let ink = if line.stream == LogStream::Stderr {
                 &color::ORANGE_INK
             } else {
@@ -328,11 +333,20 @@ pub fn pod_detail(
     cx: &mut Context<KubePage>,
 ) -> AnyElement {
     let body = match page.state.pod_tab {
-        PodTab::Info => pod_info(page, pod, cx),
-        PodTab::Logs => logs_pane(page, pod, window, cx),
-        PodTab::Terminal => terminal_pane(page, pod, cx),
+        PodTab::Info => super::pod_more::info(page, pod, window, cx),
+        PodTab::Logs => div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(super::pod_more::logs_bar(page, pod, window, cx))
+            .child(div().flex_1().min_h_0().child(logs_pane(page, pod, window, cx)))
+            .into_any_element(),
+        PodTab::Terminal => super::pod_more::exec(page, pod, window, cx),
+        PodTab::Events => super::pod_more::events(page, pod, cx),
+        PodTab::Yaml => super::pod_more::yaml(page, pod, window, cx),
         PodTab::Stats => stats_pane(page, cx),
     };
+    let _ = (pod_info, terminal_pane);
     div()
         .size_full()
         .child(body)
@@ -507,12 +521,26 @@ pub fn service_detail(
         col = col.child(info_group(Some("Forwarding"), rows, cx));
     }
     let last = service.ports.len().saturating_sub(1);
+    let whole_reason = cannot_open(service);
     let rows = service
         .ports
         .iter()
         .enumerate()
         .map(|(i, p)| {
             let reason = cannot_open_port(service, &p.proto);
+            if whole_reason.is_some() {
+                // A service that cannot be opened lists its ports without Open (old-4).
+                return info_row(
+                    match &p.name {
+                        Some(n) => format!("{n} {}", p.port),
+                        None => format!("Port {}", p.port),
+                    },
+                    Some(format!("to {}", p.target_port).into()),
+                    value_text(p.proto.clone(), cx),
+                    i < last,
+                    cx,
+                );
+            }
             let label = match &p.name {
                 Some(n) => format!("{n} {}", p.port),
                 None => format!("Port {}", p.port),

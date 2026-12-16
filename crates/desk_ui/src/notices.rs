@@ -55,7 +55,7 @@ fn kind_of(n: &PageNotice, shell: &Shell) -> Option<NoticeKind> {
         ) => Some(NoticeKind::DockerOnCluster {
             name: n.target.clone(),
         }),
-        (ShellPage::Pods | ShellPage::Services, NoticeReason::NoKubernetes) => {
+        (p, NoticeReason::NoKubernetes) if p.is_kube() => {
             Some(NoticeKind::NoKubernetes {
                 host: n.target.clone(),
                 host_id: target.connection.id(),

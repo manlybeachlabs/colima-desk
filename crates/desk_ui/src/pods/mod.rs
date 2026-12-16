@@ -8,6 +8,8 @@ use gpui::{AnyView, App, Window};
 
 pub(crate) mod detail;
 pub(crate) mod form;
+pub(crate) mod kinds;
+pub(crate) mod pod_more;
 pub(crate) mod page;
 pub(crate) mod rows;
 pub(crate) mod states;

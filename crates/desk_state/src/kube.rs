@@ -645,16 +645,23 @@ impl KubeState {
 
     /// The pods on show, in the Sort & Filter order.
     pub fn visible_pods(&self) -> Vec<Pod> {
+        // R07: the search words, Failing Only and the column order of the list's header (`kube_more`).
+        let words = crate::kube_more::search_words(&self.more.search);
         let mut pods: Vec<Pod> = self
             .pods
             .iter()
             .filter(|p| {
                 self.namespace.as_deref().is_none_or(|n| p.namespace == n)
                     && (self.pod_filter == PodFilter::All || p.phase == "Running")
+                    && (!self.more.failing_only || crate::kube_more::is_failing(p, self.now))
+                    && crate::kube_more::matches_search(p, &words)
             })
             .cloned()
             .collect();
-        sort_pods(&mut pods, self.pod_sort);
+        match self.more.column {
+            Some((column, ascending)) => crate::kube_more::sort_by_column(&mut pods, column, ascending),
+            None => sort_pods(&mut pods, self.pod_sort),
+        }
         pods
     }
 
@@ -1916,6 +1923,7 @@ fn logic(state: &mut KubeState, action: KubeAction) -> Effect<KubeAction> {
         }
         A::SetPodSort(sort) => {
             state.pod_sort = sort;
+            state.more.column = None;
             Effect::none()
         }
         A::SetPodFilter(filter) => {

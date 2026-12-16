@@ -47,7 +47,13 @@ pub fn groups() -> [(&'static str, Vec<ShellPage>); 5] {
                 ShellPage::Networks,
             ],
         ),
-        ("Kubernetes", vec![ShellPage::Pods, ShellPage::Services]),
+        (
+            "Kubernetes",
+            [ShellPage::Pods, ShellPage::Services]
+                .into_iter()
+                .chain(ShellPage::KUBE_MORE)
+                .collect(),
+        ),
         ("Colima", vec![ShellPage::Machines]),
         ("General", vec![ShellPage::Monitor, ShellPage::Commands]),
     ]
@@ -69,6 +75,13 @@ fn icon_of(page: ShellPage) -> &'static str {
         ShellPage::Volumes => "hard-drive:externaldrive",
         ShellPage::Pods => "package:circle.hexagongrid",
         ShellPage::Monitor => "chart-line:gauge.with.dots.needle.33percent",
+        // R07: the other kinds of a cluster.
+        ShellPage::Workloads => "layers:square.stack.3d.up",
+        ShellPage::Ingresses => "globe:arrow.triangle.branch",
+        ShellPage::ConfigMaps => "file-text:doc.text",
+        ShellPage::Secrets => "key:key",
+        ShellPage::Nodes => "server:server.rack",
+        ShellPage::Events => "bell:bell",
         _ => crate::PageId::from_id(page.id())
             .map(|p| p.icon())
             .unwrap_or("circle"),

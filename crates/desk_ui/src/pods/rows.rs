@@ -13,6 +13,7 @@ use desk_state::kube::{
     age, cannot_open, open_port_of, ports_of, status_of, KubeAction, KubeState, PodShape, Section,
 };
 use gpui::{div, prelude::*, AnyElement, App, Context, SharedString, WeakEntity, Window};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 pub const FINISHED: &str = "Finished";
@@ -25,22 +26,6 @@ pub fn shape_of(shape: PodShape) -> StatusShape {
         PodShape::Arc => StatusShape::Arc,
         PodShape::Triangle => StatusShape::Triangle,
     }
-}
-
-/// The keys of the rows in the order to show them: the active pods, then the finished ones under their group.
-pub fn pod_rows(state: &KubeState) -> Vec<TableRow> {
-    let mut rows: Vec<TableRow> = state
-        .active_pods()
-        .iter()
-        .map(|p| TableRow::new(p.id()))
-        .collect();
-    rows.extend(
-        state
-            .finished_pods()
-            .iter()
-            .map(|p| TableRow::new(p.id()).group(FINISHED)),
-    );
-    rows
 }
 
 pub fn service_rows(state: &KubeState) -> Vec<TableRow> {
@@ -111,53 +96,199 @@ fn status_column(window: &Window, words: impl Iterator<Item = String>) -> f32 {
         .clamp(STATUS_COLUMN_RANGE.0, STATUS_COLUMN_RANGE.1)
 }
 
-/// The pods table.
-pub fn pods_table(page: &KubePage, window: &Window, _cx: &mut Context<KubePage>) -> Table {
+/// The rows of the pods list, made again only when what they come from changes (kube-remote-S01): a list of 1550 pods is sorted,
+/// filtered and measured once per change, not at every frame of a scroll, and a cell finds its pod by index.
+pub struct PodsMemo {
+    key: MemoKey,
+    pub pods: Rc<Vec<desk_model::Pod>>,
+    pub index: Rc<HashMap<String, usize>>,
+    pub rows: Rc<[TableRow]>,
+    pub finished: usize,
+    pub failing: usize,
+    status_width: f32,
+}
+
+#[derive(Clone, PartialEq)]
+struct MemoKey {
+    pods: (usize, usize),
+    namespace: Option<String>,
+    sort: desk_state::kube::PodSort,
+    filter: desk_state::kube::PodFilter,
+    search: String,
+    column: Option<(desk_state::kube_more::PodColumn, bool)>,
+    failing_only: bool,
+    now: desk_model::Timestamp,
+    first: Option<(String, String)>,
+}
+
+fn memo_key(state: &KubeState) -> MemoKey {
+    MemoKey {
+        pods: (state.pods.as_ptr() as usize, state.pods.len()),
+        namespace: state.namespace.clone(),
+        sort: state.pod_sort,
+        filter: state.pod_filter,
+        search: state.more.search.clone(),
+        column: state.more.column,
+        failing_only: state.more.failing_only,
+        now: state.now,
+        first: state.pods.first().map(|p| (p.id(), p.phase.clone())),
+    }
+}
+
+/// The memo for the state now: the one kept, or a new one.
+pub fn pods_memo(page: &KubePage, window: &Window) -> Rc<PodsMemo> {
+    let key = memo_key(&page.state);
+    if let Some(m) = page.memo.borrow().as_ref() {
+        if m.key == key {
+            return m.clone();
+        }
+    }
     let state = &page.state;
-    let pods = Rc::new(state.visible_pods());
+    let visible = state.visible_pods();
+    let mut active: Vec<desk_model::Pod> = vec![];
+    let mut finished: Vec<desk_model::Pod> = vec![];
+    for p in visible {
+        if desk_state::kube::is_finished(&p) {
+            finished.push(p);
+        } else {
+            active.push(p);
+        }
+    }
+    let mut rows: Vec<TableRow> = active.iter().map(|p| TableRow::new(p.id())).collect();
+    rows.extend(finished.iter().map(|p| TableRow::new(p.id()).group(FINISHED)));
+    let finished_count = finished.len();
+    active.extend(finished);
+    let index = active
+        .iter()
+        .enumerate()
+        .map(|(i, p)| (p.id(), i))
+        .collect::<HashMap<_, _>>();
+    // Each status word is measured once, however many pods have it.
+    let words: std::collections::BTreeSet<String> = active.iter().map(|p| status_of(p).word).collect();
+    let status_width = status_column(window, words.into_iter());
+    let failing = state.failing_count();
+    let memo = Rc::new(PodsMemo {
+        key,
+        pods: Rc::new(active),
+        index: Rc::new(index),
+        rows: rows.into(),
+        finished: finished_count,
+        failing,
+        status_width,
+    });
+    *page.memo.borrow_mut() = Some(memo.clone());
+    memo
+}
+
+/// A name with its whole self in a tooltip, cut in the middle to the room it has.
+fn pod_name(
+    window: &Window,
+    key: &str,
+    max_name: f32,
+    name: &str,
+    line: String,
+    line_ink: &castle_tokens::color::ColorToken,
+    cx: &App,
+) -> AnyElement {
+    let fitted = castle_kit::text_fit::fit_middle(window, name, TextStyle::BodyMedium, max_name);
+    let cut = fitted != name;
+    let el = two_lines(window, key, max_name, name.to_string(), line, line_ink, cx);
+    if !cut {
+        return el;
+    }
+    div()
+        .id(SharedString::from(format!("pods.name-tip.{key}")))
+        .min_w_0()
+        .tooltip(castle_kit::tooltip::Tooltip::text(name.to_string()))
+        .child(el)
+        .into_any_element()
+}
+
+/// The pods table: the whole width with every column while no pod is open (kube-remote-S02), the name, status and age beside a pod's
+/// detail. The column titles sort (S04).
+pub fn pods_table(page: &KubePage, window: &Window, _cx: &mut Context<KubePage>) -> Table {
+    use desk_state::kube_more::is_failing;
+    let state = &page.state;
+    let memo = pods_memo(page, window);
+    let pods = memo.pods.clone();
+    let index = memo.index.clone();
     let namespace = state.namespace.clone();
     let now = state.now;
-    let finished_count = state.finished_pods().len();
-    let rows: Rc<[TableRow]> = pod_rows(state).into();
-    let status_width = status_column(window, pods.iter().map(|p| status_of(p).word));
+    let finished_count = memo.finished;
+    let wide = state.pod_detail().is_none();
+    let status_width = memo.status_width;
     let status_budget = status_width - STATUS_MARK_ROOM;
-    // A long name is cut in the middle to what is left of the list.
-    let name_budget =
-        (castle_kit::list_detail::list_width() - LIST_MARGINS - status_width - AGE_COLUMN)
-            .max(64.0);
-    Table::new("pods-table", &page.table)
-        .columns([
-            Column::new("name", "Name")
-                .grow()
-                .sortable(false)
-                .min_width(70.0),
-            Column::new("status", "Status")
-                .width(status_width)
-                .sortable(false)
+    let list = if wide {
+        page.width.get().max(castle_kit::list_detail::list_width())
+    } else {
+        NARROW_LIST
+    };
+    let fixed = if wide {
+        status_width + READY_COLUMN + RESTARTS_COLUMN + AGE_WIDE + NODE_COLUMN
+    } else {
+        status_width + AGE_COLUMN
+    };
+    let name_budget = (list - LIST_MARGINS - fixed).max(64.0);
+    let mut columns = vec![
+        Column::new("name", "Name").grow().sortable(true).min_width(70.0),
+        Column::new("status", "Status")
+            .width(status_width)
+            .sortable(true)
+            .resizable(false),
+    ];
+    if wide {
+        columns.push(
+            Column::new("ready", "Ready")
+                .width(READY_COLUMN)
+                .sortable(true)
                 .resizable(false),
-            Column::new("age", "Age")
-                .width(AGE_COLUMN)
-                .sortable(false)
+        );
+        columns.push(
+            Column::new("restarts", "Restarts")
+                .width(RESTARTS_COLUMN)
+                .sortable(true)
                 .resizable(false)
                 .align(Align::End),
-        ])
-        .rows(rows)
-        .header(false)
+        );
+    }
+    columns.push(
+        Column::new("age", "Age")
+            .width(if wide { AGE_WIDE } else { AGE_COLUMN })
+            .sortable(true)
+            .resizable(false)
+            .align(Align::End),
+    );
+    if wide {
+        columns.push(
+            Column::new("node", "Node")
+                .width(NODE_COLUMN)
+                .sortable(true)
+                .resizable(false),
+        );
+    }
+    Table::new("pods-table", &page.table)
+        .columns(columns)
+        .rows(memo.rows.clone())
+        .header(true)
         .row_height(47.0)
         .cell(move |key, column, window: &mut Window, cx| {
-            let Some(pod) = pods.iter().find(|p| p.id() == key) else {
+            let Some(pod) = index.get(key).and_then(|i| pods.get(*i)) else {
                 return div().into_any_element();
             };
             match column {
                 "name" => {
                     let (line, ink) = match &namespace {
                         None => (pod.namespace.clone(), &color::TEXT2),
-                        Some(_) if pod.restarts > 0 => {
+                        Some(_) if pod.restarts > 0 && !wide => {
                             (format!("{} restarts", pod.restarts), &color::ORANGE_INK)
                         }
+                        Some(_) if wide => (
+                            pod.containers.join(", "),
+                            &color::TEXT2,
+                        ),
                         Some(_) => ("No restarts".to_string(), &color::TEXT2),
                     };
-                    two_lines(window, key, name_budget, pod.name.clone(), line, ink, cx)
+                    pod_name(window, key, name_budget, &pod.name, line, ink, cx)
                 }
                 "status" => {
                     let s = status_of(pod);
@@ -167,6 +298,7 @@ pub fn pods_table(page: &KubePage, window: &Window, _cx: &mut Context<KubePage>)
                         TextStyle::Body,
                         status_budget,
                     );
+                    let _ = is_failing;
                     div()
                         .child(status_cell(
                             SharedString::from(format!("pods.status.{key}")),
@@ -178,6 +310,22 @@ pub fn pods_table(page: &KubePage, window: &Window, _cx: &mut Context<KubePage>)
                         .text(word)
                         .into_any_element()
                 }
+                "ready" => {
+                    let words = format!("{}/{}", pod.ready, pod.total);
+                    if pod.ready < pod.total && pod.phase == "Running" {
+                        cell_ink(words, &color::ORANGE_INK, cx)
+                    } else {
+                        secondary_cell(words, cx)
+                    }
+                }
+                "restarts" => {
+                    if pod.restarts > 0 {
+                        cell_ink(pod.restarts.to_string(), &color::ORANGE_INK, cx)
+                    } else {
+                        secondary_cell("0", cx)
+                    }
+                }
+                "node" => secondary_cell(pod.node.clone().unwrap_or_else(|| "-".into()), cx),
                 _ => secondary_cell(age(pod.created, now), cx),
             }
         })
@@ -187,6 +335,24 @@ pub fn pods_table(page: &KubePage, window: &Window, _cx: &mut Context<KubePage>)
             "No pods here",
         ))
 }
+
+fn cell_ink(text: String, ink: &castle_tokens::color::ColorToken, cx: &App) -> AnyElement {
+    let theme = cx.theme();
+    text_style(div(), TextStyle::Body)
+        .min_w_0()
+        .overflow_hidden()
+        .whitespace_nowrap()
+        .text_color(theme.color(ink))
+        .child(text)
+        .into_any_element()
+}
+
+/// The width of the list beside a pod's detail.
+pub const NARROW_LIST: f32 = 440.0;
+const READY_COLUMN: f32 = 56.0;
+const RESTARTS_COLUMN: f32 = 72.0;
+const AGE_WIDE: f32 = 52.0;
+const NODE_COLUMN: f32 = 150.0;
 
 /// The services table.
 pub fn services_table(page: &KubePage, cx: &mut Context<KubePage>) -> Table {
@@ -231,9 +397,12 @@ pub fn services_table(page: &KubePage, cx: &mut Context<KubePage>) -> Table {
                 );
             }
             let id = service.id();
+            // A service no pod answers for has no Open at all (old-4); its detail says why.
+            if cannot_open(service).is_some() {
+                return div().into_any_element();
+            }
             let disabled = open_port_of(service).is_none();
             let view = view.clone();
-            let _ = cannot_open(service);
             let label: SharedString = "Open".into();
             Button::new(
                 SharedString::from(format!("services.open-btn.{id}")),
@@ -268,5 +437,6 @@ pub fn table(page: &KubePage, window: &Window, cx: &mut Context<KubePage>) -> Ta
     match page.state.section {
         Section::Pods => pods_table(page, window, cx),
         Section::Services => services_table(page, cx),
+        _ => super::kinds::table(page, window, cx),
     }
 }

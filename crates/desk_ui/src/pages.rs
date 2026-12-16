@@ -17,6 +17,7 @@ use crate::{
     about, commands, connections, containers, first_run, images, machines, monitor, networks,
     overview, pods, services, settings, volumes, WorldInfo,
 };
+use crate::kube_pages::{configmaps, events, ingresses, nodes, secrets, workloads};
 use desk_model::{DeskClients, TargetId};
 use desk_state::shell::NoTarget;
 use desk_state::Shared;
@@ -33,6 +34,13 @@ pub enum PageId {
     Networks,
     Pods,
     Services,
+    // R07: the other kinds of a cluster (docs/spec-kube-remote.md).
+    Workloads,
+    Ingresses,
+    ConfigMaps,
+    Secrets,
+    Nodes,
+    Events,
     Machines,
     Connections,
     Monitor,
@@ -71,7 +79,7 @@ impl Group {
 
 impl PageId {
     /// Every page, in sidebar order; the first-run page last (it has no sidebar item).
-    pub const ALL: [PageId; 14] = [
+    pub const ALL: [PageId; 20] = [
         PageId::Overview,
         PageId::Containers,
         PageId::Images,
@@ -79,6 +87,12 @@ impl PageId {
         PageId::Networks,
         PageId::Pods,
         PageId::Services,
+        PageId::Workloads,
+        PageId::Ingresses,
+        PageId::ConfigMaps,
+        PageId::Secrets,
+        PageId::Nodes,
+        PageId::Events,
         PageId::Machines,
         PageId::Connections,
         PageId::Monitor,
@@ -98,6 +112,12 @@ impl PageId {
             PageId::Networks => "networks",
             PageId::Pods => "pods",
             PageId::Services => "services",
+            PageId::Workloads => "workloads",
+            PageId::Ingresses => "ingresses",
+            PageId::ConfigMaps => "configmaps",
+            PageId::Secrets => "secrets",
+            PageId::Nodes => "nodes",
+            PageId::Events => "events",
             PageId::Machines => "machines",
             PageId::Connections => "connections",
             PageId::Monitor => "monitor",
@@ -122,6 +142,12 @@ impl PageId {
             PageId::Networks => "Networks",
             PageId::Pods => "Pods",
             PageId::Services => "Services",
+            PageId::Workloads => "Workloads",
+            PageId::Ingresses => "Ingresses",
+            PageId::ConfigMaps => "ConfigMaps",
+            PageId::Secrets => "Secrets",
+            PageId::Nodes => "Nodes",
+            PageId::Events => "Events",
             PageId::Machines => "Machines",
             PageId::Connections => "Connections",
             PageId::Monitor => "Activity Monitor",
@@ -139,7 +165,14 @@ impl PageId {
             PageId::Containers | PageId::Images | PageId::Volumes | PageId::Networks => {
                 Group::Docker
             }
-            PageId::Pods | PageId::Services => Group::Kubernetes,
+            PageId::Pods
+            | PageId::Services
+            | PageId::Workloads
+            | PageId::Ingresses
+            | PageId::ConfigMaps
+            | PageId::Secrets
+            | PageId::Nodes
+            | PageId::Events => Group::Kubernetes,
             PageId::Machines | PageId::Commands => Group::Colima,
             PageId::Monitor | PageId::Settings | PageId::About => Group::General,
             PageId::Overview | PageId::Connections | PageId::FirstRun => return None,
@@ -156,6 +189,12 @@ impl PageId {
             PageId::Networks => "network",
             PageId::Pods => "package",
             PageId::Services => "globe",
+            PageId::Workloads => "layers",
+            PageId::Ingresses => "globe",
+            PageId::ConfigMaps => "file-text",
+            PageId::Secrets => "key",
+            PageId::Nodes => "server",
+            PageId::Events => "bell",
             PageId::Machines => "server",
             PageId::Connections => "plug",
             PageId::Monitor => "chart-line",
@@ -176,6 +215,12 @@ impl PageId {
                 | PageId::Networks
                 | PageId::Pods
                 | PageId::Services
+                | PageId::Workloads
+                | PageId::Ingresses
+                | PageId::ConfigMaps
+                | PageId::Secrets
+                | PageId::Nodes
+                | PageId::Events
                 | PageId::Commands
                 | PageId::Machines
         )
@@ -246,6 +291,12 @@ pub fn entry(id: PageId) -> PageEntry {
         PageId::Networks => entry_of!(id, networks),
         PageId::Pods => entry_of!(id, pods),
         PageId::Services => entry_of!(id, services),
+        PageId::Workloads => entry_of!(id, workloads),
+        PageId::Ingresses => entry_of!(id, ingresses),
+        PageId::ConfigMaps => entry_of!(id, configmaps),
+        PageId::Secrets => entry_of!(id, secrets),
+        PageId::Nodes => entry_of!(id, nodes),
+        PageId::Events => entry_of!(id, events),
         PageId::Machines => entry_of!(id, machines),
         PageId::Connections => entry_of!(id, connections),
         PageId::Monitor => entry_of!(id, monitor),

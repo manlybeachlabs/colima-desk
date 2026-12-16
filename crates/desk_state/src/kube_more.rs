@@ -11,7 +11,6 @@ use desk_model::{
     DeskError, ExecOutput, KubeConfigMap, KubeEvent, KubeIngress, KubeNode, KubeSecret,
     NodeMetrics, Pod, PodDetail, PortForward, TargetId, Timestamp, Workload, WorkloadKind,
 };
-use std::collections::HashMap;
 use std::time::Duration;
 
 /// A pending pod older than this is failing (S05, S25).
@@ -1229,27 +1228,10 @@ pub fn reduce(state: &mut KubeState, action: MoreAction) -> Effect<KubeAction> {
     }
 }
 
-/// The rows of the Pods list, made once per change (S01): the pods in order, and where each is by id.
-#[derive(Clone, Debug, Default)]
-pub struct PodRows {
-    pub pods: std::rc::Rc<Vec<Pod>>,
-    pub index: std::rc::Rc<HashMap<String, usize>>,
-}
-
 impl KubeState {
-    /// The pods on show with the search, the failing filter and the column order (S01, S03 to S05).
+    /// The pods on show with the search, the failing filter and the column order (S01, S03 to S05): [`KubeState::visible_pods`].
     pub fn listed_pods(&self) -> Vec<Pod> {
-        let words = search_words(&self.more.search);
-        let mut pods: Vec<Pod> = self
-            .visible_pods()
-            .into_iter()
-            .filter(|p| matches_search(p, &words))
-            .filter(|p| !self.more.failing_only || is_failing(p, self.now))
-            .collect();
-        if let Some((column, asc)) = self.more.column {
-            sort_by_column(&mut pods, column, asc);
-        }
-        pods
+        self.visible_pods()
     }
 }
 
