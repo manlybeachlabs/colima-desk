@@ -301,7 +301,7 @@ pub fn events(text: &str) -> DeskResult<Vec<KubeEvent>> {
             }
         })
         .collect();
-    list.sort_by(|a, b| b.last_seen.cmp(&a.last_seen));
+    list.sort_by_key(|e| std::cmp::Reverse(e.last_seen));
     Ok(list)
 }
 

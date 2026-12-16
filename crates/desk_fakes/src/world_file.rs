@@ -44,6 +44,36 @@ pub struct RemoteEntry {
     pub namespaces: Vec<String>,
     #[serde(flatten)]
     pub content: EngineContent,
+    /// A big cluster names how many pods it has instead of listing them (`k8s-big`: 1550 pods in 53 namespaces, R07).
+    #[serde(default)]
+    pub generate_pods: Option<GeneratePods>,
+}
+
+/// How many pods a big fake cluster makes (`kube_synth::generate_pods`).
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct GeneratePods {
+    pub pods: usize,
+    pub namespaces: usize,
+}
+
+impl WorldFile {
+    /// Fills in what the file only names: the pods of a big cluster.
+    pub fn expanded(mut self) -> Self {
+        let now = self.now;
+        for r in &mut self.remote {
+            if let Some(g) = r.generate_pods {
+                if r.content.pods.is_empty() {
+                    r.content.pods = crate::kube_synth::generate_pods(g.pods, g.namespaces, now);
+                    let mut ns: Vec<String> = r.content.pods.iter().map(|p| p.namespace.clone()).collect();
+                    ns.extend(["kube-system".to_string()]);
+                    ns.sort();
+                    ns.dedup();
+                    r.namespaces = ns;
+                }
+            }
+        }
+        self
+    }
 }
 
 /// How Docker Desktop stands in a world (the Migrate sheet's source): not installed (the default: no `docker_desktop` at all), installed

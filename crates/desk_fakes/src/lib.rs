@@ -20,6 +20,8 @@ mod conn;
 mod docker;
 mod install;
 mod kube;
+/// The rest of a fake cluster, made from its pods (R07), and the kubectl JSON of each kind.
+pub mod kube_synth;
 mod machines;
 mod migration;
 mod state;
@@ -33,7 +35,7 @@ pub mod tools;
 
 pub use state::fake_id;
 pub use world_file::{
-    DesktopFile, DesktopStatus, EngineContent, MachineEntry, RemoteEntry, WorldFile,
+    DesktopFile, DesktopStatus, EngineContent, GeneratePods, MachineEntry, RemoteEntry, WorldFile,
 };
 
 use async_channel::{Receiver, Sender};
@@ -170,6 +172,8 @@ fn embedded(name: &str) -> Option<&'static str> {
         "busy-200-linux" => include_str!("../../../fixtures/worlds/busy-200-linux.json"),
         "remote" => include_str!("../../../fixtures/worlds/remote.json"),
         "remote-linux" => include_str!("../../../fixtures/worlds/remote-linux.json"),
+        "k8s-big" => include_str!("../../../fixtures/worlds/k8s-big.json"),
+        "k8s-big-linux" => include_str!("../../../fixtures/worlds/k8s-big-linux.json"),
         "no-colima-apt-linux" => include_str!("../../../fixtures/worlds/no-colima-apt-linux.json"),
         "no-colima-dnf-linux" => include_str!("../../../fixtures/worlds/no-colima-dnf-linux.json"),
         "no-colima-pacman-linux" => {
@@ -286,13 +290,15 @@ impl World {
                 .ok_or_else(|| format!("No world named {name_or_path}"))?
                 .to_string()
         };
-        serde_json::from_str(&text).map_err(|e| format!("The world file is not valid: {e}"))
+        serde_json::from_str::<WorldFile>(&text)
+            .map(WorldFile::expanded)
+            .map_err(|e| format!("The world file is not valid: {e}"))
     }
 
     pub fn from_json(text: &str) -> Result<World, String> {
         let file: WorldFile =
             serde_json::from_str(text).map_err(|e| format!("The world file is not valid: {e}"))?;
-        Ok(Self::from_file(file))
+        Ok(Self::from_file(file.expanded()))
     }
 
     pub fn from_file(file: WorldFile) -> World {
