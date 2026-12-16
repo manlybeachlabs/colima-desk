@@ -284,7 +284,8 @@ Feature: Linux packages
 
   Scenario: linux-S62 The icon set
     Then the icon exists at 16, 24, 32, 48, 64, 128, 256 and 512 pixels in hicolor/<size>/apps/cx.castle.colima-desk.png
-    And every size is made from the Swift app's AppIcon (Sources/CastleDesign/Resources/AppIcon*2x.png)
+    And every size is made from the brand kit's macOS icon (refs/brand-kit/macOS/app-icon-1024.png, by packaging/make-icons.sh), the
+      scalable icon is the kit's app-icon.svg and the Mac's packaging/mac/ColimaDesk.icns is the kit's own (R07 old-6)
 
   Scenario: linux-S63 AppStream metainfo is valid
     Then the metainfo passes appstreamcli validate (with the release of this version in it)

@@ -258,7 +258,7 @@ impl AboutView {
             cx,
             send(this, A::ShowLicences),
         );
-        // The Colima Desk icon, from the Swift app's AppIcon (M9).
+        // The Colima Desk icon, the brand kit's app icon (old-6).
         let tile = div()
             .size(px(72.0))
             .flex_none()
