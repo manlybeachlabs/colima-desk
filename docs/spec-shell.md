@@ -513,4 +513,12 @@ Feature: The window's reducer and the second review's shell items (Rust)
     When the person opens Commands
     Then the page lists the Docker commands for that socket ("Talk to Docker on this computer from a terminal.") and shows no notice
     And Machines still says this computer has no Colima, with Install Colima
+
+  Scenario: shell-S85 The head never cuts the machine's state (rc1 self-test F)
+    Given Colima's window, and machine default does not run or its Docker does not answer
+    Then the open head reads "Colima on this computer", then "› default ⌄" with the state dot, then the state in its own line
+      ("Docker not answering", "Stopped", in orange when it warns), each line whole at the sidebar's normal width at the default and
+      the minimum window sizes (no "default · Docker…")
+    And the folded head shows "› default ⌄" with the state dot, and the state's words in the picker's tooltip
+    And the picker's test text stays "default · Docker not answering"
 ```
