@@ -356,6 +356,15 @@ Feature: Containers list in the Rust app (v0.3 demo, Linux first)
     Then the Connection Manager shows the row "Looking for Colima…" (not the empty chooser) until the answer lands
     And Overview's reads run side by side: its head says "Reading default…" until Colima or Docker answers (Docker answering first
       means the machine runs), and each count shows as soon as its own read lands
+
+  Scenario: containers-list-S66 Overview learns that Docker stopped answering while it is on show (rc1 self-test F)
+    Given Overview shows machine default running, and Docker inside it then stops answering (its dockerd dies)
+    Then within a few seconds Overview learns it from the same source as Containers and Volumes (Docker's events stream breaks, and
+      the page reads Docker again): the headline says "Docker in default is not answering" with an orange dot, the counts, the
+      running list and the migration card go, and the head offers "Try Again" and a green "Restart default" (no Stop, no Refresh)
+    And a container, image or volume event while Docker answers reads the counts again (no stale count either way)
+    And Restart (from Overview or any page) brings Docker back: Overview reads again, the counts and the running list return
+    And Activity Monitor and the menu bar's machine line never show the numbers from before as live ones while Docker does not answer
 ```
 
 ## Accessibility ids

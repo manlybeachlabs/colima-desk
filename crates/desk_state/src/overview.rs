@@ -250,6 +250,11 @@ pub struct OverviewState {
     /// The cluster's health (R07, kube-remote-S25/S26): read when the view asks ([`OverviewAction::HealthWanted`]).
     pub health: Option<Result<crate::kube_more::ClusterHealth, String>>,
     pub health_reading: bool,
+    /// The page follows Docker's events stream of its target (containers-list-S66): an event reads the counts again, a break reads
+    /// Docker again (and so learns it stopped answering, as Containers and Volumes do).
+    pub following: bool,
+    /// A cluster whose lists failed (kube-remote-S31): the headline says it cannot be read, whatever the connection test said.
+    pub kube_failed: bool,
 }
 
 impl OverviewState {
@@ -279,6 +284,8 @@ impl OverviewState {
             jobs_seen: BTreeSet::new(),
             health: None,
             health_reading: false,
+            following: false,
+            kube_failed: false,
         }
     }
 
@@ -402,6 +409,8 @@ impl OverviewState {
                     .unwrap_or_default();
                 if self.needs_sign_in() {
                     format!("{name} · {}", crate::shell::SIGN_IN_NEEDED)
+                } else if self.kube_failed {
+                    format!("{name} cannot be read")
                 } else if self.reachable() {
                     format!("{name} answers")
                 } else if self.status.is_some() {
@@ -496,7 +505,11 @@ impl OverviewState {
         let Some(kind) = self.kind() else {
             return vec![];
         };
-        if self.needs_sign_in() || !self.reachable() || self.engine_down.is_some() {
+        if self.needs_sign_in()
+            || !self.reachable()
+            || self.engine_down.is_some()
+            || (kind == OverviewKind::Cluster && self.kube_failed)
+        {
             return vec![];
         }
         let n = |v: Option<usize>| v.map_or("…".to_string(), |v| v.to_string());
@@ -616,6 +629,7 @@ impl OverviewState {
     pub fn shows_migrate(&self) -> bool {
         self.kind() == Some(OverviewKind::Colima)
             && self.reachable()
+            && self.engine_down.is_none()
             && self.migrate.is_some()
             && self.migrate_dismissed == Some(false)
     }
@@ -657,6 +671,13 @@ pub enum OverviewAction {
     HealthLoaded(Result<crate::kube_more::ClusterHealth, DeskError>),
     /// A failing pod of the health card was pressed (`namespace/name`): the Pods page on it.
     HealthLinkTapped(String),
+    /// Docker's events stream said a container, image or volume changed (containers-list-S66): the counts are read again shortly.
+    DockerEvent,
+    /// Docker's events stream broke or ended (Docker went away, containers-list-S66): Docker is read again, so the page says so.
+    DockerEventsBroke,
+    /// The quiet time after events is over (`false`: read the Docker counts again), or after a break (`true`: read the whole page
+    /// again, the machine too: it may have stopped).
+    DockerReadDue(bool),
 }
 
 #[derive(Hash, PartialEq, Eq, Debug)]
@@ -667,6 +688,58 @@ enum CancelId {
     Machine,
     Toast,
     Jobs,
+    Events,
+    EventsQuiet,
+}
+
+/// How long the page waits after a Docker event before it reads the counts again (several events come together).
+pub const EVENTS_QUIET: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// Follows Docker's events stream of `target` (containers-list-S66): the source Containers and Volumes follow too.
+fn follow_events(state: &mut OverviewState) -> Effect<OverviewAction> {
+    let Some(target) = state.target.clone() else {
+        return Effect::none();
+    };
+    if state.following || !OverviewKind::of(&target).has_docker() {
+        return Effect::none();
+    }
+    state.following = true;
+    Effect::run_with("overview: docker events", move |deps, send| async move {
+        let Ok(rx) = deps.clients.containers.events(&target).await else {
+            send.send(OverviewAction::DockerEventsBroke);
+            return;
+        };
+        while let Ok(item) = rx.recv().await {
+            match item {
+                Ok(e) if matches!(e.kind.as_str(), "container" | "image" | "volume") => {
+                    send.send(OverviewAction::DockerEvent)
+                }
+                Ok(_) => {}
+                Err(_) => break,
+            }
+        }
+        // The stream broke, or ended (Docker went away): read Docker again.
+        send.send(OverviewAction::DockerEventsBroke);
+    })
+    .background()
+    .cancellable(CancelId::Events, true)
+}
+
+/// Reads only Docker's facts and counts again (an event, or the events stream broke).
+fn read_docker(state: &mut OverviewState) -> Effect<OverviewAction> {
+    let Some(target) = state.target.clone() else {
+        return Effect::none();
+    };
+    if !OverviewKind::of(&target).has_docker() {
+        return Effect::none();
+    }
+    Effect::run_with(
+        "overview: read docker again",
+        move |deps, send| async move {
+            docker_counts(&deps.clients, &target, &send).await;
+        },
+    )
+    .cancellable(CancelId::ReadDocker, true)
 }
 
 pub fn reducer() -> impl Reducer<State = OverviewState, Action = OverviewAction> {
@@ -983,6 +1056,8 @@ fn logic(state: &mut OverviewState, action: OverviewAction) -> Effect<OverviewAc
                 Ok(l) => {
                     state.containers = Some(l);
                     state.engine_down = None;
+                    // Docker answers: follow its events from now on (containers-list-S66).
+                    return follow_events(state);
                 }
                 Err(e) => engine_failed(state, e),
             }
@@ -1005,10 +1080,17 @@ fn logic(state: &mut OverviewState, action: OverviewAction) -> Effect<OverviewAc
         A::KubeLoaded(r) => {
             match r {
                 Ok((ns, pods)) => {
+                    state.kube_failed = false;
                     state.namespaces = Some(ns);
                     state.pods = Some(pods);
                 }
-                Err(e) => state.error = Some(e.plain_text()),
+                Err(e) => {
+                    // The lists failed: the headline and the dot say so, not the connection test's "answers" (kube-remote-S31).
+                    state.kube_failed = true;
+                    state.namespaces = None;
+                    state.pods = None;
+                    state.error = Some(e.plain_text());
+                }
             }
             Effect::none()
         }
@@ -1140,6 +1222,24 @@ fn logic(state: &mut OverviewState, action: OverviewAction) -> Effect<OverviewAc
             Effect::none()
         }
         A::HealthLinkTapped(id) => crate::kube_more::open_pod(id),
+        A::DockerEvent => Effect::run_with("overview: events quiet", |deps, send| async move {
+            deps.clock.sleep(EVENTS_QUIET).await;
+            send.send(OverviewAction::DockerReadDue(false));
+        })
+        .cancellable(CancelId::EventsQuiet, true),
+        A::DockerEventsBroke => {
+            state.following = false;
+            // A short wait, so a stream that ends at once never turns into a busy loop; then Docker is read again.
+            Effect::run_with("overview: events quiet", |deps, send| async move {
+                deps.clock.sleep(EVENTS_QUIET).await;
+                send.send(OverviewAction::DockerReadDue(true));
+            })
+            .cancellable(CancelId::EventsQuiet, true)
+        }
+        // A Start, Stop or Restart under way reads the page when it ends.
+        A::DockerReadDue(_) if state.busy.is_some() => Effect::none(),
+        A::DockerReadDue(true) => read_all(state),
+        A::DockerReadDue(false) => read_docker(state),
     }
 }
 

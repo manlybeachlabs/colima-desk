@@ -497,6 +497,14 @@ fn do_step(sess: &mut Session, o: &Options, step: &Step) -> Result<(), String> {
             }
             Ok(())
         }
+        // `{"killDockerd": "default"}` (a live run only): that machine's fake dockerd dies, as when Docker stops answering inside it.
+        "killDockerd" => {
+            let machine = step.arg.as_str().unwrap_or("default");
+            match &sess._live {
+                Some(live) => live.kill_dockerd(machine),
+                None => Err("killDockerd needs a launch with \"backend\": \"live\"".into()),
+            }
+        }
         "quit" => {
             sess.client.request("quit").ok();
             Ok(())

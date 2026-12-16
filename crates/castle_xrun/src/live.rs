@@ -214,6 +214,43 @@ impl Live {
     }
 }
 
+impl Live {
+    /// `{"killDockerd": "default"}`: the fake dockerd of that machine of this run dies (SIGKILL, by the pid file in the run's own
+    /// `COLIMA_HOME`): Docker in a running machine that stops answering. Nothing outside the run's folder is touched.
+    pub fn kill_dockerd(&self, machine: &str) -> Result<(), String> {
+        if machine.is_empty() || machine.contains('/') || machine.contains("..") {
+            return Err(format!(
+                "killDockerd needs a machine name, not \"{machine}\""
+            ));
+        }
+        let file = self.dir.join("colima").join(machine).join("dockerd.pid");
+        let pid = std::fs::read_to_string(&file)
+            .ok()
+            .and_then(|t| t.trim().parse::<u32>().ok())
+            .ok_or_else(|| format!("no dockerd pid in {}", file.display()))?;
+        // Only a fake-dockerd of this run's folder.
+        let cmdline = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
+        let cmdline = String::from_utf8_lossy(&cmdline).replace('\0', " ");
+        if !cmdline.contains("fake-dockerd") {
+            return Err(format!(
+                "the pid {pid} of {} is not a fake-dockerd ({cmdline})",
+                file.display()
+            ));
+        }
+        let ok = Command::new("kill")
+            .args(["-KILL", &pid.to_string()])
+            .stderr(Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if ok {
+            Ok(())
+        } else {
+            Err(format!("kill {pid} failed"))
+        }
+    }
+}
+
 impl Drop for Live {
     fn drop(&mut self) {
         for c in &mut self.children {

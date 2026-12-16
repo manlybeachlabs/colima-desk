@@ -1,0 +1,157 @@
+{
+  "name": "live-docker-not-answering",
+  "tags": [
+    "live",
+    "overview",
+    "containers",
+    "volumes"
+  ],
+  "steps": [
+    {
+      "launch": {
+        "backend": "live",
+        "world": "busy-20",
+        "page": "overview",
+        "appearance": "light",
+        "env": {
+          "FAKE_DOCKER_NO_RESPAWN": "1"
+        }
+      }
+    },
+    {
+      "note": "containers-list-S66 (CASE-CTRLIST-105): Overview on show while Docker in default dies learns it as Containers and Volumes do, and Restart brings everything back"
+    },
+    {
+      "waitFor": {
+        "id": "overview.counts",
+        "timeout": 30
+      }
+    },
+    {
+      "expectText": {
+        "id": "overview.headline",
+        "text": "Machine default is running"
+      }
+    },
+    {
+      "screenshot": "/tmp/claude-1000/rc1-fix2-shots/f1-overview-ok.png"
+    },
+    {
+      "killDockerd": "default"
+    },
+    {
+      "note": "within a few seconds, with the page left as it was: the headline says so, the counts and the running list go"
+    },
+    {
+      "expectText": {
+        "id": "overview.headline",
+        "text": "Docker in default is not answering",
+        "timeout": 8
+      }
+    },
+    {
+      "expectAbsent": "overview.counts"
+    },
+    {
+      "expectAbsent": "overview.running"
+    },
+    {
+      "waitFor": "overview.restart"
+    },
+    {
+      "expectText": {
+        "id": "overview.restart",
+        "contains": "Restart default"
+      }
+    },
+    {
+      "waitFor": "overview.try-again"
+    },
+    {
+      "expectAbsent": "overview.stop"
+    },
+    {
+      "screenshot": "/tmp/claude-1000/rc1-fix2-shots/f2-overview-not-answering.png"
+    },
+    {
+      "press": "sidebar.containers"
+    },
+    {
+      "waitFor": {
+        "id": "containers.not-answering",
+        "timeout": 15
+      }
+    },
+    {
+      "expectText": {
+        "id": "containers.not-answering",
+        "contains": "Docker in default is not answering"
+      }
+    },
+    {
+      "screenshot": "/tmp/claude-1000/rc1-fix2-shots/f3-containers-not-answering.png"
+    },
+    {
+      "press": "sidebar.volumes"
+    },
+    {
+      "waitFor": {
+        "id": "volumes-engine-off",
+        "timeout": 15
+      }
+    },
+    {
+      "expectText": {
+        "id": "volumes-engine-off",
+        "contains": "Docker in default is not answering"
+      }
+    },
+    {
+      "press": "sidebar.overview"
+    },
+    {
+      "expectText": {
+        "id": "overview.headline",
+        "text": "Docker in default is not answering",
+        "timeout": 8
+      }
+    },
+    {
+      "note": "Restart: Docker answers again, the counts come back"
+    },
+    {
+      "press": "overview.restart"
+    },
+    {
+      "waitFor": {
+        "id": "overview.counts",
+        "timeout": 40
+      }
+    },
+    {
+      "expectText": {
+        "id": "overview.headline",
+        "text": "Machine default is running",
+        "timeout": 10
+      }
+    },
+    {
+      "expectAbsent": "overview.restart"
+    },
+    {
+      "screenshot": "/tmp/claude-1000/rc1-fix2-shots/f4-overview-back.png"
+    },
+    {
+      "press": "sidebar.containers"
+    },
+    {
+      "waitFor": {
+        "id": "containers.row.blog-proxy-1",
+        "timeout": 20
+      }
+    },
+    {
+      "quit": true
+    }
+  ]
+}

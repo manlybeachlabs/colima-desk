@@ -916,3 +916,190 @@ fn case_ctrlist_103_the_counts_show_before_colima_answers() {
     assert_eq!(store.state().headline(), "Machine default is running");
     assert_eq!(store.state().counts()[0].value, "0 of 0");
 }
+
+/// Docker of the world, whose events stream the test holds and whose answers the test can turn off (Docker went away).
+struct Breakable {
+    inner: Arc<dyn Containers>,
+    down: Arc<std::sync::atomic::AtomicBool>,
+    events: async_channel::Receiver<DeskResult<ContainerEvent>>,
+}
+
+impl Breakable {
+    fn refused(&self) -> DeskResult<()> {
+        if self.down.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(DeskError::new(
+                ErrorCode::DockerUnreachable,
+                "Cannot reach Docker at /tmp/dk-x/colima/default/docker.sock: connection refused",
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[async_trait::async_trait]
+impl Containers for Breakable {
+    async fn list(&self, t: &TargetId) -> DeskResult<Vec<Container>> {
+        self.refused()?;
+        self.inner.list(t).await
+    }
+    async fn inspect(&self, t: &TargetId, id: &str) -> DeskResult<ContainerDetails> {
+        self.inner.inspect(t, id).await
+    }
+    async fn act(&self, t: &TargetId, id: &str, a: ContainerAction) -> DeskResult<()> {
+        self.inner.act(t, id, a).await
+    }
+    async fn kill_signal(&self, t: &TargetId, id: &str, s: &str) -> DeskResult<()> {
+        self.inner.kill_signal(t, id, s).await
+    }
+    async fn project_action(
+        &self,
+        t: &TargetId,
+        p: &str,
+        a: ContainerAction,
+    ) -> DeskResult<Vec<ProjectMemberResult>> {
+        self.inner.project_action(t, p, a).await
+    }
+    async fn remove_project(
+        &self,
+        t: &TargetId,
+        p: &str,
+        f: bool,
+    ) -> DeskResult<Vec<ProjectMemberResult>> {
+        self.inner.remove_project(t, p, f).await
+    }
+    async fn remove(&self, t: &TargetId, id: &str, f: bool) -> DeskResult<()> {
+        self.inner.remove(t, id, f).await
+    }
+    async fn events(&self, _t: &TargetId) -> DeskResult<EventStream<ContainerEvent>> {
+        self.refused()?;
+        Ok(self.events.clone())
+    }
+    async fn create(
+        &self,
+        t: &TargetId,
+        s: ContainerCreateSpec,
+    ) -> DeskResult<EventStream<ContainerCreateStep>> {
+        self.inner.create(t, s).await
+    }
+    async fn exposed_ports(&self, t: &TargetId, image: &str) -> DeskResult<Vec<PortMapping>> {
+        self.inner.exposed_ports(t, image).await
+    }
+}
+
+/// Settles the reads and the timers of the page (the events' quiet time is on the test clock).
+fn settle(store: &mut TcaStore<OverviewState, A>) {
+    for _ in 0..4 {
+        store.finish_reads();
+        store.advance(overview::EVENTS_QUIET);
+    }
+    store.finish_reads();
+}
+
+/// CASE-CTRLIST-105 (containers-list-S66, rc1 self-test F): Overview on show follows Docker's events. A broken stream reads Docker
+/// again and a refused Docker turns the head into "Docker in default is not answering" with no counts and no running list; Restart
+/// brings the counts back; a container event reads the counts again.
+#[test]
+fn case_ctrlist_105_overview_learns_docker_stopped_answering_from_its_events() {
+    let w = world("busy-20");
+    let mut clients = w.clients();
+    let down = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (tx, rx) = async_channel::unbounded();
+    clients.containers = Arc::new(Breakable {
+        inner: clients.containers.clone(),
+        down: down.clone(),
+        events: rx,
+    });
+    let navigator = Navigator::new();
+    let mut store = TcaStore::with_reducer(
+        OverviewState::new(Some(TargetId::new("colima/default")), None),
+        overview::reducer(),
+        deps(&w, &navigator).with_clients(clients),
+    );
+    store.exhaustivity(Exhaustivity::Off);
+    store.send(A::OnAppear, |_| {});
+    settle(&mut store);
+    assert_eq!(store.state().headline(), "Machine default is running");
+    assert!(
+        store.state().following,
+        "the page follows Docker's events once Docker answers"
+    );
+    let before = store.state().counts();
+    assert!(!before.is_empty() && !store.state().running().is_empty());
+
+    // An event while Docker answers: the counts are read again (a container stopped in the world).
+    let first = store.state().running()[0].id.clone();
+    block_on(w.clients().containers.act(
+        &TargetId::new("colima/default"),
+        &first,
+        ContainerAction::Stop,
+    ))
+    .unwrap();
+    tx.send_blocking(Ok(ContainerEvent {
+        kind: "container".into(),
+        action: "stop".into(),
+        id: first.clone(),
+        time: Timestamp::from(SystemTime::now()),
+    }))
+    .unwrap();
+    settle(&mut store);
+    assert_ne!(
+        store.state().counts()[0].value,
+        before[0].value,
+        "a container event reads the counts again"
+    );
+
+    // Docker goes away: its stream breaks, the page reads again and says so.
+    down.store(true, std::sync::atomic::Ordering::SeqCst);
+    tx.send_blocking(Err(DeskError::new(
+        ErrorCode::DockerUnreachable,
+        "the stream broke",
+    )))
+    .unwrap();
+    settle(&mut store);
+    let s = store.state();
+    assert_eq!(s.headline(), "Docker in default is not answering");
+    assert!(s.counts().is_empty(), "{:?}", s.counts());
+    assert!(s.running().is_empty() && !s.shows_migrate());
+    assert!(!s.following);
+
+    // Restart: Docker answers again, everything comes back and the page follows the events again.
+    down.store(false, std::sync::atomic::Ordering::SeqCst);
+    store.send(A::RestartTapped, |_| {});
+    settle(&mut store);
+    let s = store.state();
+    assert_eq!(s.headline(), "Machine default is running");
+    // (a restart of the fake machine leaves its containers stopped: the list is there, and empty of running ones)
+    assert!(
+        s.engine_down.is_none() && !s.counts().is_empty() && s.containers.is_some(),
+        "{:?}",
+        s.counts()
+    );
+    assert!(s.following);
+}
+
+/// CASE-KRM-30 (kube-remote-S31, rc1 self-test E): a cluster whose connection test answered but whose lists fail is not said to answer:
+/// the headline says it cannot be read and no counts show; an answer brings "answers" and the counts back.
+#[test]
+fn case_krm_30_a_cluster_whose_lists_fail_is_not_said_to_answer() {
+    let w = world("remote-linux");
+    let eks = target_of(&w, "eks-staging");
+    let (mut store, _) = overview(&w, eks.as_str());
+    assert_eq!(store.state().headline(), "eks-staging answers");
+    let missing = DeskError::new(
+        ErrorCode::TargetNotFound,
+        "The kubeconfig has no context named eks-staging",
+    );
+    store.send(A::KubeLoaded(Err(missing)), |_| {});
+    let s = store.state();
+    assert_eq!(s.headline(), "eks-staging cannot be read");
+    assert!(s.kube_failed && s.counts().is_empty(), "{:?}", s.counts());
+    assert!(s
+        .error
+        .as_deref()
+        .unwrap_or_default()
+        .contains("no context named eks-staging"));
+    store.send(A::KubeLoaded(Ok((3, vec![]))), |_| {});
+    let s = store.state();
+    assert_eq!(s.headline(), "eks-staging answers");
+    assert_eq!(s.counts().len(), 2);
+}
