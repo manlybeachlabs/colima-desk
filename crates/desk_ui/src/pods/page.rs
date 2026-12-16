@@ -7,6 +7,7 @@ use super::{detail, rows, states};
 use crate::{runtime::EffectRunner, PageEnv, PageId};
 use castle_kit::{
     compact_menu::{compact_menu, CompactItem},
+    floating::FloatingSurfaceExt as _,
     keep_menu,
     list_detail::{tab_bar, DetailTab, ListDetail, ListDetailEvent, ListDetailState},
     popover::{CloseCause, Popover},
@@ -64,10 +65,15 @@ pub struct KubePage {
     pub(crate) search: castle_kit::FieldEditor,
     pub(crate) log_filter: castle_kit::FieldEditor,
     pub(crate) exec_field: castle_kit::FieldEditor,
+    /// The search at the top of the namespace picker, when it has more than [`NAMESPACE_SEARCH_FROM`] namespaces.
+    pub(crate) ns_search: castle_kit::FieldEditor,
     pub(crate) exec_scroll: ScrollHandle,
     synced_runs: usize,
     /// The pods list's rows, made again only when they change (kube-remote-S01).
     pub(crate) memo: std::cell::RefCell<Option<Rc<rows::PodsMemo>>>,
+    /// The rows of a page of another kind, and of Services, made again only when they change.
+    pub(crate) kinds_memo: std::cell::RefCell<Option<Rc<super::kinds::KindsMemo>>>,
+    pub(crate) services_memo: std::cell::RefCell<Option<Rc<rows::ServicesMemo>>>,
     /// The width the list has while no pod is open.
     pub(crate) width: std::cell::Cell<f32>,
     _refresh: gpui::Task<()>,
@@ -85,8 +91,16 @@ pub fn view(section: Section, env: &PageEnv, window: &mut Window, cx: &mut App) 
     );
     let log_filter = castle_kit::text_field::new_single_line("Filter lines", window, cx);
     let exec_field = castle_kit::text_field::new_single_line("Command, e.g. ls -la /", window, cx);
-    cx.new(|cx| KubePage::new(section, &env, [search, log_filter, exec_field], cx))
-        .into()
+    let ns_search = castle_kit::text_field::new_single_line("Find a namespace", window, cx);
+    cx.new(|cx| {
+        KubePage::new(
+            section,
+            &env,
+            [search, log_filter, exec_field, ns_search],
+            cx,
+        )
+    })
+    .into()
 }
 
 impl KubePage {
@@ -118,10 +132,10 @@ impl KubePage {
     fn new(
         section: Section,
         env: &PageEnv,
-        fields: [castle_kit::FieldEditor; 3],
+        fields: [castle_kit::FieldEditor; 4],
         cx: &mut Context<Self>,
     ) -> Self {
-        let [search, log_filter, exec_field] = fields;
+        let [search, log_filter, exec_field, ns_search] = fields;
         // The list reads the cluster again every 15 s while it shows, quietly (kube-remote-S06).
         let refresh = cx.spawn(async move |this, cx| loop {
             cx.background_executor()
@@ -188,9 +202,12 @@ impl KubePage {
             search,
             log_filter,
             exec_field,
+            ns_search,
             exec_scroll: ScrollHandle::new(),
             synced_runs: 0,
             memo: Default::default(),
+            kinds_memo: Default::default(),
+            services_memo: Default::default(),
             width: std::cell::Cell::new(castle_kit::list_detail::list_width()),
             _refresh: refresh,
         };
@@ -618,19 +635,28 @@ impl KubePage {
 
     // ---- the menus --------------------------------------------------------------------------------------------------------------
 
-    fn menu_items(&self, kind: MenuKind) -> Vec<CompactItem> {
+    /// The rows of the namespace picker for the words typed in its search: All namespaces (`None`) while nothing is typed, then every
+    /// namespace whose name has the words.
+    fn namespace_choices(&self, query: &str) -> Vec<Option<String>> {
+        namespace_choices(&self.state.namespaces, query)
+    }
+
+    fn menu_items(&self, kind: MenuKind, query: &str) -> Vec<CompactItem> {
         use desk_state::kube::{PodFilter, PodSort};
         match kind {
             MenuKind::Namespace => {
-                let mut items = vec![
-                    CompactItem::new("All namespaces").checked(self.state.namespace.is_none())
-                ];
-                for (i, ns) in self.state.namespaces.iter().enumerate() {
-                    items.push(
-                        CompactItem::new(ns.clone())
+                let mut items = vec![];
+                for (i, ns) in self.namespace_choices(query).into_iter().enumerate() {
+                    items.push(match ns {
+                        None => CompactItem::new("All namespaces")
+                            .checked(self.state.namespace.is_none()),
+                        Some(ns) => CompactItem::new(ns.clone())
                             .checked(self.state.namespace.as_deref() == Some(ns.as_str()))
-                            .separator_before(i == 0),
-                    );
+                            .separator_before(i == 1 && query.trim().is_empty()),
+                    });
+                }
+                if items.is_empty() {
+                    items.push(CompactItem::new("No namespace has these letters").disabled(true));
                 }
                 items
             }
@@ -659,10 +685,9 @@ impl KubePage {
         self.menu = None;
         match kind {
             MenuKind::Namespace => {
-                let ns = if row == 0 {
-                    None
-                } else {
-                    self.state.namespaces.get(row - 1).cloned()
+                let query = self.ns_search.value(cx);
+                let Some(ns) = self.namespace_choices(&query).get(row).cloned() else {
+                    return;
                 };
                 self.dispatch(KubeAction::SetNamespace(ns), cx);
             }
@@ -686,7 +711,14 @@ impl KubePage {
         let open = self.menu == Some(kind);
         let held = keep_menu(
             SharedString::from(format!("{id}-held")),
-            open.then(|| self.menu_items(kind)),
+            open.then(|| {
+                let query = if kind == MenuKind::Namespace {
+                    self.ns_search.value(cx)
+                } else {
+                    String::new()
+                };
+                self.menu_items(kind, &query)
+            }),
             window,
             cx,
         );
@@ -706,6 +738,46 @@ impl KubePage {
             window,
             cx,
         );
+        // A long list (54 namespaces) scrolls inside the window and never runs off its bottom (kube-remote-S08); past
+        // NAMESPACE_SEARCH_FROM namespaces a search sits at its top.
+        let room = (f32::from(window.viewport_size().height) - MENU_BELOW_TOP).max(MENU_MIN_HEIGHT);
+        let content: gpui::AnyElement =
+            if kind == MenuKind::Namespace && self.state.namespaces.len() > NAMESPACE_SEARCH_FROM {
+                let field = castle_kit::text_field(&self.ns_search)
+                    .icon("search")
+                    .build(window, cx);
+                div()
+                    .id(SharedString::from(format!("{id}-box")))
+                    .floating_surface(&theme, castle_kit::compact_menu::metrics::PANEL_RADIUS)
+                    .w(px(NAMESPACE_MENU_WIDTH))
+                    .max_h(px(room))
+                    .flex()
+                    .flex_col()
+                    .occlude()
+                    .child(
+                        div()
+                            .flex_none()
+                            .p(px(metrics::S8))
+                            .child(field)
+                            .test_id("pods.namespace-search"),
+                    )
+                    .child(
+                        menu.bg(gpui::transparent_black())
+                            .shadow(vec![])
+                            .border_0()
+                            .pt_0()
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .test_id("pods.namespace-list"),
+                    )
+                    .into_any_element()
+            } else {
+                menu.max_h(px(room))
+                    .overflow_y_scroll()
+                    .test_id(format!("{id}-list"))
+                    .into_any_element()
+            };
         Popover::new(SharedString::from(format!("{id}-pop")), open)
             .on_close(move |_: CloseCause, _, cx| {
                 p3.update(cx, |p, cx| {
@@ -713,9 +785,36 @@ impl KubePage {
                     cx.notify();
                 });
             })
-            .content(menu)
+            .content(content)
             .build(&theme, window, cx)
     }
+}
+
+/// The namespace picker has a search above its rows from this many namespaces on.
+pub const NAMESPACE_SEARCH_FROM: usize = 15;
+/// The window's height above a menu that opens under the list's buttons (title bar, toolbar, the row of buttons) and a margin below.
+const MENU_BELOW_TOP: f32 = 150.0;
+const MENU_MIN_HEIGHT: f32 = 160.0;
+const NAMESPACE_MENU_WIDTH: f32 = 260.0;
+
+/// The rows of the namespace picker for `query`: All namespaces (`None`) first while nothing is typed, then every namespace whose name
+/// has each of the words (case does not matter).
+pub fn namespace_choices(namespaces: &[String], query: &str) -> Vec<Option<String>> {
+    let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    let mut out = vec![];
+    if words.is_empty() {
+        out.push(None);
+    }
+    out.extend(
+        namespaces
+            .iter()
+            .filter(|n| {
+                let n = n.to_lowercase();
+                words.iter().all(|w| n.contains(w.as_str()))
+            })
+            .map(|n| Some(n.clone())),
+    );
+    out
 }
 
 impl Drop for KubePage {
@@ -1106,11 +1205,16 @@ impl KubePage {
             .trailing_glyph("chevron-down")
             .on_click({
                 let this = this.clone();
-                move |_, _, cx| {
+                move |_, window, cx| {
                     this.update(cx, |p, cx| {
                         p.menu = if p.menu == Some(MenuKind::Namespace) {
                             None
                         } else {
+                            // A fresh search each time, with the keyboard in it when there is one.
+                            p.ns_search.set_value("", window, cx);
+                            if p.state.namespaces.len() > NAMESPACE_SEARCH_FROM {
+                                p.ns_search.focus(window, cx);
+                            }
                             Some(MenuKind::Namespace)
                         };
                         cx.notify();
@@ -1192,7 +1296,7 @@ impl KubePage {
 
         // The empty lists.
         let empty_running = section == Section::Pods
-            && self.state.visible_pods().is_empty()
+            && rows::pods_memo(self, window).rows.is_empty()
             && self.state.pod_filter == desk_state::kube::PodFilter::Running
             && self.state.more.search.is_empty()
             && self.state.pods.iter().any(|p| {
@@ -1203,8 +1307,8 @@ impl KubePage {
             });
         let nothing = match section {
             Section::Pods => rows::pods_memo(self, window).rows.is_empty(),
-            Section::Services => self.state.visible_services().is_empty(),
-            _ => self.state.resource_ids().is_empty(),
+            Section::Services => rows::services_memo(self).rows.is_empty(),
+            _ => super::kinds::kinds_memo(self).rows.is_empty(),
         };
         let searching = match section {
             Section::Pods => {
@@ -1317,5 +1421,30 @@ impl desk_state::Clock for GpuiClock {
     fn sleep(&self, duration: std::time::Duration) -> desk_state::effect::BoxFuture<()> {
         let executor = self.0.clone();
         Box::pin(async move { executor.timer(duration).await })
+    }
+}
+
+#[cfg(test)]
+mod namespace_picker_tests {
+    use super::namespace_choices;
+
+    #[test]
+    fn the_picker_lists_all_then_every_namespace_and_its_search_narrows_them() {
+        let ns: Vec<String> = [
+            "default",
+            "kube-system",
+            "payments-api",
+            "payments-worker",
+            "search",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let all = namespace_choices(&ns, "");
+        assert_eq!(all.len(), 6);
+        assert_eq!(all[0], None, "All namespaces first");
+        let some = namespace_choices(&ns, "PAY work");
+        assert_eq!(some, vec![Some("payments-worker".to_string())]);
+        assert!(namespace_choices(&ns, "nothing-here").is_empty());
     }
 }

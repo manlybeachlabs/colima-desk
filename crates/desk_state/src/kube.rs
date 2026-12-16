@@ -668,9 +668,15 @@ impl KubeState {
     }
 
     pub fn visible_services(&self) -> Vec<KubeService> {
+        // The search above the list (the other kinds' filter): every word in the name, the namespace or the type.
+        let words = crate::kube_more::search_words(&self.more.filter);
         self.services
             .iter()
             .filter(|s| self.namespace.as_deref().is_none_or(|n| s.namespace == n))
+            .filter(|s| {
+                let hay = format!("{} {} {}", s.name, s.namespace, s.kind).to_lowercase();
+                words.iter().all(|w| hay.contains(w.as_str()))
+            })
             .cloned()
             .collect()
     }
@@ -1308,6 +1314,7 @@ fn logic(state: &mut KubeState, action: KubeAction) -> Effect<KubeAction> {
             state.namespaces.clear();
             state.more = crate::kube_more::MoreState {
                 workload_kind: state.more.workload_kind,
+                revision: state.more.revision + 1,
                 ..Default::default()
             };
             let _ = target;

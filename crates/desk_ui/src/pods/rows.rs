@@ -28,14 +28,6 @@ pub fn shape_of(shape: PodShape) -> StatusShape {
     }
 }
 
-pub fn service_rows(state: &KubeState) -> Vec<TableRow> {
-    state
-        .visible_services()
-        .iter()
-        .map(|s| TableRow::new(s.id()))
-        .collect()
-}
-
 /// A name over a quiet line, in the 48 pt row.
 fn two_lines(
     window: &Window,
@@ -360,13 +352,57 @@ const RESTARTS_COLUMN: f32 = 72.0;
 const AGE_WIDE: f32 = 60.0;
 const NODE_COLUMN: f32 = 150.0;
 
+/// The rows of Services, made again only when the services read, the namespace or the search change (kube-remote-S01).
+pub struct ServicesMemo {
+    source: Vec<desk_model::KubeService>,
+    namespace: Option<String>,
+    filter: String,
+    pub services: Rc<Vec<desk_model::KubeService>>,
+    pub index: Rc<HashMap<String, usize>>,
+    pub rows: Rc<[TableRow]>,
+}
+
+pub fn services_memo(page: &KubePage) -> Rc<ServicesMemo> {
+    let state = &page.state;
+    if let Some(m) = page.services_memo.borrow().as_ref() {
+        if m.namespace == state.namespace
+            && m.filter == state.more.filter
+            && m.source == state.services
+        {
+            return m.clone();
+        }
+    }
+    let services = state.visible_services();
+    let index = services
+        .iter()
+        .enumerate()
+        .map(|(i, s)| (s.id(), i))
+        .collect::<HashMap<_, _>>();
+    let rows: Rc<[TableRow]> = services
+        .iter()
+        .map(|s| TableRow::new(s.id()))
+        .collect::<Vec<_>>()
+        .into();
+    let memo = Rc::new(ServicesMemo {
+        source: state.services.clone(),
+        namespace: state.namespace.clone(),
+        filter: state.more.filter.clone(),
+        services: Rc::new(services),
+        index: Rc::new(index),
+        rows,
+    });
+    *page.services_memo.borrow_mut() = Some(memo.clone());
+    memo
+}
+
 /// The services table.
 pub fn services_table(page: &KubePage, cx: &mut Context<KubePage>) -> Table {
     let state = &page.state;
-    let services = Rc::new(state.visible_services());
+    let memo = services_memo(page);
+    let (services, index) = (memo.services.clone(), memo.index.clone());
     let namespace = state.namespace.clone();
     let view: WeakEntity<KubePage> = cx.entity().downgrade();
-    let rows: Rc<[TableRow]> = service_rows(state).into();
+    let rows: Rc<[TableRow]> = memo.rows.clone();
     Table::new("services-table", &page.table)
         .columns([
             Column::new("name", "Name")
@@ -383,7 +419,7 @@ pub fn services_table(page: &KubePage, cx: &mut Context<KubePage>) -> Table {
         .header(false)
         .row_height(47.0)
         .cell(move |key, column, window: &mut Window, cx| {
-            let Some(service) = services.iter().find(|s| s.id() == key) else {
+            let Some(service) = index.get(key).and_then(|i| services.get(*i)) else {
                 return div().into_any_element();
             };
             if column == "name" {

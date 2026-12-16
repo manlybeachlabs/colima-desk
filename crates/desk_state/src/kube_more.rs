@@ -286,6 +286,20 @@ pub struct Revealed {
     pub value: Option<Result<String, String>>,
 }
 
+impl Resources {
+    /// The same lists, whatever the time they were read at.
+    pub fn same_lists(&self, other: &Resources) -> bool {
+        self.namespaces == other.namespaces
+            && self.workloads == other.workloads
+            && self.ingresses == other.ingresses
+            && self.config_maps == other.config_maps
+            && self.secrets == other.secrets
+            && self.nodes == other.nodes
+            && self.node_metrics == other.node_metrics
+            && self.events == other.events
+    }
+}
+
 /// What a page of the other kinds lists (S15 to S24).
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Resources {
@@ -364,6 +378,9 @@ pub struct MoreState {
     pub warnings_only: bool,
     /// The page's search for the other kinds.
     pub filter: String,
+    /// Goes up each time the lists of `resources` change (not when a quiet read brings the same lists): the page builds its rows again
+    /// only then (S01, S06). It never goes back, not even for another cluster.
+    pub revision: u64,
 }
 
 impl Default for MoreState {
@@ -385,6 +402,7 @@ impl Default for MoreState {
             revealed: None,
             warnings_only: true,
             filter: String::new(),
+            revision: 0,
         }
     }
 }
@@ -1095,7 +1113,14 @@ pub fn reduce(state: &mut KubeState, action: MoreAction) -> Effect<KubeAction> {
             let wanted = state.namespace.clone().or(remembered);
             state.namespace = wanted.filter(|ns| r.namespaces.contains(ns));
             state.namespaces = r.namespaces.clone();
-            state.more.resources = Some(r);
+            // A quiet read that brings the same lists changes only the clock (the ages), so the rows are not built again.
+            match state.more.resources.as_mut() {
+                Some(old) if old.same_lists(&r) => old.now = r.now,
+                _ => {
+                    state.more.resources = Some(r);
+                    state.more.revision += 1;
+                }
+            }
             if let Some(id) = state.more.selected.clone() {
                 if !state.resource_ids().contains(&id) {
                     state.more.selected = None;
