@@ -20,6 +20,8 @@ macro_rules! kube_page {
             /// The names `castle_render --state <name>` accepts for this page.
             pub const STATES: &[&str] = &[
                 "selected",
+                "secret-revealed",
+                "scale-sheet",
                 "loading",
                 "error",
                 "expired-token",

@@ -219,9 +219,10 @@ fn toolbar_s95_with_no_machine_the_add_buttons_are_grey(cx: &mut TestAppContext)
 }
 
 /// Pods · a long pod name is cut in the middle, so the two `web-` pods of one deployment still differ and the end of the name shows (M6).
+/// R07: the list takes the page's width while no pod is open, so the names are made long enough to be cut there too.
 #[gpui::test]
 fn pods_s93_a_long_name_is_cut_in_the_middle_and_two_pods_stay_apart(cx: &mut TestAppContext) {
-    let (_s, vcx) = open(cx, PageId::Pods, "k8s-on", None);
+    let (_s, vcx) = open(cx, PageId::Pods, "k8s-on", Some("long-names"));
     let table = ids(vcx);
     let names: Vec<&test_id::Entry> = table
         .iter()

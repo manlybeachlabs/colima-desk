@@ -64,7 +64,10 @@ fn case_krm_01_the_big_list_is_read_once_and_listed_whole() {
     assert_eq!(s.state().load, Load::Loaded);
     assert_eq!(s.state().pods.len(), 1550);
     assert_eq!(s.state().namespaces.len(), 54, "53 namespaces of pods and kube-system");
-    assert_eq!(s.state().listed_pods().len(), 1550);
+    let listed = s.state().listed_pods();
+    assert_eq!(listed.len(), 1550);
+    let active: Vec<_> = listed.iter().filter(|p| !is_finished(p)).collect();
+    println!("first {} last {}", active[0].id(), active[active.len() - 1].id());
     done(s);
 }
 

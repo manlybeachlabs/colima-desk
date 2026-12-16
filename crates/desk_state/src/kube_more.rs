@@ -120,6 +120,8 @@ pub struct ClusterHealth {
     pub warnings: Vec<KubeEvent>,
     pub namespaces: usize,
     pub version: Option<String>,
+    /// When it was read (ages are counted to it).
+    pub now: Timestamp,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -183,6 +185,7 @@ pub fn health(
         warnings,
         namespaces,
         version,
+        now,
     }
 }
 
@@ -1030,7 +1033,6 @@ pub fn reduce(state: &mut KubeState, action: MoreAction) -> Effect<KubeAction> {
             Effect::cancel(MoreCancel::WorkloadPods)
         }
         M::Select(id) => {
-            let id = if id == state.more.selected { None } else { id };
             state.more.selected = id.clone();
             state.more.revealed = None;
             state.more.workload_pods = None;

@@ -790,7 +790,13 @@ fn logic(state: &mut OverviewState, action: OverviewAction) -> Effect<OverviewAc
                 .cancellable(CancelId::Jobs, true);
             Effect::merge([follow, read_all(state)])
         }
-        A::RefreshTapped => read_all(state),
+        A::RefreshTapped => {
+            // The cluster's health is read again once the view asks.
+            if !state.health_reading {
+                state.health = None;
+            }
+            read_all(state)
+        }
         A::JobsChanged(jobs) => {
             // A copy from Docker Desktop that ended (ia-S60), or a container, image or volume job of this target: the counts and the
             // migration card are read again.

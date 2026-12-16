@@ -445,7 +445,7 @@ impl KubePage {
                 let mut pods = self.state.pods.clone();
                 for p in &mut pods {
                     p.name = format!(
-                        "{}-a-very-long-generated-pod-name-from-a-deployment",
+                        "{}-a-very-long-generated-pod-name-from-a-deployment-of-the-checkout-team-in-production",
                         p.name
                     );
                 }
@@ -533,6 +533,62 @@ impl KubePage {
                 };
                 let failed = Load::Failed(desk_model::DeskError::new(code, message));
                 self.dispatch(KubeAction::Stage(Stage::Load(failed)), cx);
+            }
+            // R07 (docs/spec-kube-remote.md): the whole pod, and the other kinds.
+            "pod-exec" => {
+                use desk_state::kube_more::MoreAction as M;
+                self.dispatch(KubeAction::SelectPod(first_running), cx);
+                self.dispatch(KubeAction::SetPodTab(PodTab::Terminal), cx);
+                self.dispatch(KubeAction::More(M::SetExecCommand("cat /etc/os-release".into())), cx);
+                self.dispatch(KubeAction::More(M::RunExec), cx);
+            }
+            "pod-events" | "pod-yaml" | "pod-info" => {
+                self.dispatch(KubeAction::SelectPod(crashing.or(first_running)), cx);
+                let tab = match name {
+                    "pod-events" => PodTab::Events,
+                    "pod-yaml" => PodTab::Yaml,
+                    _ => PodTab::Info,
+                };
+                self.dispatch(KubeAction::SetPodTab(tab), cx);
+            }
+            "failing-only" => self.dispatch(
+                KubeAction::More(desk_state::kube_more::MoreAction::SetFailingOnly(true)),
+                cx,
+            ),
+            "selected" | "secret-revealed" | "scale-sheet" => {
+                use desk_state::kube_more::MoreAction as M;
+                let ids = self.state.resource_ids();
+                let pick = match self.state.section {
+                    // A Deployment that has pods, a secret with keys.
+                    Section::Workloads => self
+                        .state
+                        .visible_workloads()
+                        .into_iter()
+                        .find(|w| w.desired > 1)
+                        .map(|w| w.id()),
+                    Section::Secrets => self
+                        .state
+                        .visible_secrets()
+                        .into_iter()
+                        .find(|s| s.kind == "Opaque")
+                        .map(|s| format!("{}/{}", s.namespace, s.name)),
+                    _ => None,
+                }
+                .or_else(|| ids.first().cloned());
+                self.dispatch(KubeAction::More(M::Select(pick.clone())), cx);
+                if name == "secret-revealed" {
+                    let key = self
+                        .state
+                        .visible_secrets()
+                        .into_iter()
+                        .find(|s| Some(format!("{}/{}", s.namespace, s.name)) == pick)
+                        .and_then(|s| s.keys.first().cloned());
+                    if let (Some(secret_id), Some(key)) = (pick, key) {
+                        self.dispatch(KubeAction::More(M::Reveal { secret_id, key }), cx);
+                    }
+                } else if name == "scale-sheet" {
+                    self.dispatch(KubeAction::More(M::ScaleTapped), cx);
+                }
             }
             "no-cluster" => {
                 let none = ClusterState::NoCluster {

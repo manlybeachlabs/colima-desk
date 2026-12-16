@@ -7,6 +7,7 @@
 //! `overview.running.<slug of the name>`, `overview.migrate`, `overview.migrate.open`, `overview.migrate.dismiss`, `overview.sign-in`,
 //! `overview.sign-in.start`, `overview.sign-in.cancel`, `overview.empty`, `overview.new-machine`.
 
+mod health;
 mod view;
 
 use crate::PageEnv;
