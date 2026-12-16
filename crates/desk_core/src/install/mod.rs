@@ -13,6 +13,7 @@ use desk_model::{
     DeskError, DeskResult, ErrorCode, EventStream, Install, InstallEvent, InstallPlanStep,
     ProbeFacts, ReleaseVersions, TargetId,
 };
+pub use exec::open_in_terminal;
 use exec::{endpoint_of, launch_for, run_blocking, ssh_args, ExecSpec, Running};
 use std::sync::Arc;
 

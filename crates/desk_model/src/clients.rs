@@ -298,6 +298,131 @@ pub trait Kube: Send + Sync {
     async fn sign_in(&self, _target: &TargetId) -> DeskResult<()> {
         Err(DeskError::not_built_yet())
     }
+
+    // ---- R07: the kinds a cluster is managed with day to day (docs/spec-kube-remote.md). A client that cannot says so. ----
+
+    /// One kind of workload: `kubectl get <kind> [-n ns | -A] -o json` (one list per kind, never one call per row).
+    async fn workloads(
+        &self,
+        _target: &TargetId,
+        _kind: WorkloadKind,
+        _namespace: Option<&str>,
+    ) -> DeskResult<Vec<Workload>> {
+        Err(DeskError::not_built_yet())
+    }
+    async fn nodes(&self, _target: &TargetId) -> DeskResult<Vec<KubeNode>> {
+        Err(DeskError::not_built_yet())
+    }
+    /// `kubectl top nodes`; `Ok(None)` when the cluster has no metrics-server.
+    async fn node_metrics(&self, _target: &TargetId) -> DeskResult<Option<Vec<NodeMetrics>>> {
+        Ok(None)
+    }
+    /// Events, newest first; `object` narrows them to one object (`Pod`, `web-1`).
+    async fn events(
+        &self,
+        _target: &TargetId,
+        _namespace: Option<&str>,
+        _object: Option<(&str, &str)>,
+    ) -> DeskResult<Vec<KubeEvent>> {
+        Err(DeskError::not_built_yet())
+    }
+    async fn config_maps(
+        &self,
+        _target: &TargetId,
+        _namespace: Option<&str>,
+    ) -> DeskResult<Vec<KubeConfigMap>> {
+        Err(DeskError::not_built_yet())
+    }
+    /// Secrets with their keys only: no value is kept.
+    async fn secrets(
+        &self,
+        _target: &TargetId,
+        _namespace: Option<&str>,
+    ) -> DeskResult<Vec<KubeSecret>> {
+        Err(DeskError::not_built_yet())
+    }
+    /// One value of a secret, decoded, when the person asks for it.
+    async fn secret_value(
+        &self,
+        _target: &TargetId,
+        _namespace: &str,
+        _name: &str,
+        _key: &str,
+    ) -> DeskResult<String> {
+        Err(DeskError::not_built_yet())
+    }
+    async fn ingresses(
+        &self,
+        _target: &TargetId,
+        _namespace: Option<&str>,
+    ) -> DeskResult<Vec<KubeIngress>> {
+        Err(DeskError::not_built_yet())
+    }
+    /// The whole of one pod.
+    async fn pod_detail(
+        &self,
+        _target: &TargetId,
+        _namespace: &str,
+        _name: &str,
+    ) -> DeskResult<PodDetail> {
+        Err(DeskError::not_built_yet())
+    }
+    /// An object as YAML (`kubectl get <kind> <name> -o yaml`), read-only.
+    async fn yaml(
+        &self,
+        _target: &TargetId,
+        _kind: &str,
+        _namespace: Option<&str>,
+        _name: &str,
+    ) -> DeskResult<String> {
+        Err(DeskError::not_built_yet())
+    }
+    /// Runs one command in a container to its end (`kubectl exec POD -c C -- sh -c CMD`), with a deadline.
+    async fn exec_command(
+        &self,
+        _target: &TargetId,
+        _namespace: &str,
+        _pod: &str,
+        _container: Option<&str>,
+        _command: &str,
+    ) -> DeskResult<ExecOutput> {
+        Err(DeskError::not_built_yet())
+    }
+    /// Opens the system terminal on `kubectl exec -it` into the container; returns the command line it runs.
+    async fn open_shell_in_terminal(
+        &self,
+        _target: &TargetId,
+        _namespace: &str,
+        _pod: &str,
+        _container: Option<&str>,
+    ) -> DeskResult<String> {
+        Err(DeskError::not_built_yet())
+    }
+    /// `kubectl scale <kind>/<name> --replicas=N`.
+    async fn scale(
+        &self,
+        _target: &TargetId,
+        _kind: WorkloadKind,
+        _namespace: &str,
+        _name: &str,
+        _replicas: u32,
+    ) -> DeskResult<()> {
+        Err(DeskError::not_built_yet())
+    }
+    /// `kubectl rollout restart <kind>/<name>`.
+    async fn rollout_restart(
+        &self,
+        _target: &TargetId,
+        _kind: WorkloadKind,
+        _namespace: &str,
+        _name: &str,
+    ) -> DeskResult<()> {
+        Err(DeskError::not_built_yet())
+    }
+    /// The server's version (`v1.31.2`).
+    async fn server_version(&self, _target: &TargetId) -> DeskResult<String> {
+        Err(DeskError::not_built_yet())
+    }
 }
 
 /// The stored connections and what is known about them (`connections.json`, `~/.ssh/config`, kubeconfig files, Docker contexts).
