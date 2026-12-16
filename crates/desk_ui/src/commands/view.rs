@@ -398,7 +398,7 @@ impl CommandsView {
                     .test_id("commands.docker-waiting")
                     .text("Waiting"),
             ),
-            GetStarted::Differs { machine, .. } | GetStarted::Elsewhere { machine, .. } => sentence
+            GetStarted::Differs { .. } | GetStarted::Elsewhere { .. } => sentence
                 .child(ui::small_button(
                     "commands.docker-use",
                     "Use for docker commands",
