@@ -1,12 +1,19 @@
 #!/usr/bin/env python3
-"""Generates THIRD-PARTY-NOTICES.md from the sources code was copied from, and the files under crates/ and apps/ that name them.
+"""Generates THIRD-PARTY-NOTICES.md: the code adapted from other projects, the bundled fonts and icons, and every Rust crate the app
+ships with its licence texts. The Mac .app and the Linux packages carry this file.
 
   python3 Scripts/notices.py           # write THIRD-PARTY-NOTICES.md
-  python3 Scripts/notices.py --check   # exit 1 when the file is not what the script would write
+  python3 Scripts/notices.py --check   # exit 1 when the file is not what the script would write (Scripts/gate.sh runs it)
   python3 Scripts/notices.py --audit   # list files that name a source but carry no MIT line (a warning list, exit 0)
 
-The licences of the Rust crate dependencies are checked by `cargo deny check licenses` (deny.toml); Cargo.lock lists them.
+The crates are the ones `colima_desk` links (normal dependencies, not dev or build ones) on Linux and macOS, x86_64 and arm64, read
+from `cargo metadata --locked` (the same for every host). Each crate's own licence and notice files are copied from its source folder
+(the cargo registry, or third_party/ for the vendored GPUI); identical texts are printed once with the crates that carry them, and
+the many copies of the Apache-2.0 terms are printed once. A crate that ships no licence file gets the standard text of its licence
+from packaging/licenses/ with its authors as the holder. `cargo deny check licenses` (deny.toml) keeps the set of licences permissive.
 """
+import hashlib
+import json
 import pathlib
 import re
 import subprocess
@@ -14,6 +21,114 @@ import sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
 OUT = root / "THIRD-PARTY-NOTICES.md"
+
+# The platforms the app ships on: the crate list is the union of their dependency graphs.
+TARGETS = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "aarch64-apple-darwin", "x86_64-apple-darwin"]
+APP = "colima_desk"
+LICENCE_FILE = re.compile(r"^(LICEN[CS]E|COPYING|NOTICE|COPYRIGHT|UNLICENSE)", re.I)
+APACHE_TERMS = re.compile(r"Apache License\s+Version 2\.0, January 2004", re.I)
+FALLBACK = root / "packaging" / "licenses"
+FONTS = [
+    ("Inter", "SIL Open Font License 1.1", "crates/castle_kit/assets/fonts/OFL-Inter.txt"),
+    ("JetBrains Mono", "SIL Open Font License 1.1", "crates/castle_kit/assets/fonts/OFL-JetBrainsMono.txt"),
+]
+ICONS = [("Lucide icons", "ISC (some icons MIT, from Feather)", "crates/castle_kit/assets/icons/LICENSE-LUCIDE.txt")]
+
+
+def shipped_crates():
+    """{(name, version): package} for every crate outside this repository that the app links on a target it ships for."""
+    found = {}
+    for target in TARGETS:
+        out = subprocess.run(["cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", target],
+                             cwd=root, capture_output=True, text=True)
+        if out.returncode != 0:
+            sys.exit(f"notices: cargo metadata failed for {target}:\n{out.stderr}")
+        meta = json.loads(out.stdout)
+        packages = {p["id"]: p for p in meta["packages"]}
+        nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
+        start = next(p["id"] for p in meta["packages"] if p["name"] == APP and p["source"] is None)
+        seen, stack = set(), [start]
+        while stack:
+            node = stack.pop()
+            if node in seen:
+                continue
+            seen.add(node)
+            stack += [d["pkg"] for d in nodes[node]["deps"] if any(k["kind"] is None for k in d["dep_kinds"])]
+        for node in seen:
+            p = packages[node]
+            folder = pathlib.Path(p["manifest_path"]).parent
+            ours = p["source"] is None and not folder.resolve().is_relative_to(root / "third_party")
+            if not ours:
+                found[(p["name"], p["version"])] = p
+    return found
+
+
+def holder(package):
+    authors = [re.sub(r"\s*<[^>]*>", "", a).strip() for a in package.get("authors") or []]
+    authors = [a for a in authors if a]
+    return ", ".join(authors) if authors else f"the {package['name']} authors"
+
+
+def licence_texts(package):
+    """[(file name, text)] of a crate: its own licence files, or the standard texts of its licence with its authors."""
+    folder = pathlib.Path(package["manifest_path"]).parent
+    own = []
+    for f in sorted(folder.iterdir(), key=lambda f: f.name):
+        if f.is_file() and LICENCE_FILE.match(f.name):
+            text = f.read_text(errors="replace").replace("\r\n", "\n").strip("\n")
+            # A crate that offers GPL as one choice (self_cell: Apache-2.0 OR GPL-2.0-only) is used under the other one.
+            if re.match(r"\s*GNU (LESSER |AFFERO )?GENERAL PUBLIC LICENSE", text):
+                continue
+            own.append((f.name, text))
+    if own:
+        return own
+    expression = package.get("license") or ""
+    ids = [i for i in ("MIT", "Apache-2.0", "Zlib") if re.search(rf"(?<![\w-]){re.escape(i)}(?![\w-])", expression)]
+    if not ids:
+        sys.exit(f"notices: {package['name']} {package['version']} ships no licence file and its licence {expression!r} has no standard text here")
+    return [(f"{i}.txt (standard text)", (FALLBACK / f"{i}.txt").read_text().replace("{holder}", holder(package)).strip("\n")) for i in ids]
+
+
+def fence(text):
+    return ["````text", text, "````"]
+
+
+def crate_sections():
+    crates = shipped_crates()
+    rows = ["| crate | version | licence |", "|---|---|---|"]
+    groups = {}   # normalised text -> (text, [crate@version])
+    apache = []
+    for (name, version), package in sorted(crates.items()):
+        rows.append(f"| {name} | {version} | {package.get('license') or package.get('license_file') or '(see its files)'} |")
+        for _, text in licence_texts(package):
+            label = f"{name} {version}"
+            if APACHE_TERMS.search(text) and len(text) > 8000 and not re.search(r"^\s*NOTICE", text):
+                apache.append(label)
+                continue
+            key = hashlib.sha1(re.sub(r"\s+", " ", text).strip().encode()).hexdigest()
+            groups.setdefault(key, (text, []))[1].append(label)
+    lines = ["", "## Rust crates", "",
+             f"Colima Desk links the {len(crates)} crates below (Linux and macOS builds; the crates of this repository are MIT and not listed). "
+             "Each keeps its own licence; where a crate offers a choice (MIT OR Apache-2.0), Colima Desk uses it under the first permissive one "
+             "and both texts are printed. Their licence texts follow the table.", ""]
+    lines += rows
+    lines += ["", "## Crate licence texts", "", "### Apache License 2.0", "",
+              "The crates below carry the Apache License, Version 2.0 (their copies differ only in the appendix's example line):", "",
+              ", ".join(sorted(set(apache))), ""]
+    lines += fence((FALLBACK / "Apache-2.0.txt").read_text().strip("\n"))
+    for text, labels in sorted(groups.values(), key=lambda g: (sorted(g[1])[0], g[0])):
+        lines += ["", f"### {', '.join(sorted(set(labels)))}", ""] + fence(text)
+    return lines
+
+
+def asset_sections():
+    lines = ["", "## Fonts and icons", "", "| what | licence | text |", "|---|---|---|"]
+    for name, lic, path in FONTS + ICONS:
+        lines.append(f"| {name} | {lic} | below |")
+    for name, _, path in FONTS + ICONS:
+        lines += ["", f"### {name}", ""] + fence((root / path).read_text().replace("\r\n", "\n").strip("\n"))
+    return lines
+
 
 # Code copied or adapted from other projects (not crate dependencies).
 COPIED = [
@@ -53,11 +168,7 @@ def render():
         "Colima Desk is MIT licensed (see [LICENSE](LICENSE)). It uses or adapts the software below; each keeps its own licence.",
         "This file is generated by `Scripts/notices.py`; do not edit it by hand.",
         "",
-        "## Rust crates",
-        "",
-        "The Rust crates Colima Desk depends on are listed with their versions in `Cargo.lock`; each keeps its own licence. `cargo deny check "
-        "licenses` (in `Scripts/gate.sh`) allows only the licences in `deny.toml`. The GPUI crates vendored in `third_party/` keep their "
-        "Apache-2.0 licence files.",
+        "Contents: code adapted from other projects, Castle, fonts and icons, the Rust crates, the crates' licence texts.",
     ]
     lines += ["", "## Code adapted from other projects", "", "| project | licence | copyright | what | source |", "|---|---|---|---|---|"]
     for name, url, lic, holder, what in COPIED:
@@ -77,7 +188,7 @@ def render():
     for source in ("colima-desktop", "Castle"):
         lines += [f"**{source}**", ""] + [f"- `{name}`" for name, src, _ in files if src == source] + [""]
     lines += [
-        "## Licence texts",
+        "## Licence of the adapted code",
         "",
         "**MIT**: Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files "
         "(the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, "
@@ -87,13 +198,10 @@ def render():
         "MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY "
         "CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE "
         "SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
-        "",
-        "**Apache-2.0**: Licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0). Unless required by applicable "
-        "law or agreed to in writing, software distributed under the License is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS "
-        "OF ANY KIND, either express or implied.",
-        "",
     ]
-    return "\n".join(lines)
+    lines += asset_sections()
+    lines += crate_sections()
+    return "\n".join(lines) + "\n"
 
 
 def audit():

@@ -58,6 +58,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 install -m 755 "$BINARY" "$APP/Contents/MacOS/ColimaDesk"
 strip -x "$APP/Contents/MacOS/ColimaDesk" 2>/dev/null || echo "(strip failed: the binary keeps its symbols)"
 cp "$ICON" "$APP/Contents/Resources/ColimaDesk.icns"
+python3 "$ROOT/Scripts/notices.py" --check >/dev/null || die "THIRD-PARTY-NOTICES.md is out of date: run python3 Scripts/notices.py"
 cp "$ROOT/THIRD-PARTY-NOTICES.md" "$APP/Contents/Resources/THIRD-PARTY-NOTICES.md"
 cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE.txt"
 cat > "$APP/Contents/Info.plist" <<PLIST

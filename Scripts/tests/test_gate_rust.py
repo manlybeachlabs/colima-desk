@@ -45,7 +45,7 @@ class GateRustTests(unittest.TestCase):
         shutil.copytree(REPO / "docs", root / "docs")
         for table in (root / "docs").glob("test-cases-*.md"):   # the real tables name the real repo's tests; this throwaway repo has four
             table.write_text(re.sub(r"\bcase_[a-z0-9]+_\d+\w*", "gap_no_test", table.read_text()))
-        for name in ("deny.toml", "rust-toolchain.toml", "README.md", "SECURITY.md", "CONTRIBUTING.md", "LICENSE", "THIRD-PARTY-NOTICES.md"):   # the last four are only link targets of the docs
+        for name in ("deny.toml", "rust-toolchain.toml", "README.md", "SECURITY.md", "CONTRIBUTING.md", "LICENSE", "THIRD-PARTY-NOTICES.md", "VERSION"):   # four of them are only link targets of the docs
             shutil.copy(REPO / name, root / name)
         root_toml = (REPO / "Cargo.toml").read_text()
         (root / "apps").mkdir()   # the real repo keeps apps/ and crates/ with a .keep file; cargo fails on a glob folder that is missing or empty

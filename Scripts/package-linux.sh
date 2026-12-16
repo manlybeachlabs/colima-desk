@@ -73,6 +73,9 @@ install -m 644 "packaging/$APP_ID.desktop" "$R/usr/share/applications/$APP_ID.de
 sed -e "s/@VERSION@/$VERSION/" -e "s/@DATE@/$DATE/" "packaging/$APP_ID.metainfo.xml" > "$R/usr/share/metainfo/$APP_ID.metainfo.xml"
 cp -R packaging/icons/hicolor "$R/usr/share/icons/hicolor"
 install -m 644 LICENSE "$R/usr/share/licenses/colima-desk/LICENSE"
+# The licences of everything the binary carries (crates, fonts, icons): Scripts/notices.py, checked current by the gate.
+python3 Scripts/notices.py --check >/dev/null || die "THIRD-PARTY-NOTICES.md is out of date: run python3 Scripts/notices.py"
+install -m 644 THIRD-PARTY-NOTICES.md "$R/usr/share/doc/colima-desk/THIRD-PARTY-NOTICES.md"
 {
   echo "Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/"
   echo "Upstream-Name: colima-desk"
@@ -81,6 +84,9 @@ install -m 644 LICENSE "$R/usr/share/licenses/colima-desk/LICENSE"
   echo
   echo "License: MIT"
   sed 's/^/ /; s/^ $/ ./' LICENSE
+  echo
+  echo "Comment: the third-party software in the binary (Rust crates, the Inter and JetBrains Mono fonts, Lucide icons) and their"
+  echo " licence texts are listed in /usr/share/doc/colima-desk/THIRD-PARTY-NOTICES.md."
 } > "$R/usr/share/doc/colima-desk/copyright"
 sed -e "s/@VERSION@/$VERSION/" -e "s/@RPM_RELEASE@/$RPM_RELEASE/" packaging/pkg/Cargo.toml > "$STAGE/pkg/Cargo.toml"
 : > "$STAGE/pkg/src/lib.rs"

@@ -43,6 +43,7 @@ rust_cargo() {   # fmt, clippy, tests, deny; an empty workspace (no crate yet) p
   step "cargo clippy --workspace --all-targets -- -D warnings" nice -n 10 cargo clippy --workspace --all-targets -j 4 -- -D warnings
   step "cargo test --workspace" nice -n 10 cargo test --workspace -j 4
   step "cargo deny check licenses bans (deny.toml)" cargo deny check licenses bans
+  if [[ -f apps/colima_desk/Cargo.toml ]]; then step "third-party notices are current (Scripts/notices.py --check)" python3 Scripts/notices.py --check; fi
 }
 version_agrees() {   # VERSION (what the packages and the release tag read) is the workspace version in Cargo.toml
   local file cargo

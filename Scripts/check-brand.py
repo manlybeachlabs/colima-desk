@@ -21,6 +21,8 @@ EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 ALLOWED_EMAILS = {"noreply@anthropic.com", "noreply@github.com", "user@example.com", "you@example.com"}
 SKIP_SUFFIX = {".png", ".jpg", ".jpeg", ".gif", ".icns", ".pdf", ".zip", ".tiff"}
 SKIP_FILES = {"Package.resolved"}
+# Generated from third parties' own licence files (Scripts/notices.py): their authors' addresses stay as written. Names and paths are still checked.
+EMAIL_EXEMPT = {"THIRD-PARTY-NOTICES.md"}
 
 
 def tracked():
@@ -42,7 +44,7 @@ def check(path):
             found.append(f"{rel}:{number}: private name {m.group(0)!r}")
         for m in HOME.finditer(line):
             found.append(f"{rel}:{number}: private home path {m.group(0)!r} (write ~ or /Users/<name>)")
-        for m in EMAIL.finditer(line):
+        for m in EMAIL.finditer(line) if rel not in EMAIL_EXEMPT else ():
             if m.group(0).lower() not in ALLOWED_EMAILS and not m.group(0).lower().endswith("@example.com"):
                 found.append(f"{rel}:{number}: e-mail address {m.group(0)!r}")
     return found
