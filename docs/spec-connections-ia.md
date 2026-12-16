@@ -52,7 +52,7 @@ State: `crates/desk_state/src/shell.rs` (the window), `crates/desk_state/src/man
 - ia-S12. In the Colima window the page subtitle reads "Colima on this computer › default ⌄ · 6 containers": the connection, then the
   machine picker (id `toolbar.engine`, its text is the machine's name, and the state in words when it is not running), then the page's own
   count.
-- ia-S13. The picker lists only the Colima machines of this computer, with their state, a check on the chosen one, and "Use for docker"
+- ia-S13. The picker lists only the Colima machines of this computer, with their state, a check on the chosen one, and "Use for docker commands"
   on a running machine that docker does not use. Then New Machine… and Manage Machines…. It never lists Docker Desktop, OrbStack,
   Podman, a host or a cluster.
 - ia-S14. Picking a machine changes only what the pages show. The connection, the sidebar head and the connection part of the title stay
@@ -123,7 +123,7 @@ State: `crates/desk_state/src/shell.rs` (the window), `crates/desk_state/src/man
 Ids `ia-S41` to `ia-S70`; cases continue at `CASE-IA-29`. State: `crates/desk_state/src/overview.rs` (the Overview page),
 `crates/desk_state/src/sign_in.rs` (the sign-in state machine), `crates/desk_state/src/shell.rs` (the picker), `crates/desk_state/src/manager.rs`.
 Views: `crates/desk_ui/src/overview/`, `crates/desk_ui/src/shell/head.rs`, `crates/desk_ui/src/shell/toolbar.rs` (the open picker),
-`crates/desk_ui/src/manager/`. This part replaces ia-S12 and ia-S13 (the picker in the page subtitle, "Use for docker" in its rows).
+`crates/desk_ui/src/manager/`. This part replaces ia-S12 and ia-S13 (the picker in the page subtitle, "Use for docker commands" in its rows).
 
 ## The machine picker: scope only, in the head
 
@@ -137,7 +137,7 @@ Views: `crates/desk_ui/src/overview/`, `crates/desk_ui/src/shell/head.rs`, `crat
   (toast "Showing work") and nothing else: the docker command's context stays as it was. No row names another engine (Docker Desktop,
   OrbStack, Podman, a host or a cluster), and there is no "docker goes to …" row. New Machine… and Manage Machines… stay at its foot.
 - ia-S43. Which machine the `docker` command uses is a separate, quieter thing: the machine that is the Docker context has the mark
-  ">_ docker CLI" in its row (`toolbar.engine.<slug>.docker`); a running machine that is not has a small "Use for docker" at its end
+  ">_ docker CLI" in its row (`toolbar.engine.<slug>.docker`); a running machine that is not has a small "Use for docker commands" at its end
   (`toolbar.engine.use.<slug>`), which switches the context only (toast "docker commands now go to work."), never the window's machine.
   The Overview page says the same with its own button (ia-S49).
 - ia-S44. A window of a local engine, a host or a cluster has no picker; its head's second line is the connection's state.

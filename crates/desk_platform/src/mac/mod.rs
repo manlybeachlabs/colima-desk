@@ -1,8 +1,11 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
-//! The Mac's own services, through AppKit with `objc2`: the menu bar item ([`tray`]) and the Dock presence ([`dock`]).
-//! One small module and no Swift in the build: the bridge of D-050 stays for what only Swift's APIs give (Keychain, notifications).
+//! The Mac's own services, through AppKit with `objc2`: the menu bar item ([`tray`]), the Dock presence ([`dock`]), start at login
+//! ([`login`], `SMAppService`) and notifications ([`notify`], `UNUserNotificationCenter`). No Swift in the build. The Keychain is not
+//! needed yet: no secret is stored anywhere the person can reach (the store only deletes a removed connection's keys).
 
 pub mod dock;
 pub mod glass;
+pub mod login;
+pub mod notify;
 pub mod symbols;
 pub mod tray;

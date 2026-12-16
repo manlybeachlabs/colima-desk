@@ -50,3 +50,4 @@ Folders: FeatureMonitorTests, FeatureCommandsTests
 | monitor-S33 CASE-MONITOR-42 | A new target reads the page again for it | P1 | `case_monitor_42_a_new_target_reads_the_page_again_for_it` |
 | monitor-S21 CASE-MONITOR-43 | Unknown ids are named from the container list | P1 | `case_monitor_43_unknown_ids_are_named_from_the_container_list` |
 | monitor-S20 CASE-MONITOR-44 | A stream that ends clears the row and reads the list again | P1 | `case_monitor_44_a_stream_that_ends_clears_the_row_and_reads_the_list_again` |
+| monitor-S20 CASE-MONITOR-45 | A machine whose usage probe has no figure shows its containers' sum in its row and in Total, never 0 % and 0 MB (r07 M4) | P1 | `case_monitor_45_a_probe_with_no_figure_keeps_the_containers_sum` |

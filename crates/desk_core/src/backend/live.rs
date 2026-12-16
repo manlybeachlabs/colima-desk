@@ -580,6 +580,15 @@ impl Connections for LiveConnections {
                 if status.reachability.is_reachable() && snapshot.reachability.is_reachable() {
                     status.containers = Some(snapshot.containers.len() as u32);
                 }
+                // Colima says it runs but Docker inside it refuses (its socket is there): every page and the head say Docker is not
+                // answering (r07 H3). A missing socket (a stop the poller saw before a start) never overrides Colima's answer.
+                if let Reachability::Unreachable { error, .. } = &snapshot.reachability {
+                    if status.reachability.is_reachable()
+                        && desk_model::engine_names::docker_not_answering(error)
+                    {
+                        status.reachability = snapshot.reachability.clone();
+                    }
+                }
                 continue;
             }
             status.reachability = snapshot.reachability.clone();

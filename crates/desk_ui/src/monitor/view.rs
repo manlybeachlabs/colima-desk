@@ -396,7 +396,7 @@ impl MonitorView {
         };
         screens::draw(sc, "monitor.engine-off", window, cx, &|g| {
             let tap = match g {
-                Go::Start => EngineOffTap::Start,
+                Go::Start | Go::Restart => EngineOffTap::Start,
                 Go::Machines if matches!(off, EngineOff::NoMachine) => EngineOffTap::CreateDefault,
                 Go::Machines => EngineOffTap::Machines,
                 Go::CheckAgain | Go::Reload => EngineOffTap::CheckAgain,

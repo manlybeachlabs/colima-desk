@@ -647,7 +647,26 @@ fn right_pane(
         .px(px(12.0))
         .pb(px(16.0));
     let asked = state.found_asked > 0;
-    if list.empty && state.search.trim().is_empty() {
+    if list.empty && state.search.trim().is_empty() && state.looking_for_colima() {
+        // Colima is still being read (containers-list-S65): a quiet row, never the empty chooser.
+        body = body.child(
+            div()
+                .w_full()
+                .flex()
+                .items_center()
+                .gap(px(10.0))
+                .px(px(8.0))
+                .py(px(12.0))
+                .child(castle_kit::icon("search", 14.0, theme.color(&color::TEXT3)))
+                .child(plain_text(
+                    TextStyle::Body,
+                    theme.color(&color::TEXT2),
+                    manager::LOOKING,
+                ))
+                .test_id("manager.looking")
+                .text(manager::LOOKING),
+        );
+    } else if list.empty && state.search.trim().is_empty() {
         let mut cards = div()
             .flex()
             .flex_col()

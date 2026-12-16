@@ -568,7 +568,7 @@ pub enum CommandsAction {
         command: String,
     },
     CopyDone(String),
-    /// "Use default for docker" in Get started.
+    /// "Use for docker commands" in Get started.
     UseForDockerTapped,
     DockerSwitched(Result<Vec<DeskContext>, DeskError>),
     /// Start in the stopped banner (Start default, Try Again).

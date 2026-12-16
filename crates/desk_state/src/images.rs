@@ -868,6 +868,8 @@ impl ImagesState {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EngineOffTap {
     Start,
+    /// The machine runs but its Docker does not answer: restart it (containers-list-S64).
+    Restart,
     CheckAgain,
     OpenMachines,
 }
@@ -987,7 +989,12 @@ fn events(target: TargetId) -> Effect<Action> {
                     send.send(Action::EventReceived)
                 }
                 Ok(_) => {}
-                Err(_) => return,
+                // The stream broke (Docker went away): read again, so the page says so instead of keeping a list from before
+                // (containers-list-S64).
+                Err(_) => {
+                    send.send(Action::EventsReloadDue);
+                    return;
+                }
             }
         }
     })
@@ -1125,15 +1132,20 @@ fn logic(state: &mut ImagesState, action: Action) -> Effect<Action> {
             Some(t) if state.is_loaded() => fetch(t),
             _ => Effect::none(),
         },
-        Action::EngineOff(EngineOffTap::Start) => {
+        Action::EngineOff(tap @ (EngineOffTap::Start | EngineOffTap::Restart)) => {
             let Some(target) = state.target.get() else {
                 return Effect::none();
             };
             state.engine_starting = true;
+            // Restart: the machine runs but its Docker does not answer (containers-list-S64).
+            let restart = tap == EngineOffTap::Restart;
             Effect::run_with("start machine", move |deps, send| async move {
-                send.send(Action::EngineStartFinished(
-                    deps.clients.machines.start(&target).await,
-                ));
+                let machines = &deps.clients.machines;
+                send.send(Action::EngineStartFinished(if restart {
+                    machines.restart(&target).await
+                } else {
+                    machines.start(&target).await
+                }));
             })
         }
         Action::EngineOff(EngineOffTap::CheckAgain) => load(state),
@@ -1813,6 +1825,9 @@ mod tests {
         assert_eq!(arch_badge("amd64", "arm64"), Some("amd64".into()));
         assert_eq!(arch_badge("aarch64", "arm64"), None);
         assert_eq!(arch_badge("", "arm64"), None);
+        // An x86_64 host (the app passes std::env::consts::ARCH): amd64 images are native, arm64 ones are marked (r07 M6).
+        assert_eq!(arch_badge("amd64", "x86_64"), None);
+        assert_eq!(arch_badge("arm64", "x86_64"), Some("arm64".into()));
     }
 
     #[test]

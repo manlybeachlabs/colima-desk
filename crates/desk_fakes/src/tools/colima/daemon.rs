@@ -176,6 +176,9 @@ pub fn reconcile() {
             .machines
             .iter()
             .filter(|m| m.status == "Running" && !m.stopping && !daemon_alive(&m.name))
+            // FAKE_DOCKER_NO_RESPAWN=1: a dockerd that died after it ran (its pid file is left) stays dead, as Docker in a real machine
+            // that stopped answering (containers-list-S64); a start still brings it up.
+            .filter(|m| env("FAKE_DOCKER_NO_RESPAWN").is_none() || !pid_file(&m.name).exists())
         {
             start_daemon(m);
         }

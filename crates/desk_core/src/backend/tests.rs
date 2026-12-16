@@ -525,6 +525,55 @@ fn case_bkd_53_a_machine_state_is_colimas_answer_not_an_older_poll() {
     );
 }
 
+/// r07 H3: a running machine whose Docker refuses (its socket is there) reads as Docker not answering in the list, so the head, the
+/// picker and Overview agree with the pages; a missing socket (an older poll of a stopped machine) still never overrides Colima.
+#[test]
+fn case_bkd_54_a_running_machine_whose_docker_refuses_is_not_answering() {
+    let clients = desk_fakes::World::load("busy-20").unwrap().clients();
+    let b = Backend::new(clients, thread_spawner(), fast());
+    let live = DeskClients::live(&b);
+    let machines = block_on(live.machines.list()).unwrap();
+    let running = machines
+        .iter()
+        .find(|m| m.status == MachineStatus::Running)
+        .expect("a running machine");
+    let id = TargetId::colima(&running.name);
+    let row = |b: &Backend| {
+        block_on(DeskClients::live(b).connections.list())
+            .unwrap()
+            .into_iter()
+            .find(|s| s.connection.id() == id)
+            .unwrap()
+            .reachability
+    };
+    let now = chrono::Utc::now();
+    let socket = format!("/tmp/dk-x/colima/{}/docker.sock", running.name);
+    b.store().update(&id, |e| {
+        e.reach.failed(
+            DeskError::new(
+                ErrorCode::DockerUnreachable,
+                format!("Cannot reach Docker at {socket}: no such file"),
+            ),
+            now,
+        )
+    });
+    assert!(row(&b).is_reachable(), "{:?}", row(&b));
+    b.store().update(&id, |e| {
+        e.reach.failed(
+            DeskError::new(
+                ErrorCode::DockerUnreachable,
+                format!("Cannot reach Docker at {socket}: connection refused"),
+            ),
+            now,
+        )
+    });
+    assert!(
+        matches!(row(&b), Reachability::Unreachable { error, .. } if desk_model::engine_names::docker_not_answering(&error)),
+        "{:?}",
+        row(&b)
+    );
+}
+
 #[test]
 fn case_bkd_47_live_clients_use_the_queue_and_store() {
     let t = local_target("alpha");

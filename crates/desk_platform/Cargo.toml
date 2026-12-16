@@ -26,6 +26,9 @@ async-io.workspace = true
 objc2 = "0.6"
 objc2-app-kit = "0.3"
 objc2-foundation = "0.3"
+# Notifications (UNUserNotificationCenter) and their completion blocks; both already in the build through GPUI's tree (MIT).
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "bitflags", "block2", "UNUserNotificationCenter", "UNNotificationRequest", "UNNotificationContent", "UNNotificationSound", "UNNotificationTrigger"] }
+block2 = "0.6"
 
 [dev-dependencies]
 serde.workspace = true

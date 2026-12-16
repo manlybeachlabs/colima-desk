@@ -244,7 +244,7 @@ fn case_ia_35_a_cluster_that_needs_sign_in_shows_only_the_card() {
     assert!(nav.opened().contains(&NavigationRequest::refresh_targets()));
 }
 
-/// CASE-IA-36 (ia-S43, S49): "Use for docker command" on Overview switches the context only; picking a machine in the picker changes
+/// CASE-IA-36 (ia-S43, S49): "Use for docker commands" on Overview switches the context only; picking a machine in the picker changes
 /// the window's machine only, never the context.
 #[test]
 fn case_ia_36_the_docker_context_and_the_scope_are_apart() {
@@ -853,4 +853,66 @@ fn case_ia_51_the_first_run_ends_on_overview() {
         }),
         |_| {},
     );
+}
+
+/// CASE-CTRLIST-102 (containers-list-S64, r07 H3): Docker in a running machine that refuses: the headline says so, the counts and the
+/// running list go, the socket path is only the quiet line, and an answer brings the counts back.
+#[test]
+fn case_ctrlist_102_overview_says_docker_in_the_machine_is_not_answering() {
+    let w = world("busy-20");
+    let (mut store, _) = overview(&w, "colima/default");
+    assert_eq!(store.state().headline(), "Machine default is running");
+    assert!(!store.state().counts().is_empty());
+    let refused = DeskError::new(
+        ErrorCode::DockerUnreachable,
+        "Cannot reach Docker at /tmp/dk-x/colima/default/docker.sock: connection refused",
+    );
+    store.send(A::ContainersLoaded(Err(refused.clone())), |_| {});
+    let s = store.state();
+    assert_eq!(s.headline(), "Docker in default is not answering");
+    assert!(s.counts().is_empty(), "{:?}", s.counts());
+    assert!(s.containers.is_none() && s.images.is_none() && s.volumes.is_none());
+    assert_eq!(s.error.as_deref(), Some(refused.message.as_str()));
+    // Docker answers again: the counts come back.
+    store.send(A::ContainersLoaded(Ok(vec![])), |_| {});
+    assert_eq!(store.state().headline(), "Machine default is running");
+    assert!(store.state().engine_down.is_none());
+}
+
+/// CASE-CTRLIST-103 (containers-list-S65, r07 H4): until Colima's list answers, the head says "Reading default…", not a bare name;
+/// a stopped machine's Docker error is left unsaid (the head says it is stopped).
+#[test]
+fn case_ctrlist_103_overview_says_reading_until_colima_answers() {
+    let navigator = Navigator::new();
+    let w = world("busy-20");
+    let mut store = TcaStore::with_reducer(
+        OverviewState::new(Some(TargetId::new("colima/default")), None),
+        overview::reducer(),
+        deps(&w, &navigator),
+    );
+    store.exhaustivity(Exhaustivity::Off);
+    assert_eq!(store.state().headline(), "Reading default…");
+    store.send(
+        A::ContainersLoaded(Err(DeskError::machine_not_running("default"))),
+        |_| {},
+    );
+    assert!(store.state().error.is_none());
+    store.send(A::MachineLoaded(None), |_| {});
+    assert_eq!(store.state().headline(), "Machine default");
+}
+
+/// CASE-CTRLIST-103 (containers-list-S65, r07 H4): Docker answering before `colima list` shows the counts and a running machine at once.
+#[test]
+fn case_ctrlist_103_the_counts_show_before_colima_answers() {
+    let navigator = Navigator::new();
+    let w = world("busy-20");
+    let mut store = TcaStore::with_reducer(
+        OverviewState::new(Some(TargetId::new("colima/default")), None),
+        overview::reducer(),
+        deps(&w, &navigator),
+    );
+    store.exhaustivity(Exhaustivity::Off);
+    store.send(A::ContainersLoaded(Ok(vec![])), |_| {});
+    assert_eq!(store.state().headline(), "Machine default is running");
+    assert_eq!(store.state().counts()[0].value, "0 of 0");
 }

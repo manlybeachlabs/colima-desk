@@ -531,9 +531,13 @@ impl VolumesView {
             .children(jobs)
             .child(div().flex_1().min_h_0().child(table));
         let detail = selected.map(|v| self.detail_pane(v, me, cx));
+        let wide = detail.is_none();
         ListDetail::new("volumes", &self.ld)
             .list(left)
             .detail(detail)
+            // Nothing selected: the list takes the room, one sentence style with Containers (r07 M5, L2).
+            .wide_list(wide)
+            .empty_text("Select a volume to see its details.")
             .tabs(tabs.iter().cloned())
             .tabs_in_pane(false)
             .into_any_element()

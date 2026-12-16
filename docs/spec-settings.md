@@ -287,6 +287,22 @@ Feature: First run opens on what runs
     Then the row reads "Colima Desk <version>" with the version the app was built as (see about-S13) and no build number
 ```
 
+## Platform notes (Mac): start at login and notifications (r07 H2)
+
+The Swift app had a login item and notifications; the Rust app keeps both on the Mac (`desk_platform::mac::login`, `mac::notify`, the
+plain logic in `desk_platform::apple`). Cases: `docs/test-cases-mac.md` CASE-MAC-20 to 23.
+
+- settings-S70 Start at login on a Mac is the app's own login item (`SMAppService.mainAppService`): turning the switch on registers it,
+  off unregisters it, and the switch reads the system's status (registered or waiting for approval: on; not registered: off).
+- settings-S71 When the system holds the item for approval, the toast reads "Allow Colima Desk in System Settings > General > Login
+  Items, then it opens at login" and the switch stays on.
+- settings-S72 A refusal reads "macOS did not turn on Start at login: <the system's reason>"; a development build outside an `.app`
+  says "Start at login works for Colima Desk in the Applications folder, not for a development build" and registers nothing.
+- settings-S73 Notifications from the `.app` go through `UNUserNotificationCenter`: the first one asks the person (Alert and Sound),
+  a refusal reads "Notifications are off for Colima Desk in System Settings > Notifications". A program outside a bundle shows them with
+  `osascript`'s `display notification`, the words passed as arguments. On the Mac a notification has no button yet (a click opens
+  nothing); Linux keeps its button (linux-S09).
+
 ## Platform notes (Linux) for the Settings window
 
 - settings-S03 Launch at login: on Linux the client writes an autostart entry (`~/.config/autostart/colima-desk.desktop`); a refusal reverts as S04.

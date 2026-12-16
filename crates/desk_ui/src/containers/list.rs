@@ -174,9 +174,12 @@ impl ContainersView {
     pub(super) fn split(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let list = self.list_pane(window, cx);
         let detail = self.detail_pane(window, cx);
+        // Nothing selected: the list takes the room beside the one-line detail (r07 M5).
+        let wide = self.state.selection.single().is_none() && self.state.selection.len() <= 1;
         ListDetail::new("containers", &self.ld)
             .list(list)
             .detail(Some(detail))
+            .wide_list(wide)
             .tabs_in_pane(false)
             .list_width(castle_kit::list_detail::list_width())
             .into_any_element()
@@ -257,7 +260,18 @@ impl ContainersView {
                 "containers.engine-starting",
                 &self.state.target_name(),
             ))
-        } else if crate::screens::is_colima_machine(id) && e.code == ErrorCode::MachineNotRunning {
+        } else if crate::screens::is_colima_machine(id)
+            && desk_model::engine_names::docker_not_answering(&e)
+        {
+            // Colima says the machine runs but its Docker refuses (containers-list-S64): plain words, Restart, the path only below.
+            Some(crate::screens::not_answering(
+                "containers.not-answering",
+                &self.state.target_name(),
+                &e.message,
+            ))
+        } else if crate::screens::is_colima_machine(id)
+            && (e.code == ErrorCode::MachineNotRunning || e.code == ErrorCode::DockerUnreachable)
+        {
             Some(crate::screens::stopped(
                 "containers.machine-stopped",
                 &self.state.target_name(),

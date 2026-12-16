@@ -339,6 +339,23 @@ Feature: Containers list in the Rust app (v0.3 demo, Linux first)
   Scenario: containers-list-S63 The Info tab is grouped into cards like the Swift app (fix round)
     Then Info shows the groups Container (name, ID, image, status, health in words, restarts, created with its time, command), Ports, Mounts when there are any, Networks (the first row names the address), Environment and Labels, each a small title over a card with a hairline between rows, values at the right and a Copy button on those that can be copied
     And a project's Info shows the groups Project (name, how many run, the Compose folder with Show in Finder, or Show in Files off a Mac) and Containers (each member with its image and state dot, the running ones first)
+
+  Scenario: containers-list-S64 Docker that stops answering in a running machine reads the same on every page (r07 H3)
+    Given Colima says machine default runs, but Docker inside it refuses (its socket is there: connection refused or a timeout)
+    Then Containers, Images, Volumes and Networks show "Docker in default is not answering", the line "default is running, but Docker
+      inside it does not answer. Restart default to start Docker again.", a green "Restart default", a "Try Again", and the socket path
+      with the system's reason only as the quiet line under them; no list from before stays on show
+    And Overview's headline says "Docker in default is not answering" with an orange dot, shows no counts and no running list, and
+      offers Restart beside Stop
+    And the window's head and the picker say "Docker not answering" with an orange dot
+    And Restart restarts the machine (a running machine only), shows "Starting default…", then reads the page again
+    And a missing socket is a stopped machine ("default is stopped", Start default), never "not answering"
+
+  Scenario: containers-list-S65 While Colima is first read, nothing says Colima is missing (r07 H4)
+    Given `colima list` is slow at launch
+    Then the Connection Manager shows the row "Looking for Colima…" (not the empty chooser) until the answer lands
+    And Overview's reads run side by side: its head says "Reading default…" until Colima or Docker answers (Docker answering first
+      means the machine runs), and each count shows as soon as its own read lands
 ```
 
 ## Accessibility ids
