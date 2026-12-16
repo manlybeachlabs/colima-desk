@@ -122,6 +122,12 @@ pub fn picker(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Op
     Some(el.test_id("toolbar.engine").text(shown).into_any_element())
 }
 
+/// The name's line in the head: the body line with a little more room, so a system font whose capitals reach above the line box (SF
+/// Pro on the Mac, a larger text size) is never clipped at the top by the line's own ellipsis box.
+pub fn name_line_height() -> f32 {
+    (TextStyle::BodyMedium.size() * 1.4).ceil()
+}
+
 pub(crate) fn tone(d: DotTone) -> Tone {
     match d {
         DotTone::Green => Tone::Green,
@@ -205,7 +211,9 @@ pub fn head(
     div()
         .id("shell-connection")
         .relative()
-        .h(px(if compact { 32.0 } else { BUTTON_HEIGHT }))
+        // The open head grows with its text, never cuts it (R07-4: "Colima on this Mac" was cut at its top on a Mac with larger text).
+        .when(compact, |d| d.h(px(32.0)))
+        .when(!compact, |d| d.min_h(px(BUTTON_HEIGHT)).py(px(2.0)))
         .when(!compact, |d| d.w_full())
         .when(compact, |d| d.w(px(width)).flex_none())
         .min_w_0()
@@ -232,6 +240,9 @@ pub fn head(
                 .child(
                     text_style(div(), TextStyle::BodyMedium)
                         .font_weight(FontWeight::SEMIBOLD)
+                        // Its own height always (a cut line clips its glyphs), with room for the system font's tall capitals.
+                        .flex_none()
+                        .line_height(px(name_line_height()))
                         .truncate()
                         .text_color(theme.color(&color::TEXT))
                         .child(row.name.clone())
@@ -241,6 +252,7 @@ pub fn head(
                 .when(!compact && !has_picker, |d| {
                     d.child(
                         text_style(div(), TextStyle::Caption)
+                            .flex_none()
                             .truncate()
                             .text_color(words_color(&theme, row.warn))
                             .child(row.line.clone())
@@ -253,6 +265,7 @@ pub fn head(
                     d.child(
                         div()
                             .ml(px(-3.0))
+                            .flex_none()
                             .flex()
                             .min_w_0()
                             .child(p)

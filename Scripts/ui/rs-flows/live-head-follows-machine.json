@@ -1,0 +1,19 @@
+{
+ "name": "live-head-follows-machine",
+ "tags": ["live", "shell", "r07"],
+ "steps": [
+  {"launch": {"backend": "live", "world": "busy-20", "page": "machines", "appearance": "light"}},
+  {"note": "ia-S72 (R07-4): the head says what Colima says, live. Stop and start default on the Machines page; the head's picker reads Stopped, then the name alone"},
+  {"waitFor": "machines-detail"},
+  {"expectText": {"id": "toolbar.engine", "text": "default"}},
+  {"press": "machines-stop"},
+  {"expectText": {"id": "machines-detail-state", "text": "Stopped", "timeout": 30}},
+  {"expectText": {"id": "toolbar.engine", "text": "default · Stopped", "timeout": 12}},
+  {"press": "machines-start"},
+  {"expectText": {"id": "machines-detail-state", "text": "Running", "timeout": 40}},
+  {"expectText": {"id": "toolbar.engine", "text": "default", "timeout": 12}},
+  {"press": "sidebar.overview"},
+  {"expectText": {"id": "toolbar.engine", "text": "default"}},
+  {"quit": {}}
+ ]
+}

@@ -1,6 +1,6 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT); the method is castle_render's `shoot.rs`.
 //! Draws the launcher panel headless, like `castle_render` does a page:
-//! `cargo run -p desk_ui --example menubar_render -- <world> <light|dark> <out.png>`
+//! `cargo run -p desk_ui --example menubar_render -- <world> <light|dark> <out.png> [height]`
 
 use castle_kit::{register_fonts, Assets, Theme};
 use castle_tokens::Appearance;
@@ -17,6 +17,7 @@ fn main() {
     } else {
         Appearance::Light
     };
+    let height: f32 = args.get(4).and_then(|h| h.parse().ok()).unwrap_or(300.0);
     let clients = World::load(world).expect("world").clients();
     castle_kit::freeze_breath(Some(0.5));
     let platform = gpui_platform::current_platform(true);
@@ -31,7 +32,7 @@ fn main() {
         app.set_global(Theme::new(appearance));
     });
     let window = cx
-        .open_window(size(px(344.0), px(300.0)), move |window, app| {
+        .open_window(size(px(344.0), px(height)), move |window, app| {
             app.new(|cx| PanelView::new(clients, None, None, window, cx))
         })
         .unwrap();

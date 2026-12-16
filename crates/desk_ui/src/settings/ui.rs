@@ -11,8 +11,8 @@ use gpui::{
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-/// The Colima Desk app icon: the Swift app's AppIcon (`assets/colima-desk.png`, 512 px; the same picture is shipped as
-/// `colima-desk.svg` and in the hicolor sizes). GPUI's `svg()` paints one colour, so the app draws the picture itself.
+/// The Colima Desk app icon: the brand kit's macOS icon (`assets/colima-desk.png`, 512 px, made by `packaging/make-icons.sh`; the kit's vector is
+/// `colima-desk.svg`, also the hicolor scalable icon). GPUI's `svg()` paints one colour, so the app draws the picture itself.
 static APP_ICON: &[u8] = include_bytes!("../../../../assets/colima-desk.png");
 
 /// The app icon at `size` points (About and First run).

@@ -712,6 +712,9 @@ pub struct MachinesState {
     pub toast: Option<String>,
     /// Seconds since the create began (for "0:07"): the job's own clock.
     pub create_elapsed: u64,
+    /// The machine an Edit job is applying (Kubernetes on or off, a restart to apply settings) and the seconds since it began: the
+    /// row and the steps count up, never a frozen look (R07 old-2).
+    pub applying: Option<(String, u64)>,
     /// The name of the create that runs now (the store's job: it outlives the sheet and the page).
     pub creating: Option<String>,
     /// What the create being run makes (the step view says it under its title).
@@ -791,6 +794,26 @@ impl MachinesState {
                 self.creating_config = None;
             }
         }
+        self.applying = jobs
+            .rows(JobPage::Machines)
+            .into_iter()
+            .find_map(|j| match &j.kind {
+                JobKind::EditMachine { config } if j.is_running() => {
+                    Some((config.name.clone(), j.elapsed))
+                }
+                _ => None,
+            });
+    }
+
+    /// Seconds since the job under way on `name` began (a create, or an edit such as Kubernetes on or off); `None` with none.
+    pub fn elapsed_of(&self, name: &str) -> Option<u64> {
+        if self.creating.as_deref() == Some(name) {
+            return Some(self.create_elapsed);
+        }
+        self.applying
+            .as_ref()
+            .filter(|(n, _)| n == name)
+            .map(|(_, e)| *e)
     }
 
     pub fn new(target: Shared<Option<TargetId>>) -> Self {
@@ -815,6 +838,7 @@ impl MachinesState {
             detail: DetailState::default(),
             toast: None,
             create_elapsed: 0,
+            applying: None,
             creating: None,
             creating_config: None,
             mac_engines: std::env::consts::OS == "macos",
@@ -831,11 +855,14 @@ impl MachinesState {
             format!("colima-{name}")
         }
     }
-    /// S35: the machine runs while docker commands go to another app, and Not now was not pressed for it.
+    /// S35: the machine runs while docker commands go to another app, and Not now was not pressed for it. With only one Colima
+    /// machine there is no choice to make, so it never asks (owner review R07 old-7: after a restart docker's own `default` context
+    /// read as "default is running … still go to default", a question with one machine).
     pub fn docker_elsewhere(&self, name: &str) -> Option<&str> {
         let target = self.docker_target.as_deref()?;
         let m = self.machine(name)?;
-        (m.status == MachineStatus::Running
+        (self.machines.len() > 1
+            && m.status == MachineStatus::Running
             && target != Self::docker_context_of(name)
             && !self.docker_dismissed.iter().any(|n| n == name))
         .then_some(target)
@@ -1817,4 +1844,22 @@ fn kubernetes_edit(state: &MachinesState, name: &str, on: bool) -> Effect<Action
         host_name: name.to_string(),
     });
     Effect::none()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// R07 old-2: Kubernetes on or off (an Edit job) counts its seconds like a create, so the row and the steps never look frozen.
+    #[test]
+    fn machines_s34_an_edit_under_way_counts_its_time() {
+        let mut s = MachinesState::new(Shared::new(None));
+        assert_eq!(s.elapsed_of("default"), None);
+        s.applying = Some(("default".into(), 75));
+        assert_eq!(s.elapsed_of("default"), Some(75));
+        assert_eq!(s.elapsed_of("work"), None);
+        s.creating = Some("work".into());
+        s.create_elapsed = 12;
+        assert_eq!(s.elapsed_of("work"), Some(12));
+    }
 }

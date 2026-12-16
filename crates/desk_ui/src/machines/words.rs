@@ -104,17 +104,12 @@ pub fn running_step(op: &DeskOperation) -> Option<MachineStep> {
 
 pub fn busy(state: &MachinesState, m: &Machine) -> Option<Busy> {
     let op = state.op_of(&m.name);
-    let elapsed = if state.creating.as_deref() == Some(m.name.as_str()) {
-        Some(clock(state.create_elapsed))
-    } else {
-        None
-    };
+    let elapsed = state.elapsed_of(&m.name).map(clock);
     let with_time = |s: String| match &elapsed {
         Some(t) => format!("{s} {t}"),
         None => s,
     };
     if let Some(op) = op {
-        let creating = op.kind == OperationKind::Create;
         let word = match (op.kind, op.purpose) {
             (OperationKind::Create, _) => "Creating…",
             (OperationKind::Edit, _) => "Applying…",
@@ -135,11 +130,7 @@ pub fn busy(state: &MachinesState, m: &Machine) -> Option<Busy> {
                 .trim()
                 .to_string();
             l.push('…');
-            if creating {
-                with_time(l)
-            } else {
-                l
-            }
+            with_time(l)
         } else {
             with_time(word.to_string())
         };

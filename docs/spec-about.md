@@ -73,7 +73,10 @@ Feature: About
     And the Licences sheet lists the Rust app's packages
 
   Scenario: about-S13 The version is the one the app was built as (E6)
-    Then the version line and Settings' Updates row say the version `Scripts/package-linux.sh --version` built the app as (for example 0.3.0-beta.3), with no build number
+    Then the version line and Settings' Updates row say the version `Scripts/package-linux.sh --version` built the app as (for example 0.3.0-beta.3)
+    And a packaged app's About line names its build after the version, the commit it was made from ("Version 0.3.0 (build f3269c9)":
+      the packaging scripts set COLIMA_DESK_BUILD); a plain cargo build shows the version alone, never a made-up number (R07 old-3)
+    And the licences sheet is named "Third-Party Notices" (the button "Third-Party Notices…"), beside the MIT Licence link (R07 old-3)
     And the updater compares with the same version
 ```
 

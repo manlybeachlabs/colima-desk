@@ -21,7 +21,9 @@ while [[ $# -gt 0 ]]; do
 done
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || die "the version is not semver: $VERSION"
 echo "== cargo build --release -p colima_desk_demo"
-COLIMA_DESK_VERSION="$VERSION" nice -n 10 cargo build --release -p colima_desk_demo -j "${JOBS:-4}"
+# About shows the build (the commit) beside the version (R07 old-3).
+COLIMA_DESK_BUILD="${COLIMA_DESK_BUILD:-$(git rev-parse --short HEAD 2>/dev/null || echo unknown)}" \
+  COLIMA_DESK_VERSION="$VERSION" nice -n 10 cargo build --release -p colima_desk_demo -j "${JOBS:-4}"
 BINARY="${CARGO_TARGET_DIR:-$ROOT/target}/release/colima_desk_demo"
 [[ -x "$BINARY" ]] || die "the binary is not found: $BINARY"
 mkdir -p "$OUT"

@@ -996,3 +996,31 @@ fn case_shell_119_commands_on_the_computers_own_docker_engine_is_a_page() {
     assert!(state.page_notice(ShellPage::Commands).is_none());
     assert!(state.page_notice(ShellPage::Machines).is_some());
 }
+
+/// ia-S72 (R07-4): the window follows its connections. A machine stopped outside the window (the menu bar, Terminal) reads Stopped in
+/// the head after the next quiet read, with no loading state in between, and Running again once it is started.
+#[test]
+fn ia_s72_follow_reads_the_connections_again_quietly() {
+    let (mut store, clients) = opened("busy-20");
+    assert_eq!(store.state().current_row().dot, DotTone::Green);
+    store.send(ShellAction::Follow, |_| {});
+    for (change, dot) in [(false, DotTone::Gray), (true, DotTone::Green)] {
+        let default = TargetId::colima("default");
+        if change {
+            block_on(clients.machines.start(&default)).unwrap();
+        } else {
+            block_on(clients.machines.stop(&default)).unwrap();
+        }
+        let all = block_on(clients.connections.list()).unwrap();
+        store.advance(shell::REFRESH_EVERY);
+        store.receive(ShellAction::Refresh, |_| {});
+        store.receive(ShellAction::Loaded(Ok(all.clone())), |s| {
+            s.targets = all.clone();
+        });
+        assert_eq!(store.state().load, TargetsLoad::Loaded, "never Loading");
+        let b = expected_badges(&clients, store.state());
+        store.receive(ShellAction::BadgesLoaded(b), |s| s.badges = b);
+        assert_eq!(store.state().current_row().dot, dot);
+    }
+    store.skip_in_flight();
+}

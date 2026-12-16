@@ -235,3 +235,20 @@ Views: `crates/desk_ui/src/overview/`, `crates/desk_ui/src/shell/head.rs`, `crat
   ways in are only the right pane's cards, and under them "Found on this computer" lists every engine found that is not a connection
   yet (kiri, OrbStack, Docker Desktop) with Add (ia-S33), also when Colima is not installed, so one press adds it. With saved
   connections both panes stay as ia-S26 to S28.
+
+# Part 3 (round R07): the shell for the public release
+
+Ids `ia-S71` to `ia-S80`; cases continue at `CASE-IA-55`. The owner's round R07 (beta.13).
+
+- ia-S71. Coming forward (R07-5). With every window closed, pressing the Dock icon on the Mac (`applicationShouldHandleReopen`, GPUI
+  `on_reopen`) opens the start's window (ia-S38): the Connection Manager, or the last connection's window when "Show this window at
+  startup" is off. On Linux a second launch (the desktop file, the launcher) does the same; with a window open, that window comes
+  forward (a connection's window first, else the manager). `Ctl::reopen`, `reopen_choice`.
+- ia-S72. The head follows the machine live (R07-4). The head's state and dot read the same answer Overview and Machines read
+  (`colima list`, backend-S21): a machine that runs never reads "Stopped" in the head while Overview says it runs. The window reads its
+  connections again every five seconds while it is open (`ShellAction::Follow`, quiet: no loading state) and at once when a machine job
+  ends or Overview starts or stops the machine, so a start or stop from the menu bar, Terminal or another window shows within seconds.
+- ia-S73. The head is laid out whole (R07-4, old-1). The two lines of the head (the connection's name, then "› default ⌄") are never
+  cut at their top or bottom at any text size; the head grows with its text rather than clipping it. On the Mac it sits under the band
+  of the traffic lights, its tile on the column of the sidebar rows' icons.
+

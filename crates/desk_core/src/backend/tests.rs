@@ -480,6 +480,51 @@ fn case_bkd_52_a_test_that_answers_is_the_reachability_at_once() {
     b.stop();
 }
 
+/// R07-4: a Colima machine's state in the connection list is Colima's own answer (`colima list`, what Overview and Machines read),
+/// never an older reading of the poller: a machine started outside the window reads Running in the window's head at once.
+#[test]
+fn case_bkd_53_a_machine_state_is_colimas_answer_not_an_older_poll() {
+    let clients = desk_fakes::World::load("busy-20").unwrap().clients();
+    let b = Backend::new(clients, thread_spawner(), fast());
+    let live = DeskClients::live(&b);
+    let machines = block_on(live.machines.list()).unwrap();
+    let running = machines
+        .iter()
+        .find(|m| m.status == MachineStatus::Running)
+        .expect("a running machine");
+    let stopped = machines
+        .iter()
+        .find(|m| m.status == MachineStatus::Stopped)
+        .expect("a stopped machine");
+    // The poller's last word on each is the other way round (it saw them before a start and a stop made outside the window).
+    let now = chrono::Utc::now();
+    b.store().update(&TargetId::colima(&running.name), |e| {
+        e.reach
+            .failed(DeskError::machine_not_running(&running.name), now)
+    });
+    b.store().update(&TargetId::colima(&stopped.name), |e| {
+        e.reach.ok(Duration::from_millis(1), now)
+    });
+    let list = block_on(live.connections.list()).unwrap();
+    let row = |name: &str| {
+        list.iter()
+            .find(|s| s.connection.id() == TargetId::colima(name))
+            .unwrap()
+            .reachability
+            .clone()
+    };
+    assert!(
+        row(&running.name).is_reachable(),
+        "{:?}",
+        row(&running.name)
+    );
+    assert!(
+        matches!(row(&stopped.name), Reachability::Unreachable { error, .. } if error.code == ErrorCode::MachineNotRunning),
+        "{:?}",
+        row(&stopped.name)
+    );
+}
+
 #[test]
 fn case_bkd_47_live_clients_use_the_queue_and_store() {
     let t = local_target("alpha");

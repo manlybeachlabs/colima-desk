@@ -74,51 +74,64 @@ pub fn run(args: Args) -> Result<(), String> {
         castle_kit::test_id::enable();
     }
     let appearance = args.appearance;
-    gpui_platform::application()
+    let app = gpui_platform::application()
         .with_assets(Assets)
         // The app decides what the last window closing does (stay in the tray, or quit): `Ctl::window_closed`.
-        .with_quit_mode(QuitMode::Explicit)
-        .run(move |cx: &mut App| {
-            if !prepare(appearance, cx) {
-                return;
+        .with_quit_mode(QuitMode::Explicit);
+    // The Mac's Dock icon pressed while no window is open (`applicationShouldHandleReopen`): the start's window opens (ia-S71). The
+    // controller exists only once the app runs, so the handler finds it here.
+    let reopen_ctl: Rc<std::cell::RefCell<Option<Rc<crate::app::Ctl>>>> = Rc::default();
+    {
+        let reopen_ctl = reopen_ctl.clone();
+        app.on_reopen(move |cx| {
+            let ctl = reopen_ctl.borrow().clone();
+            if let Some(ctl) = ctl {
+                ctl.reopen(cx);
             }
-            let ctl = match mode {
-                Mode::Fake { clients, world } => fake_ctl(&args, clients, world, cx),
-                Mode::Live { env, wishes } => live_ctl(&args, env, wishes, cx),
-            };
-            // The test driver acts on the window opened or brought forward last (the manager, then a connection's window).
-            if let Some(target) = &ids {
-                crate::ids_socket::start_following(target, ctl.driven.clone(), cx);
-            }
-            {
-                let ctl = ctl.clone();
-                cx.set_global(desk_ui::manager::ConnectionOpener(Rc::new(
-                    move |ask, cx| ctl.ask(ask, cx),
-                )));
-            }
-            {
-                let ctl = ctl.clone();
-                cx.on_window_closed(move |cx, _window| ctl.window_closed(cx))
-                    .detach();
-            }
-            // The Mac's menu bar (About, Settings…, Quit, Edit, View, Window); other systems have none to fill.
-            crate::menus::install(&ctl, cx);
-            // On the Mac Settings is a window of its own (650 x 640), as the Swift app's; elsewhere it stays a page of the window. A run
-            // with the test id socket keeps it a page too: the socket reads the main window only, and the flows press Settings there.
-            if castle_kit::key_chord::Platform::current().is_mac() && ids.is_none() {
-                let ctl = ctl.clone();
-                cx.set_global(desk_ui::settings::SettingsWindowOpener(Rc::new(
-                    move |cx| {
-                        ctl.open_settings(cx);
-                    },
-                )));
-            }
-            // ia-S38: `--page`, `--target` or `--state` opens that connection's window; else the manager (or the last connection).
-            ctl.start(
-                args.page_given || args.target.is_some() || args.state.is_some(),
-                cx,
-            );
         });
+    }
+    app.run(move |cx: &mut App| {
+        if !prepare(appearance, cx) {
+            return;
+        }
+        let ctl = match mode {
+            Mode::Fake { clients, world } => fake_ctl(&args, clients, world, cx),
+            Mode::Live { env, wishes } => live_ctl(&args, env, wishes, cx),
+        };
+        *reopen_ctl.borrow_mut() = Some(ctl.clone());
+        // The test driver acts on the window opened or brought forward last (the manager, then a connection's window).
+        if let Some(target) = &ids {
+            crate::ids_socket::start_following(target, ctl.driven.clone(), cx);
+        }
+        {
+            let ctl = ctl.clone();
+            cx.set_global(desk_ui::manager::ConnectionOpener(Rc::new(
+                move |ask, cx| ctl.ask(ask, cx),
+            )));
+        }
+        {
+            let ctl = ctl.clone();
+            cx.on_window_closed(move |cx, _window| ctl.window_closed(cx))
+                .detach();
+        }
+        // The Mac's menu bar (About, Settings…, Quit, Edit, View, Window); other systems have none to fill.
+        crate::menus::install(&ctl, cx);
+        // On the Mac Settings is a window of its own (650 x 640), as the Swift app's; elsewhere it stays a page of the window. A run
+        // with the test id socket keeps it a page too: the socket reads the main window only, and the flows press Settings there.
+        if castle_kit::key_chord::Platform::current().is_mac() && ids.is_none() {
+            let ctl = ctl.clone();
+            cx.set_global(desk_ui::settings::SettingsWindowOpener(Rc::new(
+                move |cx| {
+                    ctl.open_settings(cx);
+                },
+            )));
+        }
+        // ia-S38: `--page`, `--target` or `--state` opens that connection's window; else the manager (or the last connection).
+        ctl.start(
+            args.page_given || args.target.is_some() || args.state.is_some(),
+            cx,
+        );
+    });
     Ok(())
 }
 
@@ -294,13 +307,14 @@ fn live_ctl(
         TrayHost::start(live.clients.clone(), command, ctl.tray.clone(), false, cx)
     };
 
-    // A second launch brings the window forward.
+    // A second launch (the desktop file, the launcher) brings a window forward; with every window closed it opens the start's window,
+    // as the Dock icon does on the Mac (ia-S71).
     {
         let ctl = ctl.clone();
         cx.spawn(async move |cx| {
             while let Ok(Wish::Raise) = wishes.recv().await {
                 let ctl = ctl.clone();
-                cx.update(move |cx| ctl.open_main(None, cx));
+                cx.update(move |cx| ctl.reopen(cx));
             }
         })
         .detach();

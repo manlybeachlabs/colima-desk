@@ -22,6 +22,12 @@ pub fn app_version() -> &'static str {
     }
 }
 
+/// The build the app was made from: what the packaging scripts set (`COLIMA_DESK_BUILD`, the commit's short id), `None` for a build
+/// on a developer's machine. The About page shows it after the version (old-3: "Version 0.3.0 (build 94e1a32)").
+pub fn app_build() -> Option<&'static str> {
+    option_env!("COLIMA_DESK_BUILD").filter(|b| !b.trim().is_empty())
+}
+
 pub const DRIVER_IDS: &[&str] = &["page.about"];
 
 pub const STATES: &[&str] = view::STATES;

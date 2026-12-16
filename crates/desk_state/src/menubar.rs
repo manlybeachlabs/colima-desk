@@ -14,6 +14,80 @@ use desk_model::{
 pub const MAX_MACHINES: usize = 8;
 /// A name longer than this is shortened in the middle (`shortened` of the Swift menu).
 pub const NAME_LIMIT: usize = 28;
+/// At most this many saved connections show (favourites first, then the ones used last); "Connection Manager…" reaches the rest
+/// (menubar-S37).
+pub const MAX_CONNECTIONS: usize = 5;
+
+/// How a saved connection answers, as its row in the menu says it (menubar-S37).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConnectionState {
+    Connected,
+    Checking,
+    NotAnswering,
+    SignInNeeded,
+}
+
+impl ConnectionState {
+    pub fn words(self) -> &'static str {
+        match self {
+            ConnectionState::Connected => "Connected",
+            ConnectionState::Checking => "Checking…",
+            ConnectionState::NotAnswering => "Not answering",
+            ConnectionState::SignInNeeded => "Sign in needed",
+        }
+    }
+}
+
+/// A saved connection that is not a Colima machine (a remote Docker host, a local engine, a Kubernetes cluster): its row in the menu.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConnectionRow {
+    pub id: TargetId,
+    pub name: String,
+    pub state: ConnectionState,
+    pub favourite: bool,
+    pub last_used: Option<desk_model::Timestamp>,
+}
+
+impl ConnectionRow {
+    /// The row of a connection of the list, `None` for a Colima machine (the Machines section has those).
+    pub fn of(status: &desk_model::ConnectionStatus) -> Option<Self> {
+        use desk_model::Reachability;
+        if matches!(
+            status.connection.kind,
+            desk_model::TargetKind::Colima { .. }
+        ) {
+            return None;
+        }
+        let state = match &status.reachability {
+            Reachability::Reachable { .. } => ConnectionState::Connected,
+            Reachability::Connecting => ConnectionState::Checking,
+            Reachability::Unreachable { error, .. } if error.code == ErrorCode::KubeAuthExpired => {
+                ConnectionState::SignInNeeded
+            }
+            Reachability::Unreachable { .. } => ConnectionState::NotAnswering,
+        };
+        Some(Self {
+            id: status.connection.id(),
+            name: status.connection.name.clone(),
+            state,
+            favourite: status.connection.favourite,
+            last_used: status.connection.last_used,
+        })
+    }
+}
+
+/// The saved connections in the menu's order: favourites first, then the one used last, then by name; at most [`MAX_CONNECTIONS`].
+pub fn menu_connections(list: &[desk_model::ConnectionStatus]) -> Vec<ConnectionRow> {
+    let mut rows: Vec<ConnectionRow> = list.iter().filter_map(ConnectionRow::of).collect();
+    rows.sort_by(|a, b| {
+        b.favourite
+            .cmp(&a.favourite)
+            .then(b.last_used.cmp(&a.last_used))
+            .then(a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    rows.truncate(MAX_CONNECTIONS);
+    rows
+}
 
 /// Whether the desktop has a tray (a StatusNotifierWatcher with a host). Decided by `desk_platform` and sent in as an action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -158,6 +232,10 @@ pub enum HostCommand {
     Quit,
     /// Close the panel window.
     ClosePanel,
+    /// Open a saved connection's window, or bring it forward (menubar-S37).
+    OpenConnection(TargetId),
+    /// Open the Connection Manager (menubar-S37).
+    OpenManager,
     /// Hide the main window; the app stays in the tray.
     HideWindow,
 }
@@ -176,6 +254,8 @@ pub enum CloseOutcome {
 pub struct MenuBarState {
     pub phase: Phase,
     pub machines: Vec<MachineRow>,
+    /// The saved connections that are not Colima machines, in the menu's order (menubar-S37).
+    pub connections: Vec<ConnectionRow>,
     /// A machine start/stop the person asked for and the client has not answered.
     pub busy: Vec<String>,
     pub tray: TrayAvailability,
@@ -196,6 +276,12 @@ pub enum MenuBarAction {
     Closed,
     RetryPressed,
     MachinesRead(Result<Vec<Machine>, DeskError>),
+    /// The saved connections were read (menubar-S37); a failed read keeps the rows on show.
+    ConnectionsRead(Vec<ConnectionRow>),
+    /// A saved connection's row: its window opens (menubar-S37).
+    ConnectionPressed(TargetId),
+    /// "Connection Manager…" (menubar-S37).
+    ManagerPressed,
     /// The running containers of a machine, counted (menubar-S22); a failure leaves the count unknown.
     ContainersRead {
         machine: String,
@@ -492,6 +578,7 @@ impl MenuBarState {
             }
         }
         out.extend(self.containers_menu());
+        out.extend(self.connections_menu());
         out.push(MenuEntry::Separator);
         out.push(MenuEntry::Item {
             id: "menubar-updates".into(),
@@ -506,6 +593,27 @@ impl MenuBarState {
         out.push(MenuEntry::Item {
             id: "menubar-quit".into(),
             label: "Quit Colima Desk".into(),
+            enabled: true,
+        });
+        out
+    }
+
+    /// The Connections section (menubar-S37): the saved hosts, engines and clusters with their state, then "Connection Manager…".
+    fn connections_menu(&self) -> Vec<MenuEntry> {
+        let mut out = vec![MenuEntry::Separator];
+        if !self.connections.is_empty() {
+            out.push(MenuEntry::Header("Connections".into()));
+            for c in &self.connections {
+                out.push(MenuEntry::Item {
+                    id: format!("menubar-connection-{}", c.id.as_str()),
+                    label: format!("{} · {}", shortened(&c.name, NAME_LIMIT), c.state.words()),
+                    enabled: true,
+                });
+            }
+        }
+        out.push(MenuEntry::Item {
+            id: "menubar-manager".into(),
+            label: "Connection Manager…".into(),
             enabled: true,
         });
         out
@@ -581,7 +689,15 @@ impl MenuBarState {
             "menubar-machines-more" => return Some(MenuBarAction::MorePressed),
             "menubar-containers-more" => return Some(MenuBarAction::OpenPressed),
             "menubar-updates" => return Some(MenuBarAction::CheckForUpdatesPressed),
+            "menubar-manager" => return Some(MenuBarAction::ManagerPressed),
             _ => {}
+        }
+        if let Some(id) = id.strip_prefix("menubar-connection-") {
+            return self
+                .connections
+                .iter()
+                .find(|c| c.id.as_str() == id)
+                .map(|c| MenuBarAction::ConnectionPressed(c.id.clone()));
         }
         if let Some(rest) = id.strip_prefix("menubar-container-") {
             let (machine, name) = rest.split_once('/')?;
@@ -645,8 +761,19 @@ pub fn shortened(name: &str, limit: usize) -> String {
 #[derive(Hash, PartialEq, Eq, Debug)]
 enum CancelID {
     Load,
+    Connections,
     Count(String),
     Change(String),
+}
+
+/// Reads the saved connections (menubar-S37). A failed read sends nothing: the rows on show stay.
+fn load_connections() -> Effect<MenuBarAction> {
+    Effect::run_with("read the connections", |deps, send| async move {
+        if let Ok(list) = deps.clients.connections.list().await {
+            send.send(MenuBarAction::ConnectionsRead(menu_connections(&list)));
+        }
+    })
+    .cancellable(CancelID::Connections, true)
 }
 
 fn load() -> Vec<Effect<MenuBarAction>> {
@@ -713,12 +840,31 @@ pub fn reduce(state: &mut MenuBarState, action: MenuBarAction) -> Vec<Effect<Men
             if state.machines.is_empty() {
                 state.phase = Phase::Loading;
             }
-            load()
+            let mut effects = load();
+            effects.push(load_connections());
+            effects
+        }
+        ConnectionsRead(rows) => {
+            state.connections = rows;
+            vec![]
+        }
+        ConnectionPressed(id) => {
+            state.outbox.push(HostCommand::OpenConnection(id));
+            state.outbox.push(HostCommand::ClosePanel);
+            vec![]
+        }
+        ManagerPressed => {
+            state.outbox.push(HostCommand::OpenManager);
+            state.outbox.push(HostCommand::ClosePanel);
+            vec![]
         }
         Closed => {
             state.panel_open = false;
             // What the panel was still reading is not wanted any more.
-            let mut gone = vec![Effect::cancel(CancelID::Load)];
+            let mut gone = vec![
+                Effect::cancel(CancelID::Load),
+                Effect::cancel(CancelID::Connections),
+            ];
             gone.extend(
                 state
                     .machines
@@ -1397,6 +1543,95 @@ mod tests {
         s.exhaustivity(Exhaustivity::On);
         assert!(matches!(s.state().phase, Phase::Failed { .. }));
         s.finish();
+    }
+
+    /// The saved connections in the menu (R07-6): remote hosts and clusters with their state, never the Colima machines (they have
+    /// their section), then "Connection Manager…"; a row opens its window.
+    #[test]
+    fn menubar_s37_the_menu_lists_the_saved_connections_and_opens_them() {
+        let mut s = opened("remote");
+        let rows = s.state().connections.clone();
+        assert!(!rows.is_empty(), "the world has saved connections");
+        assert!(rows.len() <= MAX_CONNECTIONS);
+        assert!(rows.iter().all(|r| !r.id.as_str().starts_with("colima/")));
+        let menu = s.state().menu();
+        let at = menu
+            .iter()
+            .position(|e| *e == MenuEntry::Header("Connections".into()))
+            .expect("a Connections header");
+        let first = &rows[0];
+        assert_eq!(
+            menu[at + 1],
+            MenuEntry::Item {
+                id: format!("menubar-connection-{}", first.id.as_str()),
+                label: format!("{} · {}", first.name, first.state.words()),
+                enabled: true,
+            }
+        );
+        assert!(
+            matches!(&menu[at + 1 + rows.len()], MenuEntry::Item { id, label, .. }
+            if id == "menubar-manager" && label == "Connection Manager…")
+        );
+        // A favourite comes first.
+        assert!(rows[0].favourite || rows.iter().all(|r| !r.favourite));
+        let id = format!("menubar-connection-{}", first.id.as_str());
+        let pressed = s.state().action_for(&id).unwrap();
+        assert_eq!(pressed, MenuBarAction::ConnectionPressed(first.id.clone()));
+        s.send(pressed, |s| {
+            s.outbox = vec![
+                HostCommand::OpenConnection(first.id.clone()),
+                HostCommand::ClosePanel,
+            ]
+        });
+        let manager = s.state().action_for("menubar-manager").unwrap();
+        s.send(manager, |s| {
+            s.outbox
+                .extend([HostCommand::OpenManager, HostCommand::ClosePanel])
+        });
+        s.finish();
+    }
+
+    /// With no saved connection the section is only "Connection Manager…"; the order is favourites, then the last used, then the name.
+    #[test]
+    fn menubar_s37_favourites_then_recent_and_the_manager_always() {
+        let s = opened("busy-20");
+        assert!(s.state().connections.is_empty());
+        let menu = s.state().menu();
+        assert!(!menu.contains(&MenuEntry::Header("Connections".into())));
+        assert!(menu
+            .iter()
+            .any(|e| matches!(e, MenuEntry::Item { id, .. } if id == "menubar-manager")));
+        use desk_model::{Connection, ConnectionStatus, DockerEndpoint, Reachability, TargetKind};
+        let status = |name: &str, favourite: bool, used: Option<i64>| {
+            let mut c = Connection::new(
+                name,
+                TargetKind::Docker {
+                    endpoint: DockerEndpoint::Tcp {
+                        url: format!("tcp://{name}:2376"),
+                        tls: None,
+                    },
+                },
+            );
+            c.favourite = favourite;
+            c.last_used = used.map(|s| desk_model::Timestamp::from_timestamp(s, 0).unwrap());
+            ConnectionStatus {
+                connection: c,
+                reachability: Reachability::Connecting,
+                engine_version: None,
+                kube_version: None,
+                containers: None,
+                pods: None,
+                last_seen: None,
+            }
+        };
+        let list: Vec<_> = (0..8)
+            .map(|i| status(&format!("h{i}"), i == 6, Some(i64::from(i) * 10)))
+            .collect();
+        let names: Vec<String> = menu_connections(&list)
+            .into_iter()
+            .map(|r| r.name)
+            .collect();
+        assert_eq!(names, ["h6", "h7", "h5", "h4", "h3"]);
     }
 
     #[test]

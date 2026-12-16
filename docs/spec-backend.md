@@ -117,4 +117,9 @@ Feature: Live clients over the ports
     When a test of that connection answers (the Test button, or the test after Sign in)
     Then the connection list says it is reachable at once, the back-off ends and its lists are read now
     And a test that says the host does not answer makes it unreachable the same way; testing an unsaved connection changes nothing
+
+  Scenario: backend-S21 A machine's state is Colima's answer (R07-4)
+    Given a Colima machine the poller last saw stopped (or running), then started (or stopped) outside the window
+    When the live connection list is read
+    Then the machine reads as `colima list` says now, the same state Overview and Machines show; the poller only adds its counts
 ```

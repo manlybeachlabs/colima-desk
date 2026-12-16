@@ -271,6 +271,8 @@ fn info(
         let app = match other {
             "orbstack" => "OrbStack".to_string(),
             "desktop-linux" => "Docker Desktop".to_string(),
+            // Docker's own context, never read as the machine `default` (R07 old-7).
+            "default" => "Docker's own default context".to_string(),
             o => o.to_string(),
         };
         let (da, db) = (d.clone(), d.clone());
@@ -950,7 +952,7 @@ fn steps_view(
     } else {
         format!("{title} {name}")
     };
-    let elapsed = format::clock(s.create_elapsed);
+    let elapsed = format::clock(s.elapsed_of(name).unwrap_or(s.create_elapsed));
     let cfg_line = s
         .creating_config
         .clone()
@@ -991,7 +993,7 @@ fn steps_view(
                 .child(if s.creating.is_some() {
                     "The first machine takes 1 to 5 minutes. Progress also shows in the menu bar."
                 } else {
-                    "Colima downloads and starts Kubernetes; Colima Desk shows its progress."
+                    "Colima downloads and starts Kubernetes, which can take several minutes on the first turn on; Colima Desk shows each step and the time so far. The other pages stay usable meanwhile."
                 }),
         )
         .children((s.creating.is_some()).then(|| {

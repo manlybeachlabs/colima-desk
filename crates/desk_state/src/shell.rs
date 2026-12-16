@@ -1574,6 +1574,12 @@ pub enum ShellAction {
     NoTargetExplained(Option<DeskError>),
     /// The toast has been on show long enough ([`TOAST_SECONDS`]).
     DismissToast,
+    /// The window follows its connections live (R07-4): every [`REFRESH_EVERY`] the list is read again without a loading state, so the
+    /// head and the picker read what Colima says (a machine started or stopped from the menu bar, Terminal or another window). The
+    /// live window sends it once; a test or a picture leaves it off.
+    Follow,
+    /// One quiet read of the list (from [`ShellAction::Follow`]).
+    Refresh,
     /// An item of the Help menu: a link opens in the browser, Show Logs shows the log folder, Copy Diagnostics reads the versions.
     HelpTapped(crate::help::HelpItem),
     /// Copy Diagnostics read the versions: the text to copy.
@@ -1583,6 +1589,9 @@ pub enum ShellAction {
 /// How long a toast stays, in seconds (shell-S19).
 pub const TOAST_SECONDS: u64 = 3;
 
+/// How often the window reads its connections again while it follows them (R07-4).
+pub const REFRESH_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
+
 #[derive(Hash, PartialEq, Eq, Debug)]
 enum CancelID {
     Targets,
@@ -1591,6 +1600,7 @@ enum CancelID {
     Toast,
     Navigation,
     Tests,
+    Follow,
 }
 
 pub fn reducer() -> impl Reducer<State = ShellState, Action = ShellAction> {
@@ -1963,6 +1973,24 @@ fn logic(state: &mut ShellState, action: ShellAction) -> Effect<ShellAction> {
         ShellAction::NoTargetExplained(answer) => {
             state.colima_check = Some(answer);
             Effect::none()
+        }
+        ShellAction::Follow => {
+            Effect::run_with("follow the connections", |deps, send| async move {
+                loop {
+                    deps.clock.sleep(REFRESH_EVERY).await;
+                    send.send(ShellAction::Refresh);
+                }
+            })
+            .background()
+            .cancellable(CancelID::Follow, true)
+        }
+        // A read already under way is enough; a failed quiet read keeps what is on show.
+        ShellAction::Refresh => {
+            if matches!(state.load, TargetsLoad::Loading) {
+                Effect::none()
+            } else {
+                load_targets()
+            }
         }
         ShellAction::DismissToast => {
             state.toast = None;

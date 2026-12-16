@@ -571,6 +571,17 @@ impl Connections for LiveConnections {
             if matches!(snapshot.reachability, Reachability::Connecting) {
                 continue;
             }
+            // A Colima machine runs or not as Colima says (`colima list`, read just now, what Overview and Machines show); the poller's
+            // reading may be older (a start or stop made outside the window, a back-off), so it never overrides that (R07-4).
+            if matches!(
+                status.connection.kind,
+                desk_model::TargetKind::Colima { .. }
+            ) {
+                if status.reachability.is_reachable() && snapshot.reachability.is_reachable() {
+                    status.containers = Some(snapshot.containers.len() as u32);
+                }
+                continue;
+            }
             status.reachability = snapshot.reachability.clone();
             if snapshot.last_seen.is_some() {
                 status.last_seen = snapshot.last_seen;

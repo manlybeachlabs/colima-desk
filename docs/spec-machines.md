@@ -209,12 +209,17 @@ Feature: Machines page
     And Turn On closes the sheet and the detail shows "Restarting default to turn on Kubernetes" with the real steps, the bar while
       Kubernetes downloads, Colima's latest line and "Colima downloads and starts Kubernetes; Colima Desk shows its progress."
     And the row reads "Restarting machine…", "Getting Kubernetes…" or "Downloading 42 MB" with the time
+    And the time counts up every second in the row and beside the running step for as long as it runs, also when Colima prints no
+      progress for minutes (the first download), and the note says it can take several minutes; the progress stays on the machine
+      (its row and detail), never a bar over the other pages, which stay usable (R07 old-2)
 
   Scenario: machines-S35 docker commands go to another app (owner review T9)
     Given a machine starts or restarts while docker commands go to OrbStack, Docker Desktop or another app
     Then the banner says "default is running. docker commands in Terminal still go to OrbStack." with Not now and Use default (never "Keep current")
     And Not now is remembered for that machine (a restart or the next launch does not ask again; Settings and the toolbar can still switch)
     And it never shows when the machine is already docker's target
+    And it never shows while there is only one Colima machine: there is nothing to choose (owner review R07 old-7, where docker's
+      own `default` context after a restart read "default is running … still go to default")
 
   Scenario: machines-S36 Linux without Colima hides the Colima group
     Given Linux where `colima` is not installed (the machine list fails with "Colima is not installed")

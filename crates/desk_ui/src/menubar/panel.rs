@@ -13,8 +13,8 @@ use castle_kit::{
 use castle_tokens::{color, color::Tone, metrics, Radius, TextStyle};
 use desk_model::{DeskClients, MachineStatus};
 use desk_state::menubar::{
-    reduce, shortened, ContainerEntry, HostCommand, IconState, MachineRow, MenuBarAction,
-    MenuBarState, Phase, NAME_LIMIT,
+    reduce, shortened, ConnectionState, ContainerEntry, HostCommand, IconState, MachineRow,
+    MenuBarAction, MenuBarState, Phase, NAME_LIMIT,
 };
 use gpui::{
     div, prelude::*, px, App, ClickEvent, Context, FocusHandle, Focusable, IntoElement,
@@ -51,6 +51,11 @@ pub fn content_height(state: &MenuBarState) -> f32 {
     for section in &sections {
         h += LABEL;
         h += ROW * (section.entries.len().max(1) + usize::from(section.more > 0)) as f32;
+    }
+    // The Connections section (menubar-S37): its label and rows when there are saved connections, then Connection Manager….
+    h += SEPARATOR + ROW;
+    if !state.connections.is_empty() {
+        h += LABEL + ROW * state.connections.len() as f32;
     }
     h += SEPARATOR + ROW * 3.0;
     if state.update_line.is_some() {
@@ -186,6 +191,56 @@ fn tone(icon: IconState) -> Tone {
         IconState::Stopped => Tone::Gray,
         IconState::Error => Tone::Red,
     }
+}
+
+fn connection_tone(state: ConnectionState) -> Tone {
+    match state {
+        ConnectionState::Connected => Tone::Green,
+        ConnectionState::Checking => Tone::Gray,
+        ConnectionState::NotAnswering | ConnectionState::SignInNeeded => Tone::Orange,
+    }
+}
+
+/// A saved connection's row: the state dot, the name and the state in words; a press opens its window (menubar-S37).
+fn connection_row(
+    c: &desk_state::menubar::ConnectionRow,
+    theme: &castle_kit::Theme,
+    cx: &mut Context<PanelView>,
+) -> impl IntoElement {
+    let id = format!("menubar.connection.{}", c.id.as_str());
+    let word = c.state.words();
+    div()
+        .id(SharedString::from(id.clone()))
+        .h(px(32.0))
+        .px(px(metrics::S8))
+        .flex()
+        .items_center()
+        .gap(px(metrics::S8))
+        .rounded(px(metrics::RADIUS_CONTROL))
+        .hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
+        .cursor_pointer()
+        .child(castle_kit::status_dot(connection_tone(c.state), 8.0, theme))
+        .child(
+            text_style(div(), TextStyle::Body)
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_color(theme.color(&color::TEXT))
+                .child(shortened(&c.name, NAME_LIMIT)),
+        )
+        .child(
+            text_style(div(), TextStyle::Caption)
+                .flex_none()
+                .text_color(theme.color(&color::TEXT3))
+                .child(word),
+        )
+        .on_click(
+            cx.listener(PanelView::press(MenuBarAction::ConnectionPressed(
+                c.id.clone(),
+            ))),
+        )
+        .test_id(id)
+        .text(format!("{} · {word}", c.name))
 }
 
 fn machine_tone(status: MachineStatus) -> Tone {
@@ -365,6 +420,22 @@ impl Render for PanelView {
                 cx,
             ));
         }
+        // The saved connections (menubar-S37): each opens its window; Connection Manager… reaches the rest.
+        body = body.child(separator());
+        if !state.connections.is_empty() {
+            let mut block = div().flex().flex_col().child(section_label("Connections"));
+            for c in &state.connections {
+                block = block.child(connection_row(c, &theme, cx));
+            }
+            body = body.child(block.test_id("menubar.connections"));
+        }
+        body = body.child(row(
+            "menubar.manager",
+            "server",
+            "Connection Manager…",
+            MenuBarAction::ManagerPressed,
+            cx,
+        ));
         body = body.child(separator());
         body = body.child(row(
             "menubar.updates",
