@@ -1563,6 +1563,21 @@ fn machines_s134_the_docker_banner_names_the_other_target_until_not_now() {
     close(&mut store);
 }
 
+/// R07 old-7: with one Colima machine there is nothing to choose, so docker's own `default` context (as after a restart) or another
+/// app never brings the "still go to …" question.
+#[test]
+fn machines_s35_one_machine_is_never_asked_which_docker_to_keep() {
+    let (mut store, _, _, _) = opened("busy-200");
+    assert_eq!(store.state().machines.len(), 1);
+    for other in ["default", "orbstack", "desktop-linux"] {
+        store.send(Action::DockerTargetLoaded(Some(other.into())), |s| {
+            s.docker_target = Some(other.into())
+        });
+        assert_eq!(store.state().docker_elsewhere("default"), None, "{other}");
+    }
+    close(&mut store);
+}
+
 #[test]
 fn machines_s135_a_newer_toast_replaces_the_older_and_restarts_the_timer() {
     let (mut store, clients, _, _) = opened("busy-20");

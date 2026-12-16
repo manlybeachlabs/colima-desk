@@ -93,6 +93,7 @@ Folders: Sources/FeatureMachines/List Sources/FeatureMachines/Detail Tests/Featu
 | machines-S21 | A create shows its steps | P1 | `machines_s21_*` |
 | machines-S30 | Stats | P1 | `machines_s30_*` |
 | machines-S34 | Kubernetes notice | P1 | `machines_s34_*` |
+| machines-S35 | One machine is never asked which docker to keep (R07 old-7) | P0 | `machines_s35_*` |
 | machines-S36 | Linux without Colima | P1 | `machines_s36_*` |
 | machines-S37 | Context menu | P1 | `machines_s37_*` |
 | machines-S151 | Edit… on a failed create reopens the sheet with what was typed; Dismiss takes the row away | P1 | `machines_s151_edit_on_a_failed_create_reopens_the_sheet_with_what_was_typed_and_dismiss_takes_the_row_away` |

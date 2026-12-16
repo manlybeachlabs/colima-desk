@@ -19,6 +19,26 @@ pub fn stays_after_last_window(tray: Availability) -> bool {
     tray == Availability::Available
 }
 
+/// What the app does when it is asked to come forward (ia-S71: the Dock icon pressed on the Mac, a second launch or the desktop file
+/// on Linux).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reopen {
+    /// A connection's window is open: it comes forward.
+    Main,
+    /// Only the Connection Manager is open: it comes forward.
+    Manager,
+    /// No window is open: the start's own choice, the Connection Manager or the last connection's window (ia-S38).
+    Start,
+}
+
+pub fn reopen_choice(main_open: bool, manager_open: bool) -> Reopen {
+    match (main_open, manager_open) {
+        (true, _) => Reopen::Main,
+        (false, true) => Reopen::Manager,
+        (false, false) => Reopen::Start,
+    }
+}
+
 pub struct Ctl {
     /// What a new main window starts with; the page and target of a later window are the ones asked for. The demo app replaces it
     /// when another scenario is chosen ([`Ctl::replace_world`]).
@@ -313,6 +333,20 @@ impl Ctl {
         }
     }
 
+    /// The app was asked to come forward with no page named (ia-S71): the Dock icon, a second launch, the desktop file. An open window
+    /// comes forward; with none, the start's choice opens (the Connection Manager, or the last connection's window).
+    pub fn reopen(self: &Rc<Self>, cx: &mut App) {
+        let (main, manager) = (
+            self.main_window(cx).is_some(),
+            self.manager_window(cx).is_some(),
+        );
+        match reopen_choice(main, manager) {
+            Reopen::Main => self.open_main(None, cx),
+            Reopen::Manager => self.open_manager(cx),
+            Reopen::Start => self.start(false, cx),
+        }
+    }
+
     /// Check for Updates…: Settings > General > Updates, with the check started (the Rust updater is the page's own: it shows the
     /// answer in the same card the button does).
     pub fn check_for_updates(self: &Rc<Self>, cx: &mut App) {
@@ -464,6 +498,10 @@ impl Ctl {
                 }
             }
             HostCommand::ClosePanel => {}
+            HostCommand::OpenConnection(id) => {
+                self.open_connection(ConnId::of_target(&id), None, cx)
+            }
+            HostCommand::OpenManager => self.open_manager(cx),
         }
     }
 
@@ -650,6 +688,15 @@ mod tests {
         let mac = |s: &'static str| command_for(&gpui::Keystroke::parse(s).unwrap(), Platform::Mac);
         assert_eq!(mac("cmd-shift-1"), Some(Command::OpenManager));
         assert_eq!(mac("cmd-shift-k"), Some(Command::OpenManager));
+    }
+
+    /// ia-S71: the Dock icon (the Mac) or a second launch (Linux) with every window closed opens the start's window, never nothing.
+    #[test]
+    fn case_ia_55_coming_forward_with_no_window_opens_the_start_window() {
+        assert_eq!(reopen_choice(false, false), Reopen::Start);
+        assert_eq!(reopen_choice(false, true), Reopen::Manager);
+        assert_eq!(reopen_choice(true, true), Reopen::Main);
+        assert_eq!(reopen_choice(true, false), Reopen::Main);
     }
 
     #[test]

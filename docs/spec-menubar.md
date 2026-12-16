@@ -3,7 +3,7 @@
 A small menu in the menu bar that opens the app and shows what runs. A status icon with four states; the menu (T9, in this order): the header,
 Open Colima Desk (⌘O), the Containers section (the running containers of the running machines), the Kubernetes line, the Machines section
 (a submenu per machine), Help ▸, Check for Updates…, Settings… (⌘,), Quit Colima Desk (⌘Q). The Dock icon shows only while a window is open. Ids `menubar-S01`
-to `S36`. Only Colima's own state shows: no other Docker app's name or context anywhere (T8).
+to `S37`. Only Colima's own state shows: no other Docker app's name or context anywhere (T8).
 
 ```gherkin
 Feature: The status icon
@@ -110,6 +110,17 @@ Feature: Opening and leaving
       a stop that fails or takes longer than a minute shows its sentence with Quit Anyway and Cancel, as menubar-S17
     And while a machine is starting or stopping the question is asked whatever the choice (quitting could leave it half done)
     And "Ask every time" (the default) asks as menubar-S17
+
+Feature: Saved connections in the menu (owner review R07-6)
+
+  Scenario: menubar-S37 The menu lists the saved connections and opens them
+    Given saved connections that are not Colima machines (remote Docker hosts, local engines, Kubernetes clusters)
+    When the menu (the Mac's menu bar item, the Linux tray menu or its panel) opens
+    Then after the Containers section a "Connections" section lists at most five of them, favourites first, then the one used last,
+      then by name, each "prod-1 · Connected" (Checking…, Not answering, Sign in needed; the panel draws the state dot)
+    And "Connection Manager…" ends the section, also when there is no saved connection, and opens the Connection Manager
+    When the person chooses a connection
+    Then its window opens, or comes forward when it is open; the Colima machines stay in the Machines section only
 
   Scenario: menubar-S18 Quit with nothing running does not ask
     Given no machine runs

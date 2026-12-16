@@ -831,11 +831,14 @@ impl MachinesState {
             format!("colima-{name}")
         }
     }
-    /// S35: the machine runs while docker commands go to another app, and Not now was not pressed for it.
+    /// S35: the machine runs while docker commands go to another app, and Not now was not pressed for it. With only one Colima
+    /// machine there is no choice to make, so it never asks (owner review R07 old-7: after a restart docker's own `default` context
+    /// read as "default is running … still go to default", a question with one machine).
     pub fn docker_elsewhere(&self, name: &str) -> Option<&str> {
         let target = self.docker_target.as_deref()?;
         let m = self.machine(name)?;
-        (m.status == MachineStatus::Running
+        (self.machines.len() > 1
+            && m.status == MachineStatus::Running
             && target != Self::docker_context_of(name)
             && !self.docker_dismissed.iter().any(|n| n == name))
         .then_some(target)

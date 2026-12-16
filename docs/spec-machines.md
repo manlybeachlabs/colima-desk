@@ -215,6 +215,8 @@ Feature: Machines page
     Then the banner says "default is running. docker commands in Terminal still go to OrbStack." with Not now and Use default (never "Keep current")
     And Not now is remembered for that machine (a restart or the next launch does not ask again; Settings and the toolbar can still switch)
     And it never shows when the machine is already docker's target
+    And it never shows while there is only one Colima machine: there is nothing to choose (owner review R07 old-7, where docker's
+      own `default` context after a restart read "default is running … still go to default")
 
   Scenario: machines-S36 Linux without Colima hides the Colima group
     Given Linux where `colima` is not installed (the machine list fails with "Colima is not installed")

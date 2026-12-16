@@ -341,6 +341,10 @@ impl Shell {
             ),
             _ => this.dispatch_root(RootAction::OnAppear, cx),
         }
+        // The live window follows its connections (R07-4); a picture's state stays as it was drawn.
+        if this.env.state.is_none() {
+            this.dispatch(ShellAction::Follow, cx);
+        }
         this
     }
 
@@ -730,6 +734,7 @@ impl Shell {
     /// One line in the app's log for each background job that ended (done or failed), once.
     fn log_ended_jobs(&mut self, cx: &mut Context<Self>) {
         use desk_state::JobPhase;
+        let mut machine_ended = false;
         for job in self.jobs.state().jobs {
             let line = match &job.phase {
                 JobPhase::Running => continue,
@@ -738,7 +743,12 @@ impl Shell {
             };
             if self.logged.insert(job.id) {
                 crate::applog::log(cx, &line);
+                machine_ended |= job.page() == desk_state::JobPage::Machines;
             }
+        }
+        // A machine job ended (created, edited, Kubernetes on or off): the head and the picker read the new state at once (R07-4).
+        if machine_ended && self.env.state.is_none() {
+            self.dispatch(ShellAction::Refresh, cx);
         }
     }
 
