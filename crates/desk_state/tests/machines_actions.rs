@@ -1087,8 +1087,14 @@ fn machines_s116_saving_an_edit_closes_the_sheet_at_once_and_the_job_ends_in_a_t
     store.send(presented(SheetAction::SaveTapped), |_| {});
     let applied = store.state().sheet.as_ref().unwrap().config.clone();
     store.receive(
-        presented(SheetAction::Delegate(SheetDelegate::ApplyEdit(applied))),
-        |s| s.sheet = Presents::none(),
+        presented(SheetAction::Delegate(SheetDelegate::ApplyEdit(
+            applied.clone(),
+        ))),
+        |s| {
+            s.sheet = Presents::none();
+            // The edit's job starts its clock at once (R07 old-2).
+            s.applying = Some((applied.name.clone(), 0));
+        },
     );
     assert!(
         !store.state().sheet.is_presented(),
@@ -1118,8 +1124,14 @@ fn machines_s117_a_failed_edit_is_a_row_with_the_reason_retry_and_edit() {
     store.send(presented(SheetAction::SaveTapped), |_| {});
     let applied = store.state().sheet.as_ref().unwrap().config.clone();
     store.receive(
-        presented(SheetAction::Delegate(SheetDelegate::ApplyEdit(applied))),
-        |s| s.sheet = Presents::none(),
+        presented(SheetAction::Delegate(SheetDelegate::ApplyEdit(
+            applied.clone(),
+        ))),
+        |s| {
+            s.sheet = Presents::none();
+            // The edit's job starts its clock at once (R07 old-2).
+            s.applying = Some((applied.name.clone(), 0));
+        },
     );
     settle(&mut store);
     let rows = store.state().job_rows();
@@ -1155,8 +1167,13 @@ fn machines_s119_kubernetes_in_the_sheet_of_a_running_machine_asks_then_the_page
     let config = store.state().sheet.as_ref().unwrap().config.clone();
     assert!(config.kubernetes);
     store.receive(
-        presented(SheetAction::Delegate(SheetDelegate::ApplyEdit(config))),
-        |s| s.sheet = Presents::none(),
+        presented(SheetAction::Delegate(SheetDelegate::ApplyEdit(
+            config.clone(),
+        ))),
+        |s| {
+            s.sheet = Presents::none();
+            s.applying = Some((config.name.clone(), 0));
+        },
     );
     // The page started the edit in the jobs store and the sheet is gone at once.
     settle(&mut store);
