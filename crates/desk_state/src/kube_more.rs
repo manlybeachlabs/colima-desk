@@ -13,6 +13,13 @@ use desk_model::{
 };
 use std::time::Duration;
 
+/// The toast once the shell's terminal window is open: Terminal is the Mac's app; elsewhere it is the person's terminal program.
+pub const SHELL_OPENED: &str = if cfg!(target_os = "macos") {
+    "Opened a shell in Terminal"
+} else {
+    "Opened a shell in a terminal window"
+};
+
 /// A pending pod older than this is failing (S05, S25).
 pub const PENDING_TOO_LONG: i64 = 5 * 60;
 /// The Pods page reads the cluster again this often while it shows (S06).
@@ -978,7 +985,7 @@ pub fn reduce(state: &mut KubeState, action: MoreAction) -> Effect<KubeAction> {
                 send.send(KubeAction::More(M::ShellOpened(result)));
             })
         }
-        M::ShellOpened(Ok(_)) => toast(state, "Opened a shell in Terminal"),
+        M::ShellOpened(Ok(_)) => toast(state, SHELL_OPENED),
         M::ShellOpened(Err(e)) => {
             let words = if e.message.contains("No terminal program") {
                 format!(

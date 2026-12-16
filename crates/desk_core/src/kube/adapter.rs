@@ -142,6 +142,36 @@ impl KubeAdapter {
             .cloned()
     }
 
+    /// The line for `sh` that Open Shell in Terminal runs, and the environment it gets: `kubectl ... exec -it POD -n NS [-c C] -- sh -c
+    /// '<bash or sh>'`, every word quoted for `sh` (a kubeconfig path or a pod name with a space stays one word).
+    pub async fn shell_line(
+        &self,
+        target: &TargetId,
+        namespace: &str,
+        pod: &str,
+        container: Option<&str>,
+    ) -> DeskResult<(String, BTreeMap<String, String>)> {
+        let kube = KubeTarget::from_id(target)?;
+        let mut extra: Vec<String> = vec![
+            "exec".into(),
+            "-it".into(),
+            pod.into(),
+            "-n".into(),
+            namespace.into(),
+        ];
+        if let Some(c) = container {
+            extra.extend(["-c".into(), c.into()]);
+        }
+        extra.extend(["--".into(), "sh".into(), "-c".into(), SHELL_COMMAND.into()]);
+        let spec = self.inner.prepare_with(&kube, extra, false).await?;
+        let line = std::iter::once(spec.program.display().to_string())
+            .chain(spec.args.iter().cloned())
+            .map(|a| shell_quote(&a))
+            .collect::<Vec<_>>()
+            .join(" ");
+        Ok((line, spec.env))
+    }
+
     /// The program and arguments a call would run (for tests and logs of the app): resolves the target and the kubectl.
     pub async fn command_line(
         &self,
@@ -725,9 +755,16 @@ impl Kube for KubeAdapter {
         {
             return Err(classify(&output.stderr, &kube));
         }
+        // kubectl's own note on a pod of several containers is not the command's output.
+        let stderr = output
+            .stderr
+            .lines()
+            .filter(|l| !l.starts_with("Defaulted container"))
+            .collect::<Vec<_>>()
+            .join("\n");
         Ok(ExecOutput {
             stdout: output.stdout,
-            stderr: output.stderr,
+            stderr,
             code,
         })
     }
@@ -739,25 +776,8 @@ impl Kube for KubeAdapter {
         pod: &str,
         container: Option<&str>,
     ) -> DeskResult<String> {
-        let kube = KubeTarget::from_id(target)?;
-        let mut extra: Vec<String> = vec![
-            "exec".into(),
-            "-it".into(),
-            pod.into(),
-            "-n".into(),
-            namespace.into(),
-        ];
-        if let Some(c) = container {
-            extra.extend(["-c".into(), c.into()]);
-        }
-        extra.extend(["--".into(), "sh".into(), "-c".into(), SHELL_COMMAND.into()]);
-        let spec = self.inner.prepare_with(&kube, extra, false).await?;
-        let line = std::iter::once(spec.program.display().to_string())
-            .chain(spec.args.iter().cloned())
-            .map(|a| shell_quote(&a))
-            .collect::<Vec<_>>()
-            .join(" ");
-        crate::install::open_in_terminal(&line, &spec.env)?;
+        let (line, env) = self.shell_line(target, namespace, pod, container).await?;
+        crate::install::open_in_terminal(&line, &env)?;
         Ok(line)
     }
 

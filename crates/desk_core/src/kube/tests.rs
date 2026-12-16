@@ -65,6 +65,8 @@ fn write_kubeconfig(path: &Path, current: &str, contexts: &[&str]) {
 const SH_FAKE: &str = r#"#!/bin/sh
 # A tiny kubectl for tests: checks --kubeconfig/--context against the file, answers from $FAKE_GOLDEN, records calls in $FAKE_LOG.
 echo "$*" >> "${FAKE_LOG:-/dev/null}"
+# Every argument in brackets, so a test sees exactly how the words were split.
+[ -n "${FAKE_ARGV:-}" ] && { for a in "$@"; do printf '[%s]' "$a"; done; echo; } >> "$FAKE_ARGV"
 echo "PATH=$PATH" >> "${FAKE_LOG:-/dev/null}.env"
 kc=""; ctx=""; ns="default"; follow=""; previous=""; tail=""
 pos=""
@@ -82,6 +84,8 @@ while [ $# -gt 0 ]; do
     *) pos="$pos $1"; shift;;
   esac
 done
+# `exec POD -- CMD...`: with FAKE_EXEC_RUN the command after `--` runs here, as it would in the container.
+case "$pos" in " exec"*) [ -n "${FAKE_EXEC_RUN:-}" ] && { echo "Defaulted container \"app\" out of: app, sidecar" >&2; exec "$@"; };; esac
 set -- $pos
 verb="$1"
 case "${FAKE_SCENARIO:-ok}" in
@@ -1501,4 +1505,201 @@ fn case_krm_12_a_shell_line_is_quoted_for_sh() {
     assert_eq!(adapter::shell_quote("web-1"), "web-1");
     assert_eq!(adapter::shell_quote("a b"), "'a b'");
     assert_eq!(adapter::shell_quote("it's"), "'it'\\''s'");
+}
+
+impl Lab {
+    /// Each call's arguments, one line per call, every argument in brackets.
+    fn argv(&self) -> Vec<String> {
+        std::fs::read_to_string(self.dir.join("argv.log"))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_string)
+            .collect()
+    }
+
+    fn with_argv(self) -> Self {
+        let log = self.dir.join("argv.log").display().to_string();
+        self.scenario("FAKE_ARGV", &log)
+    }
+}
+
+/// kube-remote-S10: Exec runs `kubectl exec POD -n NS [-c C] -- sh -c '<the line>'`: the line is one argument after the `--`, so spaces,
+/// quotes, pipes and `$` reach the container's `sh` as typed; kubectl's "Defaulted container" note is not output.
+#[test]
+fn case_krm_10_exec_passes_the_command_as_one_word_after_the_separator() {
+    let lab = Lab::new("exec-args")
+        .with_argv()
+        .scenario("FAKE_EXEC_RUN", "1");
+    let kube = lab.adapter();
+    let t = default_target("colima");
+    let line = r#"echo "a  b" 'c d' | tr a-z A-Z; echo $((1+2))"#;
+    let out = block_on(kube.exec_command(&t, "shop", "web-1", Some("nginx"), line)).unwrap();
+    assert_eq!(out.code, 0);
+    assert_eq!(
+        out.stdout.trim_end(),
+        "A  B C D\n3",
+        "the container's sh read the line whole"
+    );
+    assert_eq!(out.stderr, "", "kubectl's note is not the command's");
+    assert_eq!(
+        lab.argv()[0],
+        format!("[--context][colima][exec][web-1][-n][shop][-c][nginx][--][sh][-c][{line}]")
+    );
+    // No container picked: kubectl chooses (no -c).
+    let out = block_on(kube.exec_command(&t, "shop", "web-1", None, "exit 3")).unwrap();
+    assert_eq!(out.code, 3, "the command's own status");
+    assert_eq!(
+        lab.argv()[1],
+        "[--context][colima][exec][web-1][-n][shop][--][sh][-c][exit 3]"
+    );
+}
+
+/// kube-remote-S11: Open Shell in Terminal runs one line in `sh`: run here, the fake kubectl gets exactly the words of an interactive
+/// exec (`-it`, the container, the `--`, bash or sh), a kubeconfig path with a space kept whole.
+#[test]
+fn case_krm_11_open_shell_line_splits_into_the_exact_kubectl_words() {
+    let lab = Lab::new("shell-line").with_argv();
+    let spaced = lab.dir.join("my configs");
+    std::fs::create_dir_all(&spaced).unwrap();
+    let config = spaced.join("team config.yaml");
+    write_kubeconfig(&config, "dev", &["dev"]);
+    let kube = lab.adapter();
+    let file = config.display().to_string();
+    let t = TargetId::kube(&file, "dev");
+    let (line, env) = block_on(kube.shell_line(&t, "shop", "web-1", Some("side car"))).unwrap();
+    assert!(line.contains(&adapter::shell_quote(&file)), "{line}");
+    // The line, as Terminal's sh reads it.
+    let status = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(&line)
+        .env_clear()
+        .envs(&env)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let argv = lab.argv();
+    assert_eq!(
+        argv[0],
+        format!(
+            "[--kubeconfig][{file}][--context][dev][exec][-it][web-1][-n][shop][-c][side car][--][sh][-c][{}]",
+            adapter::SHELL_COMMAND
+        )
+    );
+}
+
+/// kube-remote-S11: the terminal is opened the Mac way (Terminal through `open -a`, AppleScript should that fail) or the Linux way
+/// ($TERMINAL, then x-terminal-emulator, GNOME Terminal, Konsole... that are installed), always on `sh <script>`.
+#[test]
+fn case_krm_11_terminal_launchers_per_system() {
+    use crate::install::exec::terminal_launchers;
+    let script = "/tmp/x y/shell.sh";
+    let mac = terminal_launchers("macos", script, None, |_| true);
+    assert_eq!(
+        mac[0],
+        (
+            "open".to_string(),
+            vec!["-a".to_string(), "Terminal".into(), script.into()]
+        )
+    );
+    assert_eq!(mac[1].0, "osascript");
+    assert_eq!(
+        mac[1].1,
+        [
+            "-e",
+            "tell application \"Terminal\"",
+            "-e",
+            "activate",
+            "-e",
+            "do script \"sh '/tmp/x y/shell.sh'\"",
+            "-e",
+            "end tell"
+        ]
+    );
+    let only = |have: &'static [&'static str]| move |n: &str| have.contains(&n);
+    let linux = terminal_launchers("linux", script, None, only(&["konsole", "gnome-terminal"]));
+    assert_eq!(
+        linux,
+        vec![
+            (
+                "gnome-terminal".to_string(),
+                vec!["--".to_string(), "sh".into(), script.into()]
+            ),
+            (
+                "konsole".to_string(),
+                vec!["-e".to_string(), "sh".into(), script.into()]
+            ),
+        ],
+        "in the order of preference, only those installed"
+    );
+    let first = terminal_launchers(
+        "linux",
+        script,
+        None,
+        only(&["x-terminal-emulator", "xterm"]),
+    );
+    assert_eq!(first[0].0, "x-terminal-emulator");
+    assert_eq!(first[0].1, ["-e", "sh", script]);
+    let chosen = terminal_launchers(
+        "linux",
+        script,
+        Some("wezterm"),
+        only(&["wezterm", "xterm"]),
+    );
+    assert_eq!(
+        chosen[0],
+        (
+            "wezterm".to_string(),
+            vec!["-e".to_string(), "sh".into(), script.into()]
+        )
+    );
+    assert!(terminal_launchers("linux", script, None, |_| false).is_empty());
+}
+
+/// kube-remote-S09: a follow is `kubectl logs -f` of the chosen container; dropping the stream stops it (no kubectl left), and a
+/// container picked by its name is passed whole.
+#[test]
+fn case_krm_09_logs_follow_args_and_stop() {
+    let lab = Lab::new("logs-args").with_argv();
+    let stream = block_on(lab.adapter().logs().pod(
+        &default_target("colima"),
+        "shop",
+        "web-1",
+        Some("side car"),
+        Some(500),
+        false,
+    ))
+    .unwrap();
+    block_on(stream.recv()).unwrap().unwrap();
+    assert_eq!(
+        lab.argv()[0],
+        "[--context][colima][logs][-f][--timestamps][-n][shop][--tail=500][web-1][-c][side car]"
+    );
+    wait_for("the following kubectl", || !sleepers(&lab.tag).is_empty());
+    let ours = sleepers(&lab.tag);
+    drop(stream);
+    wait_for("kubectl to end after the follow stopped", || {
+        ours.iter().all(|pid| !process_alive(*pid))
+    });
+}
+
+/// kube-remote-S13: a pod's port forward is `kubectl port-forward -n NS pod/NAME LOCAL:REMOTE` on this computer (never through
+/// `colima ssh`), and Stop ends that kubectl.
+#[test]
+fn case_krm_13_pod_port_forward_args_and_stop() {
+    let lab = Lab::new("forward-args").with_argv();
+    let kube = lab.adapter();
+    let t = default_target("colima");
+    let f = block_on(kube.port_forward(&t, "shop", "pod/web-1", 8080, Some(18093))).unwrap();
+    assert_eq!(
+        lab.argv()[0],
+        "[--context][colima][port-forward][-n][shop][pod/web-1][18093:8080]"
+    );
+    let ours = sleepers(&lab.tag);
+    assert!(!ours.is_empty());
+    block_on(kube.stop_port_forward(&f.id)).unwrap();
+    wait_for("the forward's kubectl to end", || {
+        ours.iter().all(|pid| !process_alive(*pid))
+    });
 }

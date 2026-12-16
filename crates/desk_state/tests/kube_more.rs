@@ -265,10 +265,7 @@ fn case_krm_12_exec_runs_one_command_and_keeps_its_output() {
     assert!(out.stderr.contains("not found"));
     // A shell in the system terminal: the fake world opens nothing and says what it would run.
     more(&mut s, MoreAction::OpenShellTapped);
-    assert_eq!(
-        s.state().toast.as_deref(),
-        Some("Opened a shell in Terminal")
-    );
+    assert_eq!(s.state().toast.as_deref(), Some(SHELL_OPENED));
     done(s);
 }
 
@@ -717,5 +714,47 @@ fn case_krm_05b_one_failing_count_for_badge_page_and_overview() {
     assert!(!is_failing(&with("Pending", 0, 299), now));
     assert!(is_failing(&with("Pending", 0, 301), now));
     assert!(!is_failing(&with("Succeeded", 0, 301), now));
+    done(s);
+}
+
+/// kube-remote-S01, S06 on the other kinds: a quiet read that brings the same lists changes only the clock, so the page keeps its rows
+/// (the revision stays); every kind page has a search, Services too.
+#[test]
+fn case_krm_06b_a_quiet_read_of_the_same_lists_keeps_the_rows_and_every_kind_searches() {
+    for section in [
+        Section::Workloads,
+        Section::Ingresses,
+        Section::ConfigMaps,
+        Section::Secrets,
+        Section::Nodes,
+        Section::Events,
+    ] {
+        let mut s = page(section);
+        let before = s.state().more.revision;
+        assert!(before > 0, "{section:?} read");
+        let ids = s.state().resource_ids();
+        assert!(!ids.is_empty(), "{section:?} lists something");
+        send(&mut s, KubeAction::ReloadQuietly);
+        assert_eq!(
+            s.state().more.revision,
+            before,
+            "{section:?}: the same lists"
+        );
+        assert_eq!(s.state().resource_ids(), ids);
+        // The search narrows the list to rows that have the words.
+        more(&mut s, MoreAction::SetFilter("zz-no-such-thing".into()));
+        assert!(s.state().resource_ids().is_empty(), "{section:?} search");
+        done(s);
+    }
+    let mut s = page(Section::Services);
+    let all = s.state().visible_services().len();
+    assert!(all > 1);
+    let first = s.state().visible_services()[0].name.clone();
+    more(&mut s, MoreAction::SetFilter(first.clone()));
+    let found = s.state().visible_services();
+    assert!(!found.is_empty() && found.len() < all);
+    assert!(found
+        .iter()
+        .all(|v| v.name.contains(&first) || v.namespace.contains(&first)));
     done(s);
 }
