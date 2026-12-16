@@ -2308,7 +2308,9 @@ pub fn reachability_words(t: &ConnectionStatus) -> String {
             _ => "Connected".to_string(),
         },
         Reachability::Unreachable { error, .. } => {
-            if TargetGroup::of(&t.connection.kind) == TargetGroup::Machine
+            if desk_model::engine_names::docker_not_answering(error) {
+                desk_model::engine_names::NOT_ANSWERING_NOTE.to_string()
+            } else if TargetGroup::of(&t.connection.kind) == TargetGroup::Machine
                 && error.code != ErrorCode::MachineNotRunning
             {
                 "Error".to_string()
@@ -2358,6 +2360,8 @@ pub fn dot_of(t: &ConnectionStatus) -> DotTone {
         Reachability::Unreachable { error, .. } => {
             if error.code == ErrorCode::MachineNotRunning {
                 DotTone::Gray
+            } else if desk_model::engine_names::docker_not_answering(error) {
+                DotTone::Orange
             } else if TargetGroup::of(&t.connection.kind) == TargetGroup::Machine {
                 DotTone::Red
             } else {

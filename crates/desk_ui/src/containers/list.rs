@@ -257,7 +257,18 @@ impl ContainersView {
                 "containers.engine-starting",
                 &self.state.target_name(),
             ))
-        } else if crate::screens::is_colima_machine(id) && e.code == ErrorCode::MachineNotRunning {
+        } else if crate::screens::is_colima_machine(id)
+            && desk_model::engine_names::docker_not_answering(&e)
+        {
+            // Colima says the machine runs but its Docker refuses (containers-list-S64): plain words, Restart, the path only below.
+            Some(crate::screens::not_answering(
+                "containers.not-answering",
+                &self.state.target_name(),
+                &e.message,
+            ))
+        } else if crate::screens::is_colima_machine(id)
+            && (e.code == ErrorCode::MachineNotRunning || e.code == ErrorCode::DockerUnreachable)
+        {
             Some(crate::screens::stopped(
                 "containers.machine-stopped",
                 &self.state.target_name(),

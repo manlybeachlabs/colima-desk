@@ -884,6 +884,8 @@ pub enum ContainersAction {
     Loaded(Result<Vec<Container>, DeskError>),
     /// The stopped-machine screen's Start: Colima starts the machine this page shows.
     StartEngine,
+    /// The not-answering screen's Restart: the machine runs but its Docker does not answer (containers-list-S64).
+    RestartEngine,
     EngineStartFinished(Result<(), DeskError>),
     Cpu(Vec<ContainerStats>),
     Event(ContainerEvent),
@@ -1128,15 +1130,19 @@ fn page_logic(state: &mut ContainersState, action: ContainersAction) -> Fx {
             Some(t) => vec![load_effect(t)],
             None => vec![],
         },
-        A::StartEngine => match state.target() {
+        A::StartEngine | A::RestartEngine => match state.target() {
             Some(t) if t.as_str().starts_with("colima/") && !state.engine_starting => {
                 state.engine_starting = true;
+                let restart = action == A::RestartEngine;
                 vec![Effect::run_with(
                     "start machine",
                     move |deps, send| async move {
-                        send.send(ContainersAction::EngineStartFinished(
-                            deps.clients.machines.start(&t).await,
-                        ));
+                        let machines = &deps.clients.machines;
+                        send.send(ContainersAction::EngineStartFinished(if restart {
+                            machines.restart(&t).await
+                        } else {
+                            machines.start(&t).await
+                        }));
                     },
                 )]
             }

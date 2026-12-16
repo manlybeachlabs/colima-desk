@@ -332,6 +332,30 @@ pub fn not_running_words(endpoint: &str) -> (String, String) {
     }
 }
 
+/// A Colima machine's Docker that does not answer while its socket is there (r07 H3, spec-containers-list.md containers-list-S64): Colima says
+/// the machine runs, but Docker inside it died or hangs ("connection refused", a timeout). A missing socket is a stopped machine, not
+/// this. Every page (Containers, Images, Volumes, Networks, Overview and the window's head) reads it through this one test.
+pub fn docker_not_answering(error: &crate::DeskError) -> bool {
+    error.code == crate::ErrorCode::DockerUnreachable
+        && !error.message.ends_with("no such file")
+        && error
+            .message
+            .strip_prefix("Cannot reach Docker at ")
+            .and_then(|rest| rest.rsplit_once(": "))
+            .is_some_and(|(path, _)| colima_machine_of_socket(path).is_some())
+}
+
+/// The words of [`docker_not_answering`]: the title, the line under it and the head's short note.
+pub fn not_answering_words(machine: &str) -> (String, String) {
+    (
+        format!("Docker in {machine} is not answering"),
+        format!("{machine} is running, but Docker inside it does not answer. Restart {machine} to start Docker again."),
+    )
+}
+
+/// The head's and picker's short note for [`docker_not_answering`].
+pub const NOT_ANSWERING_NOTE: &str = "Docker not answering";
+
 /// The recovery line of "Cannot reach Docker at <endpoint>": it names what is not running and what to do (`not_running_words` in one
 /// sentence), and says "the machine" only for a Colima socket.
 pub fn unreachable_recovery(endpoint: &str) -> String {
@@ -388,6 +412,34 @@ mod tests {
             None
         );
         assert_eq!(colima_machine_of_socket("/var/run/docker.sock"), None);
+    }
+
+    #[test]
+    fn case_ctrlist_101_a_colima_socket_that_refuses_is_docker_not_answering() {
+        let e = |m: &str| crate::DeskError::new(crate::ErrorCode::DockerUnreachable, m);
+        assert!(docker_not_answering(&e(
+            "Cannot reach Docker at /Users/me/.colima/default/docker.sock: connection refused"
+        )));
+        assert!(docker_not_answering(&e(
+            "Cannot reach Docker at /tmp/dk-x/colima/work/docker.sock: connect timed out"
+        )));
+        // A missing socket is a stopped machine; another engine's socket or a remote host is not a machine at all.
+        assert!(!docker_not_answering(&e(
+            "Cannot reach Docker at /Users/me/.colima/default/docker.sock: no such file"
+        )));
+        assert!(!docker_not_answering(&e(
+            "Cannot reach Docker at /Users/me/.orbstack/run/docker.sock: connection refused"
+        )));
+        assert!(!docker_not_answering(&e(
+            "Cannot reach Docker at tcp://h:2376: connection refused"
+        )));
+        assert!(!docker_not_answering(
+            &crate::DeskError::machine_not_running("default")
+        ));
+        let (title, line) = not_answering_words("default");
+        assert_eq!(title, "Docker in default is not answering");
+        assert!(line.contains("Restart default"), "{line}");
+        assert!(!title.contains('/'), "no socket path in the title");
     }
 
     #[test]

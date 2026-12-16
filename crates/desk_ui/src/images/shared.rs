@@ -865,6 +865,10 @@ pub fn engine_screen(
         screens::starting(format!("{prefix}-engine-starting"), machine)
     } else {
         match engine_kind(error) {
+            // A running machine whose Docker refuses: not answering, with Restart (containers-list-S64).
+            Some(EngineKind::Stopped) if desk_model::engine_names::docker_not_answering(error) => {
+                screens::not_answering(off, machine, &error.message)
+            }
             // A Docker engine that is not a Colima machine: named, with what to do; it has no Start of ours.
             Some(EngineKind::Stopped)
                 if target
@@ -900,6 +904,7 @@ pub fn engine_screen(
     };
     screens::draw(sc, &format!("{prefix}-engine"), window, cx, &|g| match g {
         Go::Start => tap(T::Start),
+        Go::Restart => tap(T::Restart),
         Go::Machines => tap(T::OpenMachines),
         Go::CheckAgain => tap(T::CheckAgain),
         Go::Reload => retry.clone(),

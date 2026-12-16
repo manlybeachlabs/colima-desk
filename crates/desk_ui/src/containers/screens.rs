@@ -144,6 +144,7 @@ impl ContainersView {
                 cx,
             ),
             Go::Start => self.dispatch(ContainersAction::StartEngine, cx),
+            Go::Restart => self.dispatch(ContainersAction::RestartEngine, cx),
             // Install Colima is carried out by `screens::draw`; Switch host is only on the shell's notices.
             Go::Nothing
             | Go::InstallColima

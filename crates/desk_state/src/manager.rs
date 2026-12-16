@@ -72,6 +72,8 @@ pub const PURPOSE: &str = "Containers and Kubernetes, without Docker Desktop";
 /// The empty state's title and line (ia-S34).
 pub const EMPTY_TITLE: &str = "What do you want to do?";
 pub const EMPTY_LINE: &str = "You can change this or add more at any time.";
+/// The row while Colima is first read (containers-list-S65, r07 H4): a slow `colima list` never looks like "no Colima".
+pub const LOOKING: &str = "Looking for Colima…";
 /// What "Use an engine you already have" says when nothing was found (ia-S35).
 pub const NOTHING_FOUND: &str = "No Docker Desktop, OrbStack or Podman found on this computer.";
 
@@ -184,6 +186,12 @@ impl ManagerState {
             computer_name: self.computer_name,
             ..ShellState::default()
         }
+    }
+
+    /// The list is still being read, or it has no Colima yet while Colima's own answer is still out (containers-list-S65): the manager
+    /// shows "Looking for Colima…" in place of the empty chooser.
+    pub fn looking_for_colima(&self) -> bool {
+        matches!(self.load, TargetsLoad::Loading) || (self.colima.is_none() && !self.has_colima())
     }
 
     /// Colima is a saved connection once it is installed or has a machine (ia-S32).
@@ -490,6 +498,7 @@ pub enum ManagerAction {
 #[derive(Hash, PartialEq, Eq, Debug)]
 enum CancelID {
     List,
+    Colima,
     Tests,
 }
 
@@ -498,13 +507,19 @@ pub fn reducer() -> impl Reducer<State = ManagerState, Action = ManagerAction> {
 }
 
 fn load_list() -> Effect<ManagerAction> {
-    Effect::run_with("manager: read the connections", |deps, send| async move {
-        send.send(ManagerAction::Loaded(deps.clients.connections.list().await));
-        send.send(ManagerAction::ColimaRead(
-            deps.clients.machines.list().await.err(),
-        ));
-    })
-    .cancellable(CancelID::List, true)
+    // Side by side (H4): each answer shows as soon as it lands.
+    Effect::merge([
+        Effect::run_with("manager: read the connections", |deps, send| async move {
+            send.send(ManagerAction::Loaded(deps.clients.connections.list().await));
+        })
+        .cancellable(CancelID::List, true),
+        Effect::run_with("manager: read colima", |deps, send| async move {
+            send.send(ManagerAction::ColimaRead(
+                deps.clients.machines.list().await.err(),
+            ));
+        })
+        .cancellable(CancelID::Colima, true),
+    ])
 }
 
 fn save(state: &ManagerState) -> Effect<ManagerAction> {
@@ -705,5 +720,24 @@ fn logic(state: &mut ManagerState, action: ManagerAction) -> Effect<ManagerActio
             Effect::none()
         }
         ManagerAction::Saved(_) | ManagerAction::Delegate(_) => Effect::none(),
+    }
+}
+
+#[cfg(test)]
+mod looking_tests {
+    use super::*;
+
+    /// CASE-CTRLIST-104 (containers-list-S65, r07 H4): while the list or Colima's own answer is out, the manager is looking for Colima,
+    /// not empty; once both answered with nothing, it is the chooser.
+    #[test]
+    fn case_ctrlist_104_the_manager_looks_for_colima_until_it_answers() {
+        let mut s = ManagerState::default();
+        assert!(s.looking_for_colima());
+        s.load = TargetsLoad::Loaded;
+        assert!(s.looking_for_colima(), "Colima's answer is still out");
+        s.colima = Some(Some(DeskError::colima_not_installed()));
+        assert!(!s.looking_for_colima());
+        s.load = TargetsLoad::Loading;
+        assert!(s.looking_for_colima());
     }
 }

@@ -27,6 +27,8 @@ pub enum Go {
     CheckAgain,
     /// Start the machine the screen names.
     Start,
+    /// Restart the machine the screen names (its Docker does not answer, containers-list-S64).
+    Restart,
     /// Open the Machines page.
     Machines,
     /// Install Colima: opens the install page ([`desk_state::shell::COLIMA_INSTALL_URL`]); the seam where a later change runs the
@@ -232,6 +234,20 @@ pub fn not_running(id: impl Into<String>, target: &str) -> Screen {
     Screen {
         primary: Some(("Try Again".into(), Go::Reload)),
         ..Screen::plain(id, "power", &title, &line)
+    }
+}
+
+/// A running Colima machine whose Docker does not answer (containers-list-S64): "Docker in default is not answering", what to do, a
+/// green Restart and a Try Again; the socket path and the system's reason only as the quiet line under them.
+pub fn not_answering(id: impl Into<String>, machine: &str, detail: &str) -> Screen {
+    let (title, line) = desk_model::engine_names::not_answering_words(machine);
+    Screen {
+        warn: true,
+        primary: Some((format!("Restart {machine}"), Go::Restart)),
+        secondary: Some(("Try Again".into(), Go::Reload)),
+        secondary_first: true,
+        foot: Some(detail.to_string()),
+        ..Screen::plain(id, "triangle-alert", &title, &line)
     }
 }
 

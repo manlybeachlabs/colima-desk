@@ -61,6 +61,8 @@ pub const RUNNING_SHOWN: usize = 6;
 pub enum MachineBusy {
     Starting,
     Stopping,
+    /// Restart: the machine runs but its Docker does not answer (containers-list-S64).
+    Restarting,
 }
 
 /// One count of the counts row; each opens its page (ia-S47, S53).
@@ -208,7 +210,7 @@ impl MigrateFound {
 }
 
 pub const REVIEW_AND_COPY: &str = "Review and copy…";
-pub const USE_FOR_DOCKER: &str = "Use for docker command";
+pub const USE_FOR_DOCKER: &str = "Use for docker commands";
 pub const NO_RUNNING: &str = "No container is running.";
 pub const RUNNING_TITLE: &str = "Running containers";
 
@@ -220,6 +222,10 @@ pub struct OverviewState {
     /// The connection as the list says it (reachability, versions).
     pub status: Option<ConnectionStatus>,
     pub machine: Option<Machine>,
+    /// Colima's list was read (the machine is known, or known to be missing): until then the head says "Reading <machine>…" (H4).
+    pub machine_read: bool,
+    /// The machine runs but its Docker does not answer (containers-list-S64): the counts and lists are gone, the head says so.
+    pub engine_down: Option<DeskError>,
     pub engine: Option<EngineInfo>,
     pub containers: Option<Vec<Container>>,
     pub images: Option<usize>,
@@ -250,6 +256,8 @@ impl OverviewState {
             no_target,
             status: None,
             machine: None,
+            machine_read: false,
+            engine_down: None,
             engine: None,
             containers: None,
             images: None,
@@ -299,9 +307,19 @@ impl OverviewState {
     pub fn reachable(&self) -> bool {
         match (&self.machine, &self.status) {
             (Some(m), _) => m.status == MachineStatus::Running,
+            // Docker in the machine answered before `colima list` did (H4): it runs.
+            (None, _) if self.answered_first() => true,
             (None, Some(s)) => s.reachability.is_reachable(),
             _ => false,
         }
+    }
+
+    /// A Colima machine whose Docker answered while `colima list` is still out: it runs (H4).
+    fn answered_first(&self) -> bool {
+        self.kind() == Some(OverviewKind::Colima)
+            && !self.machine_read
+            && self.engine_down.is_none()
+            && (self.engine.is_some() || self.containers.is_some())
     }
 
     /// The headline: "Machine default is running", "OrbStack is running", "deploy@prod-1 · Docker 29.1", "Kubernetes v1.31".
@@ -312,9 +330,24 @@ impl OverviewState {
         match kind {
             OverviewKind::Colima => {
                 let name = self.machine_name().unwrap_or_default();
+                if self.machine.is_none() && !self.machine_read {
+                    return if self.answered_first() {
+                        format!("Machine {name} is running")
+                    } else {
+                        format!("Reading {name}…")
+                    };
+                }
+                let running = self
+                    .machine
+                    .as_ref()
+                    .is_some_and(|m| m.status == MachineStatus::Running);
+                if self.busy.is_none() && running && self.engine_down.is_some() {
+                    return desk_model::engine_names::not_answering_words(&name).0;
+                }
                 let state = match (self.busy, self.machine.as_ref().map(|m| m.status)) {
                     (Some(MachineBusy::Starting), _) => "is starting…",
                     (Some(MachineBusy::Stopping), _) => "is stopping…",
+                    (Some(MachineBusy::Restarting), _) => "is restarting…",
                     (_, Some(MachineStatus::Running)) => "is running",
                     (_, Some(MachineStatus::Stopped)) => "is stopped",
                     (_, Some(_)) => "is changing",
@@ -438,7 +471,7 @@ impl OverviewState {
         let Some(kind) = self.kind() else {
             return vec![];
         };
-        if self.needs_sign_in() || !self.reachable() {
+        if self.needs_sign_in() || !self.reachable() || self.engine_down.is_some() {
             return vec![];
         }
         let n = |v: Option<usize>| v.map_or("…".to_string(), |v| v.to_string());
@@ -582,6 +615,8 @@ pub enum OverviewAction {
     JobsChanged(JobsState),
     StartTapped,
     StopTapped,
+    /// Restart the machine: it runs but its Docker does not answer (containers-list-S64).
+    RestartTapped,
     MachineDone(Result<(), DeskError>),
     UseForDockerTapped,
     DockerSwitched(Result<String, DeskError>),
@@ -597,6 +632,8 @@ pub enum OverviewAction {
 #[derive(Hash, PartialEq, Eq, Debug)]
 enum CancelId {
     Read,
+    ReadMachine,
+    ReadDocker,
     Machine,
     Toast,
     Jobs,
@@ -621,7 +658,8 @@ fn toast(state: &mut OverviewState, line: String) -> Effect<OverviewAction> {
     .cancellable(CancelId::Toast, true)
 }
 
-/// Every read of the page, at once: the list's status, then what the kind of connection has.
+/// Every read of the page, at once (H4): the list's status, Colima's machine and the Docker counts run side by side, and each answer
+/// shows as soon as it lands; a slow `colima list` no longer holds the counts back.
 fn read_all(state: &mut OverviewState) -> Effect<OverviewAction> {
     let Some(target) = state.target.clone() else {
         return Effect::none();
@@ -631,22 +669,52 @@ fn read_all(state: &mut OverviewState) -> Effect<OverviewAction> {
     state.error = None;
     let first_read = state.migrate_dismissed.is_none();
     let dismissed_before = state.migrate_dismissed == Some(true);
-    Effect::run_with("overview: read", move |deps, send| async move {
-        use OverviewAction as A;
-        let c = &deps.clients;
-        let mut pods_of: Option<TargetId> = None;
-        let status = c
-            .connections
-            .list()
-            .await
-            .ok()
-            .and_then(|l| l.into_iter().find(|t| t.connection.id() == target));
-        let signed_out = status.as_ref().is_some_and(needs_sign_in);
-        let up = status
-            .as_ref()
-            .is_some_and(|s| s.reachability.is_reachable());
-        send.send(A::StatusLoaded(status));
-        if kind == OverviewKind::Colima {
+    let colima = kind == OverviewKind::Colima;
+    // The list's status; a cluster's and a host's reads follow from it (they need to know it answers or is signed in).
+    let status_read = {
+        let target = target.clone();
+        Effect::run_with("overview: read", move |deps, send| async move {
+            use OverviewAction as A;
+            let c = &deps.clients;
+            let status = c
+                .connections
+                .list()
+                .await
+                .ok()
+                .and_then(|l| l.into_iter().find(|t| t.connection.id() == target));
+            let signed_out = status.as_ref().is_some_and(needs_sign_in);
+            let up = status
+                .as_ref()
+                .is_some_and(|s| s.reachability.is_reachable());
+            send.send(A::StatusLoaded(status));
+            if kind == OverviewKind::Cluster {
+                if signed_out || !up {
+                    return;
+                }
+                let answer = async {
+                    let ns = c.kube.namespaces(&target).await?.len();
+                    let pods = c.kube.pods(&target, None).await?;
+                    Ok::<_, DeskError>((ns, pods))
+                }
+                .await;
+                send.send(A::KubeLoaded(answer));
+                return;
+            }
+            if !colima && up {
+                docker_counts(c, &target, &send).await;
+            }
+        })
+        .cancellable(CancelId::Read, true)
+    };
+    if !colima {
+        return status_read;
+    }
+    // Colima's machine (and its pods, the docker context), apart from the Docker counts.
+    let machine_read = {
+        let target = target.clone();
+        Effect::run_with("overview: read the machine", move |deps, send| async move {
+            use OverviewAction as A;
+            let c = &deps.clients;
             let name = target.as_str().trim_start_matches("colima/").to_string();
             let machine = c
                 .machines
@@ -658,14 +726,6 @@ fn read_all(state: &mut OverviewState) -> Effect<OverviewAction> {
                 .as_ref()
                 .is_some_and(|m| m.kubernetes && m.status == MachineStatus::Running);
             send.send(A::MachineLoaded(machine));
-            if kube_on {
-                // The machine's own cluster (its kube context in the default kubeconfig, as the Pods page reads it), after the
-                // Docker counts below.
-                pods_of = Some(TargetId::kube(
-                    desk_model::DEFAULT_KUBECONFIG,
-                    &crate::kube::colima_kube_context(&name),
-                ));
-            }
             send.send(A::DockerRead(
                 c.system
                     .docker_contexts()
@@ -673,74 +733,112 @@ fn read_all(state: &mut OverviewState) -> Effect<OverviewAction> {
                     .ok()
                     .map(|l| DockerTarget::of_contexts(&l)),
             ));
-        }
-        if kind == OverviewKind::Cluster {
-            if signed_out || !up {
-                return;
+            if kube_on {
+                // The machine's own cluster (its kube context in the default kubeconfig, as the Pods page reads it).
+                let pods_of = TargetId::kube(
+                    desk_model::DEFAULT_KUBECONFIG,
+                    &crate::kube::colima_kube_context(&name),
+                );
+                send.send(A::PodsLoaded(c.kube.pods(&pods_of, None).await));
             }
-            let answer = async {
-                let ns = c.kube.namespaces(&target).await?.len();
-                let pods = c.kube.pods(&target, None).await?;
-                Ok::<_, DeskError>((ns, pods))
-            }
-            .await;
-            send.send(A::KubeLoaded(answer));
+        })
+        .cancellable(CancelId::ReadMachine, true)
+    };
+    // The Docker counts go straight to the machine's socket: a stopped machine answers "not running" at once (left unsaid, the head
+    // says it), a running one answers with no wait for `colima list`.
+    let docker_read = Effect::run_with("overview: read docker", move |deps, send| async move {
+        use OverviewAction as A;
+        let c = &deps.clients;
+        if !docker_counts(c, &target, &send).await || dismissed_before {
             return;
         }
-        if !up {
+        // The settings once; what is left to copy at every read (a copy that ended makes the card smaller or hides it, ia-S60).
+        let dismissed = if first_read {
+            let dismissed = c
+                .settings
+                .load()
+                .await
+                .map(|s| s.migrate_card_dismissed)
+                .unwrap_or(false);
+            send.send(A::SettingsRead(dismissed));
+            dismissed
+        } else {
+            false
+        };
+        if dismissed {
             return;
         }
-        send.send(A::EngineLoaded(c.system.engine_info(&target).await));
-        send.send(A::ContainersLoaded(c.containers.list(&target).await));
-        send.send(A::ImagesLoaded(
-            c.images.list(&target).await.map(|l| l.len()),
-        ));
-        send.send(A::VolumesLoaded(
-            c.volumes.list(&target).await.map(|l| l.len()),
-        ));
-        if let Some(t) = &pods_of {
-            send.send(A::PodsLoaded(c.kube.pods(t, None).await));
-        }
-        if kind == OverviewKind::Colima && !dismissed_before {
-            // The settings once; what is left to copy at every read (a copy that ended makes the card smaller or hides it, ia-S60).
-            let dismissed = if first_read {
-                let dismissed = c
-                    .settings
-                    .load()
-                    .await
-                    .map(|s| s.migrate_card_dismissed)
-                    .unwrap_or(false);
-                send.send(A::SettingsRead(dismissed));
-                dismissed
-            } else {
-                false
+        let machine = target.as_str().trim_start_matches("colima/").to_string();
+        // Docker Desktop first, then OrbStack (ia-S68): the first that answers with something the machine lacks.
+        let mut found = None;
+        let mut names: Option<Option<MigrationTargetNames>> = None;
+        for origin in c.migration.sources().await {
+            let Some(socket) = origin.running_socket() else {
+                continue;
             };
-            if !dismissed {
-                let machine = target.as_str().trim_start_matches("colima/").to_string();
-                // Docker Desktop first, then OrbStack (ia-S68): the first that answers with something the machine lacks.
-                let mut found = None;
-                let mut names: Option<Option<MigrationTargetNames>> = None;
-                for origin in c.migration.sources().await {
-                    let Some(socket) = origin.running_socket() else {
-                        continue;
-                    };
-                    let Ok(inventory) = c.migration.inventory(socket).await else {
-                        continue;
-                    };
-                    if names.is_none() {
-                        names = Some(c.migration.target_names(&machine).await.ok());
-                    }
-                    let names = names.as_ref().and_then(|n| n.as_ref());
-                    found = MigrateFound::left_to_copy(&origin.name, &inventory, names);
-                    if found.is_some() {
-                        break;
-                    }
-                }
-                send.send(A::MigrateFound(found));
+            let Ok(inventory) = c.migration.inventory(socket).await else {
+                continue;
+            };
+            if names.is_none() {
+                names = Some(c.migration.target_names(&machine).await.ok());
+            }
+            let names = names.as_ref().and_then(|n| n.as_ref());
+            found = MigrateFound::left_to_copy(&origin.name, &inventory, names);
+            if found.is_some() {
+                break;
             }
         }
+        send.send(A::MigrateFound(found));
     })
-    .cancellable(CancelId::Read, true)
+    .cancellable(CancelId::ReadDocker, true);
+    Effect::merge([status_read, machine_read, docker_read])
+}
+
+/// The engine's facts and the three counts, each sent as it lands. `false` when Docker did not answer the list of containers.
+async fn docker_counts(
+    c: &desk_model::DeskClients,
+    target: &TargetId,
+    send: &crate::effect::Sender<OverviewAction>,
+) -> bool {
+    use OverviewAction as A;
+    send.send(A::EngineLoaded(c.system.engine_info(target).await));
+    let containers = c.containers.list(target).await;
+    let ok = containers.is_ok();
+    send.send(A::ContainersLoaded(containers));
+    if !ok {
+        return false;
+    }
+    send.send(A::ImagesLoaded(
+        c.images.list(target).await.map(|l| l.len()),
+    ));
+    send.send(A::VolumesLoaded(
+        c.volumes.list(target).await.map(|l| l.len()),
+    ));
+    true
+}
+
+/// A Docker read failed. Docker in a running machine that does not answer: the counts go and the head says so (containers-list-S64). A
+/// stopped machine (its socket gone) is left unsaid: the head already says it is stopped. Anything else is the page's error line.
+fn engine_failed(state: &mut OverviewState, e: DeskError) {
+    let colima = state.kind() == Some(OverviewKind::Colima);
+    if desk_model::engine_names::docker_not_answering(&e) {
+        state.containers = None;
+        state.images = None;
+        state.volumes = None;
+        state.error = Some(e.message.clone());
+        state.engine_down = Some(e);
+    } else if colima
+        && matches!(
+            e.code,
+            desk_model::ErrorCode::MachineNotRunning | desk_model::ErrorCode::DockerUnreachable
+        )
+    {
+        state.containers = None;
+        state.images = None;
+        state.volumes = None;
+    } else {
+        state.error = Some(e.plain_text());
+    }
 }
 
 fn navigate(request: NavigationRequest) -> Effect<OverviewAction> {
@@ -807,10 +905,19 @@ fn logic(state: &mut OverviewState, action: OverviewAction) -> Effect<OverviewAc
                     }
                 }
             }
+            // The list says Docker in this machine does not answer (the poller saw it): the page says so before its own reads end.
+            if let Some(desk_model::Reachability::Unreachable { error, .. }) =
+                status.as_ref().map(|s| &s.reachability)
+            {
+                if desk_model::engine_names::docker_not_answering(error) {
+                    engine_failed(state, error.clone());
+                }
+            }
             state.status = status;
             Effect::none()
         }
         A::MachineLoaded(machine) => {
+            state.machine_read = true;
             // The pods count is only for a running machine with Kubernetes on (ia-S47).
             if !machine
                 .as_ref()
@@ -827,29 +934,35 @@ fn logic(state: &mut OverviewState, action: OverviewAction) -> Effect<OverviewAc
         }
         A::EngineLoaded(r) => {
             match r {
-                Ok(e) => state.engine = Some(e),
-                Err(e) => state.error = Some(e.plain_text()),
+                Ok(e) => {
+                    state.engine = Some(e);
+                    state.engine_down = None;
+                }
+                Err(e) => engine_failed(state, e),
             }
             Effect::none()
         }
         A::ContainersLoaded(r) => {
             match r {
-                Ok(l) => state.containers = Some(l),
-                Err(e) => state.error = Some(e.plain_text()),
+                Ok(l) => {
+                    state.containers = Some(l);
+                    state.engine_down = None;
+                }
+                Err(e) => engine_failed(state, e),
             }
             Effect::none()
         }
         A::ImagesLoaded(r) => {
             match r {
                 Ok(n) => state.images = Some(n),
-                Err(e) => state.error = Some(e.plain_text()),
+                Err(e) => engine_failed(state, e),
             }
             Effect::none()
         }
         A::VolumesLoaded(r) => {
             match r {
                 Ok(n) => state.volumes = Some(n),
-                Err(e) => state.error = Some(e.plain_text()),
+                Err(e) => engine_failed(state, e),
             }
             Effect::none()
         }
@@ -877,25 +990,25 @@ fn logic(state: &mut OverviewState, action: OverviewAction) -> Effect<OverviewAc
             state.migrate = found;
             Effect::none()
         }
-        A::StartTapped | A::StopTapped => {
+        A::StartTapped | A::StopTapped | A::RestartTapped => {
             let (Some(target), None) = (state.target.clone(), state.busy) else {
                 return Effect::none();
             };
             if state.kind() != Some(OverviewKind::Colima) {
                 return Effect::none();
             }
-            let start = action == A::StartTapped;
-            state.busy = Some(if start {
-                MachineBusy::Starting
-            } else {
-                MachineBusy::Stopping
-            });
+            let busy = match action {
+                A::StartTapped => MachineBusy::Starting,
+                A::StopTapped => MachineBusy::Stopping,
+                _ => MachineBusy::Restarting,
+            };
+            state.busy = Some(busy);
             Effect::run_with("overview: start or stop", move |deps, send| async move {
                 let m = &deps.clients.machines;
-                let r = if start {
-                    m.start(&target).await
-                } else {
-                    m.stop(&target).await
+                let r = match busy {
+                    MachineBusy::Starting => m.start(&target).await,
+                    MachineBusy::Stopping => m.stop(&target).await,
+                    MachineBusy::Restarting => m.restart(&target).await,
                 };
                 send.send(OverviewAction::MachineDone(r));
             })

@@ -133,7 +133,7 @@ impl OverviewView {
         let s = &self.state;
         let headline = s.headline();
         let facts = s.facts().join(" · ");
-        let tone = if s.needs_sign_in() {
+        let tone = if s.needs_sign_in() || s.engine_down.is_some() {
             Tone::Orange
         } else if s.reachable() {
             Tone::Green
@@ -154,9 +154,31 @@ impl OverviewView {
                 (Some(overview::MachineBusy::Stopping), _) => {
                     ("overview.stop", "Stopping…", A::StopTapped)
                 }
+                (Some(overview::MachineBusy::Restarting), _) => {
+                    ("overview.stop", "Stop", A::StopTapped)
+                }
                 (None, true) => ("overview.stop", "Stop", A::StopTapped),
                 (None, false) => ("overview.start", "Start", A::StartTapped),
             };
+            // Docker in the running machine does not answer: Restart is the way out, before Stop (containers-list-S64).
+            if running
+                && (s.engine_down.is_some() || busy == Some(overview::MachineBusy::Restarting))
+            {
+                let restarting = busy == Some(overview::MachineBusy::Restarting);
+                buttons = buttons.child(button(
+                    "overview.restart",
+                    if restarting {
+                        "Restarting…"
+                    } else {
+                        "Restart"
+                    },
+                    ButtonRole::Primary,
+                    busy.is_some(),
+                    self.press(A::RestartTapped, cx),
+                    window,
+                    cx,
+                ));
+            }
             let role = if running {
                 ButtonRole::Secondary
             } else {
