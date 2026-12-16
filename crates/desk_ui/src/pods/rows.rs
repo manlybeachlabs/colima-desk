@@ -70,10 +70,10 @@ fn two_lines(
 
 /// A status word in a row is drawn in this style (`StatusSize::Row`): it is measured in it too, or a long word runs into the next column.
 const STATUS_TEXT: TextStyle = TextStyle::BodyMedium;
-/// The mark of a status in a row is 14 points wide and its gap 8; this is what the column keeps beyond the word.
-const STATUS_MARK_ROOM: f32 = 24.0;
+/// The mark of a status in a row is 14 points wide and its gap 8, and 12 more part the word from the next column: what the column keeps beyond the word.
+const STATUS_MARK_ROOM: f32 = 34.0;
 /// The status column is never narrower than this ("Pending") nor wider than this.
-const STATUS_COLUMN_RANGE: (f32, f32) = (84.0, 190.0);
+const STATUS_COLUMN_RANGE: (f32, f32) = (96.0, 200.0);
 /// The width of the age column ("196d").
 const AGE_COLUMN: f32 = 30.0;
 /// What of the list's width the margins, the card and the gaps take.
