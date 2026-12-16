@@ -339,7 +339,12 @@ pub fn pod_detail(
             .flex()
             .flex_col()
             .child(super::pod_more::logs_bar(page, pod, window, cx))
-            .child(div().flex_1().min_h_0().child(logs_pane(page, pod, window, cx)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .child(logs_pane(page, pod, window, cx)),
+            )
             .into_any_element(),
         PodTab::Terminal => super::pod_more::exec(page, pod, window, cx),
         PodTab::Events => super::pod_more::events(page, pod, cx),

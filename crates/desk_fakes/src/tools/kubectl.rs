@@ -14,9 +14,9 @@
 //! `fake-kube-signed-in-<context>` next to the kubeconfig, after which the context answers as usual (that context needs no line in the
 //! kubeconfig).
 
+use crate::kube_synth::{self, json as kj};
 use crate::{World, WorldFile};
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
-use crate::kube_synth::{self, json as kj};
 use desk_model::{KubeService, Pod, TargetKind, WorkloadKind};
 use serde_json::{json, Map, Value};
 use std::io::{BufRead, Write};
@@ -516,7 +516,11 @@ impl Ctx {
         let mut shown = v.pod.clone();
         shown.name = v.name.clone();
         let detail = kube_synth::pod_detail(&shown);
-        let containers: Vec<Value> = if v.pod.containers.is_empty() { containers } else { kj::containers(&detail) };
+        let containers: Vec<Value> = if v.pod.containers.is_empty() {
+            containers
+        } else {
+            kj::containers(&detail)
+        };
         json!({
             "apiVersion": "v1", "kind": "Pod", "metadata": metadata,
             "spec": {
@@ -782,7 +786,11 @@ fn run(o: &Opts, mut ctx: Ctx, scenario: &str) -> i32 {
             let version = file
                 .and_then(|f| {
                     f.remote.into_iter().find_map(|r| match &r.connection.kind {
-                        TargetKind::Kube { context, .. } if Some(context.as_str()) == o.context.as_deref() => r.kube_version,
+                        TargetKind::Kube { context, .. }
+                            if Some(context.as_str()) == o.context.as_deref() =>
+                        {
+                            r.kube_version
+                        }
                         _ => None,
                     })
                 })
@@ -859,8 +867,14 @@ fn get(o: &Opts, ctx: &Ctx, scenario: &str, ns: Option<String>) -> i32 {
     if kind == "pods" && o.output == "yaml" {
         let target = name.clone().unwrap_or_default();
         let n = ns.clone().unwrap_or_else(|| "default".into());
-        let Some(pod) = ctx.pods().into_iter().find(|p| p.name == target && p.namespace == n) else {
-            kfail(&format!("Error from server (NotFound): pods \"{target}\" not found"));
+        let Some(pod) = ctx
+            .pods()
+            .into_iter()
+            .find(|p| p.name == target && p.namespace == n)
+        else {
+            kfail(&format!(
+                "Error from server (NotFound): pods \"{target}\" not found"
+            ));
         };
         kout(&kube_synth::pod_yaml(&kube_synth::pod_detail(&pod)));
         return 0;
@@ -1278,7 +1292,13 @@ fn top(o: &Opts, ctx: &Ctx, scenario: &str) -> i32 {
         }
         let mut rows = vec![];
         for n in ctx.synth().nodes.iter().filter(|n| n.ready) {
-            rows.push(vec![n.name.clone(), "640m".into(), "8%".into(), "5120Mi".into(), "16%".into()]);
+            rows.push(vec![
+                n.name.clone(),
+                "640m".into(),
+                "8%".into(),
+                "5120Mi".into(),
+                "16%".into(),
+            ]);
         }
         table(&rows);
         return 0;
@@ -1418,19 +1438,31 @@ fn get_more(o: &Opts, ctx: &Ctx, kind: &str, ns: Option<String>, name: Option<St
             }
         }
         "configmaps" => {
-            for c in synth.config_maps.iter().filter(|c| in_ns(&c.namespace) && named(&c.name)) {
+            for c in synth
+                .config_maps
+                .iter()
+                .filter(|c| in_ns(&c.namespace) && named(&c.name))
+            {
                 items.push(kj::config_map(c));
                 words.push(c.name.clone());
             }
         }
         "secrets" => {
-            for c in synth.secrets.iter().filter(|c| in_ns(&c.namespace) && named(&c.name)) {
+            for c in synth
+                .secrets
+                .iter()
+                .filter(|c| in_ns(&c.namespace) && named(&c.name))
+            {
                 items.push(kj::secret(c));
                 words.push(c.name.clone());
             }
         }
         "ingresses" => {
-            for c in synth.ingresses.iter().filter(|c| in_ns(&c.namespace) && named(&c.name)) {
+            for c in synth
+                .ingresses
+                .iter()
+                .filter(|c| in_ns(&c.namespace) && named(&c.name))
+            {
                 items.push(kj::ingress(c));
                 words.push(c.name.clone());
             }
@@ -1449,7 +1481,9 @@ fn get_more(o: &Opts, ctx: &Ctx, kind: &str, ns: Option<String>, name: Option<St
     }
     if let Some(n) = &name {
         if items.is_empty() {
-            kfail(&format!("Error from server (NotFound): {kind} \"{n}\" not found"));
+            kfail(&format!(
+                "Error from server (NotFound): {kind} \"{n}\" not found"
+            ));
         }
     }
     let out = o.output.as_str();
@@ -1465,8 +1499,15 @@ fn get_more(o: &Opts, ctx: &Ctx, kind: &str, ns: Option<String>, name: Option<St
     }
     match out {
         "json" => {
-            let obj = if name.is_some() { items[0].clone() } else { kj::list(items) };
-            kout(&format!("{}\n", serde_json::to_string_pretty(&obj).unwrap_or_default()));
+            let obj = if name.is_some() {
+                items[0].clone()
+            } else {
+                kj::list(items)
+            };
+            kout(&format!(
+                "{}\n",
+                serde_json::to_string_pretty(&obj).unwrap_or_default()
+            ));
         }
         "yaml" => {
             let item = items.first().cloned().unwrap_or(Value::Null);
@@ -1505,13 +1546,25 @@ fn change(o: &Opts, ctx: &Ctx, scenario: &str) -> i32 {
         kfail("error: --replicas=COUNT is required");
     }
     let Some(kind) = WorkloadKind::from_kind(resource) else {
-        kfail(&format!("error: the server doesn't have a resource type \"{resource}\""));
+        kfail(&format!(
+            "error: the server doesn't have a resource type \"{resource}\""
+        ));
     };
     let ns = o.namespace.clone().unwrap_or_else(|| "default".into());
-    if !ctx.synth().workloads.iter().any(|w| w.kind == kind && w.namespace == ns && w.name == name) {
-        kfail(&format!("Error from server (NotFound): {resource}.apps \"{name}\" not found"));
+    if !ctx
+        .synth()
+        .workloads
+        .iter()
+        .any(|w| w.kind == kind && w.namespace == ns && w.name == name)
+    {
+        kfail(&format!(
+            "Error from server (NotFound): {resource}.apps \"{name}\" not found"
+        ));
     }
-    kout(&format!("{}.apps/{name} {verb}\n", kind.kind().to_lowercase()));
+    kout(&format!(
+        "{}.apps/{name} {verb}\n",
+        kind.kind().to_lowercase()
+    ));
     0
 }
 

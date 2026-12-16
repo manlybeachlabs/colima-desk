@@ -180,7 +180,8 @@ pub fn synth(pods: &[Pod], services: &[KubeService], now: Timestamp) -> Synth {
             .iter()
             .filter(|p| p.node.as_deref() == Some(name))
             .collect();
-        let ready = !name.contains("notready") && (on.is_empty() || on.iter().any(|p| !not_running(p)));
+        let ready =
+            !name.contains("notready") && (on.is_empty() || on.iter().any(|p| !not_running(p)));
         let created = pods.iter().map(|p| p.created).min().unwrap_or(now) - Duration::days(1);
         out.nodes.push(KubeNode {
             name: name.clone(),
@@ -205,7 +206,14 @@ pub fn synth(pods: &[Pod], services: &[KubeService], now: Timestamp) -> Synth {
                 KubeCondition {
                     kind: "Ready".into(),
                     status: if ready { "True" } else { "False" }.into(),
-                    reason: Some(if ready { "KubeletReady" } else { "NodeStatusUnknown" }.into()),
+                    reason: Some(
+                        if ready {
+                            "KubeletReady"
+                        } else {
+                            "NodeStatusUnknown"
+                        }
+                        .into(),
+                    ),
                     message: Some(
                         if ready {
                             "kubelet is posting ready status"
@@ -240,7 +248,10 @@ pub fn synth(pods: &[Pod], services: &[KubeService], now: Timestamp) -> Synth {
             ),
             "ImagePullBackOff" | "ErrImagePull" => (
                 "Failed",
-                format!("Failed to pull image \"{}\": not found", image_of(&app_of(p)).0),
+                format!(
+                    "Failed to pull image \"{}\": not found",
+                    image_of(&app_of(p)).0
+                ),
             ),
             "Pending" => (
                 "FailedScheduling",
@@ -338,10 +349,16 @@ pub fn synth(pods: &[Pod], services: &[KubeService], now: Timestamp) -> Synth {
     for s in services.iter().filter(|s| {
         s.namespace != "kube-system"
             && !s.selector.is_empty()
-            && s.ports.iter().any(|p| matches!(p.port, 80 | 443 | 3000 | 8080))
+            && s.ports
+                .iter()
+                .any(|p| matches!(p.port, 80 | 443 | 3000 | 8080))
     }) {
         let host = format!("{}.{}.example.test", s.name, s.namespace);
-        let port = s.ports.first().map(|p| p.port.to_string()).unwrap_or_default();
+        let port = s
+            .ports
+            .first()
+            .map(|p| p.port.to_string())
+            .unwrap_or_default();
         out.ingresses.push(KubeIngress {
             namespace: s.namespace.clone(),
             name: s.name.clone(),
@@ -364,7 +381,11 @@ pub fn synth(pods: &[Pod], services: &[KubeService], now: Timestamp) -> Synth {
 pub fn secret_value(namespace: &str, name: &str, key: &str) -> String {
     match key {
         "username" => "app".into(),
-        "password" => format!("fake-{}-{}", name.len() * 7 + namespace.len(), &crate::fake_id(name)[..6]),
+        "password" => format!(
+            "fake-{}-{}",
+            name.len() * 7 + namespace.len(),
+            &crate::fake_id(name)[..6]
+        ),
         "tls.crt" => "-----BEGIN CERTIFICATE-----\nMIIB(fake)\n-----END CERTIFICATE-----".into(),
         "tls.key" => "-----BEGIN PRIVATE KEY-----\n(fake)\n-----END PRIVATE KEY-----".into(),
         other => format!("value of {other}"),
@@ -433,7 +454,10 @@ pub fn pod_detail(pod: &Pod) -> PodDetail {
                     EnvVar {
                         name: "PORT".into(),
                         value: EnvValue::Plain {
-                            value: ports.first().map(|p| p.to_string()).unwrap_or("8080".into()),
+                            value: ports
+                                .first()
+                                .map(|p| p.to_string())
+                                .unwrap_or("8080".into()),
                         },
                     },
                     EnvVar {
@@ -502,8 +526,18 @@ pub fn pod_detail(pod: &Pod) -> PodDetail {
 /// finished, on eight nodes. Deterministic.
 pub fn generate_pods(count: usize, namespaces: usize, now: Timestamp) -> Vec<Pod> {
     const APPS: [&str; 12] = [
-        "web", "api", "worker", "activity-feed", "adc-controller", "affiliate-sync", "airflow-scheduler",
-        "billing", "checkout", "search-indexer", "notification-dispatcher", "redis",
+        "web",
+        "api",
+        "worker",
+        "activity-feed",
+        "adc-controller",
+        "affiliate-sync",
+        "airflow-scheduler",
+        "billing",
+        "checkout",
+        "search-indexer",
+        "notification-dispatcher",
+        "redis",
     ];
     let mut out = Vec::with_capacity(count);
     let namespaces = namespaces.max(1);
@@ -517,10 +551,22 @@ pub fn generate_pods(count: usize, namespaces: usize, now: Timestamp) -> Vec<Pod
         let app = APPS[(i / namespaces) % APPS.len()];
         let id = crate::fake_id(&format!("big-{i}"));
         let (name, phase, restarts) = match i % 97 {
-            3 => (format!("{app}-7d4b9c8f6d-{}", &id[..5]), "CrashLoopBackOff", 14 + (i % 30) as u32),
+            3 => (
+                format!("{app}-7d4b9c8f6d-{}", &id[..5]),
+                "CrashLoopBackOff",
+                14 + (i % 30) as u32,
+            ),
             11 => (format!("{app}-5f6c7b8d9e-{}", &id[..5]), "Pending", 0),
-            19 => (format!("{app}-6c5d4e3f2a-{}", &id[..5]), "ImagePullBackOff", 0),
-            29 => (format!("{app}-migrate-{}-{}", 29_000_000 + i, &id[..5]), "Succeeded", 0),
+            19 => (
+                format!("{app}-6c5d4e3f2a-{}", &id[..5]),
+                "ImagePullBackOff",
+                0,
+            ),
+            29 => (
+                format!("{app}-migrate-{}-{}", 29_000_000 + i, &id[..5]),
+                "Succeeded",
+                0,
+            ),
             41 => (format!("node-exporter-{}", &id[..5]), "Running", 0),
             _ if app == "redis" => {
                 let k = ordinals.entry(ns.clone()).or_insert(0);
@@ -587,7 +633,8 @@ pub mod json {
                 json!({"desiredNumberScheduled": w.desired, "numberReady": w.ready, "updatedNumberScheduled": w.up_to_date, "numberAvailable": w.available}),
             ),
             WorkloadKind::Job => {
-                let mut status = json!({"succeeded": w.ready, "active": w.active, "failed": w.failed});
+                let mut status =
+                    json!({"succeeded": w.ready, "active": w.active, "failed": w.failed});
                 if w.complete {
                     status["conditions"] = json!([{"type": "Complete", "status": "True"}]);
                 }
@@ -666,7 +713,12 @@ pub mod json {
         let data: Map<String, Value> = s
             .keys
             .iter()
-            .map(|k| (k.clone(), json!(base64(&super::secret_value(&s.namespace, &s.name, k)))))
+            .map(|k| {
+                (
+                    k.clone(),
+                    json!(base64(&super::secret_value(&s.namespace, &s.name, k))),
+                )
+            })
             .collect();
         json!({"apiVersion": "v1", "kind": "Secret", "type": s.kind, "metadata": meta(Some(&s.namespace), &s.name, &s.created), "data": data})
     }
@@ -702,7 +754,8 @@ pub mod json {
             spec["ingressClassName"] = json!(c);
         }
         if !i.tls_hosts.is_empty() {
-            spec["tls"] = json!([{"hosts": i.tls_hosts, "secretName": format!("{}-tls", i.namespace)}]);
+            spec["tls"] =
+                json!([{"hosts": i.tls_hosts, "secretName": format!("{}-tls", i.namespace)}]);
         }
         json!({
             "apiVersion": "networking.k8s.io/v1", "kind": "Ingress", "metadata": meta(Some(&i.namespace), &i.name, &i.created),
@@ -714,10 +767,18 @@ pub mod json {
     fn env(e: &EnvVar) -> Value {
         match &e.value {
             EnvValue::Plain { value } => json!({"name": e.name, "value": value}),
-            EnvValue::Secret { name, key } => json!({"name": e.name, "valueFrom": {"secretKeyRef": {"name": name, "key": key}}}),
-            EnvValue::ConfigMap { name, key } => json!({"name": e.name, "valueFrom": {"configMapKeyRef": {"name": name, "key": key}}}),
-            EnvValue::Field { path } => json!({"name": e.name, "valueFrom": {"fieldRef": {"fieldPath": path}}}),
-            EnvValue::Resource { resource } => json!({"name": e.name, "valueFrom": {"resourceFieldRef": {"resource": resource}}}),
+            EnvValue::Secret { name, key } => {
+                json!({"name": e.name, "valueFrom": {"secretKeyRef": {"name": name, "key": key}}})
+            }
+            EnvValue::ConfigMap { name, key } => {
+                json!({"name": e.name, "valueFrom": {"configMapKeyRef": {"name": name, "key": key}}})
+            }
+            EnvValue::Field { path } => {
+                json!({"name": e.name, "valueFrom": {"fieldRef": {"fieldPath": path}}})
+            }
+            EnvValue::Resource { resource } => {
+                json!({"name": e.name, "valueFrom": {"resourceFieldRef": {"resource": resource}}})
+            }
         }
     }
 
@@ -752,8 +813,16 @@ pub mod json {
                 | *chunk.get(2).unwrap_or(&0) as u32;
             out.push(T[(n >> 18) as usize & 63] as char);
             out.push(T[(n >> 12) as usize & 63] as char);
-            out.push(if chunk.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
-            out.push(if chunk.len() > 2 { T[n as usize & 63] as char } else { '=' });
+            out.push(if chunk.len() > 1 {
+                T[(n >> 6) as usize & 63] as char
+            } else {
+                '='
+            });
+            out.push(if chunk.len() > 2 {
+                T[n as usize & 63] as char
+            } else {
+                '='
+            });
         }
         out
     }
@@ -792,10 +861,15 @@ pub fn pod_yaml(d: &PodDetail) -> String {
             y.push_str("    env:\n");
             for e in &c.env {
                 match &e.value {
-                    EnvValue::Plain { value } => {
-                        y.push_str(&format!("    - name: {}\n      value: \"{value}\"\n", e.name))
-                    }
-                    other => y.push_str(&format!("    - name: {}\n      # {}\n", e.name, other.words())),
+                    EnvValue::Plain { value } => y.push_str(&format!(
+                        "    - name: {}\n      value: \"{value}\"\n",
+                        e.name
+                    )),
+                    other => y.push_str(&format!(
+                        "    - name: {}\n      # {}\n",
+                        e.name,
+                        other.words()
+                    )),
                 }
             }
         }

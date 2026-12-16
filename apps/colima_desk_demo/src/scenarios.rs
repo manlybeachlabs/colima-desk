@@ -102,7 +102,9 @@ const fn s(
 }
 
 use Group::*;
-use PageId::{Connections as ConnectionsPage, Containers, FirstRun, Machines, Overview, Pods, Workloads};
+use PageId::{
+    Connections as ConnectionsPage, Containers, FirstRun, Machines, Overview, Pods, Workloads,
+};
 
 /// Every scenario, in the order the window and the menu list them.
 pub const SCENARIOS: &[Scenario] = &[

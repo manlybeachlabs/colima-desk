@@ -1417,8 +1417,7 @@ impl ShellState {
     /// A Colima machine never gets one for Pods and Services: as in the Swift app they open and say Kubernetes is off on the machine.
     /// `None` while no target is chosen (the page says why there is none, [`ShellState::no_target`]).
     pub fn page_notice(&self, page: ShellPage) -> Option<PageNotice> {
-        if page.is_kube() && self.picked_machine().is_some()
-        {
+        if page.is_kube() && self.picked_machine().is_some() {
             return None;
         }
         let target = self.selected()?;

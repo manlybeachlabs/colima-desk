@@ -12,12 +12,12 @@
 //! The page's effects are carried out by the page's own view with [`crate::runtime::EffectRunner`], so the app never changes when a
 //! page adds an effect.
 
+use crate::kube_pages::{configmaps, events, ingresses, nodes, secrets, workloads};
 use crate::shell::ToolbarSlots;
 use crate::{
     about, commands, connections, containers, first_run, images, machines, monitor, networks,
     overview, pods, services, settings, volumes, WorldInfo,
 };
-use crate::kube_pages::{configmaps, events, ingresses, nodes, secrets, workloads};
 use desk_model::{DeskClients, TargetId};
 use desk_state::shell::NoTarget;
 use desk_state::Shared;

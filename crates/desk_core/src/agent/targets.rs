@@ -650,7 +650,10 @@ impl Kube for AgentKube {
         name: &str,
         replicas: u32,
     ) -> DeskResult<()> {
-        let done = self.base.scale(target, kind, namespace, name, replicas).await;
+        let done = self
+            .base
+            .scale(target, kind, namespace, name, replicas)
+            .await;
         if let Some(route) = self.t.route(target) {
             route.invalidate();
         }
@@ -663,7 +666,10 @@ impl Kube for AgentKube {
         namespace: &str,
         name: &str,
     ) -> DeskResult<()> {
-        let done = self.base.rollout_restart(target, kind, namespace, name).await;
+        let done = self
+            .base
+            .rollout_restart(target, kind, namespace, name)
+            .await;
         if let Some(route) = self.t.route(target) {
             route.invalidate();
         }

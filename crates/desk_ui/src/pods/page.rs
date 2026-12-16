@@ -268,14 +268,18 @@ impl KubePage {
             _ => self.state.more.selected.clone(),
         };
         // The column the list is sorted by, as the header shows it.
-        let sort = self.state.more.column.map(|(c, asc)| castle_kit::table::Sort {
-            column: c.id().into(),
-            dir: if asc {
-                castle_kit::table::SortDir::Ascending
-            } else {
-                castle_kit::table::SortDir::Descending
-            },
-        });
+        let sort = self
+            .state
+            .more
+            .column
+            .map(|(c, asc)| castle_kit::table::Sort {
+                column: c.id().into(),
+                dir: if asc {
+                    castle_kit::table::SortDir::Ascending
+                } else {
+                    castle_kit::table::SortDir::Descending
+                },
+            });
         if self.state.section == Section::Pods && self.table.read(cx).sort() != sort.as_ref() {
             self.table.update(cx, |t, cx| t.set_sort(sort, cx));
         }
@@ -286,12 +290,21 @@ impl KubePage {
                 let entity = cx.entity();
                 cx.defer(move |cx| {
                     entity.update(cx, |p, cx| {
-                        p.dispatch(KubeAction::More(desk_state::kube_more::MoreAction::LoadPodInfo), cx)
+                        p.dispatch(
+                            KubeAction::More(desk_state::kube_more::MoreAction::LoadPodInfo),
+                            cx,
+                        )
                     });
                 });
             }
         }
-        let runs = self.state.more.exec.as_ref().map(|e| e.runs.len()).unwrap_or(0);
+        let runs = self
+            .state
+            .more
+            .exec
+            .as_ref()
+            .map(|e| e.runs.len())
+            .unwrap_or(0);
         if runs != self.synced_runs {
             self.synced_runs = runs;
             self.exec_scroll.scroll_to_bottom();
@@ -539,7 +552,10 @@ impl KubePage {
                 use desk_state::kube_more::MoreAction as M;
                 self.dispatch(KubeAction::SelectPod(first_running), cx);
                 self.dispatch(KubeAction::SetPodTab(PodTab::Terminal), cx);
-                self.dispatch(KubeAction::More(M::SetExecCommand("cat /etc/os-release".into())), cx);
+                self.dispatch(
+                    KubeAction::More(M::SetExecCommand("cat /etc/os-release".into())),
+                    cx,
+                );
                 self.dispatch(KubeAction::More(M::RunExec), cx);
             }
             "pod-events" | "pod-yaml" | "pod-info" => {
@@ -743,7 +759,11 @@ fn alert_sheet(alert: &AlertState<AlertAction>, this: &Entity<KubePage>, ids: &s
             .default_button(role == SheetRole::Action),
         );
     }
-    let mut sheet = Sheet::new(SharedString::from(id.to_string()), alert.title.clone(), SheetWidth::Alert);
+    let mut sheet = Sheet::new(
+        SharedString::from(id.to_string()),
+        alert.title.clone(),
+        SheetWidth::Alert,
+    );
     if let Some(m) = &alert.message {
         sheet = sheet.message(m.clone());
     }
@@ -785,7 +805,8 @@ impl Render for KubePage {
             });
         }
         let viewport = f32::from(window.viewport_size().width);
-        self.width.set((viewport - 240.0).max(castle_kit::list_detail::list_width()));
+        self.width
+            .set((viewport - 240.0).max(castle_kit::list_detail::list_width()));
         let loaded = self.fixed.is_none()
             && matches!(self.state.load, Load::Loaded)
             && self.state.turn_on.is_none()
@@ -863,19 +884,24 @@ impl Render for KubePage {
                             tab_bar(ids_for_tabs, &ld, &tabs, window, cx)
                         },
                     )
-                    .tail_item(ToolbarItem::icon("restart", "rotate-cw", "Restart Pod…", {
-                        let this = this.clone();
-                        move |_, _, cx| {
-                            this.update(cx, |p, cx| {
-                                p.dispatch(
-                                    KubeAction::More(
-                                        desk_state::kube_more::MoreAction::RestartPodTapped,
-                                    ),
-                                    cx,
-                                )
-                            })
-                        }
-                    }))
+                    .tail_item(ToolbarItem::icon(
+                        "restart",
+                        "rotate-cw",
+                        "Restart Pod…",
+                        {
+                            let this = this.clone();
+                            move |_, _, cx| {
+                                this.update(cx, |p, cx| {
+                                    p.dispatch(
+                                        KubeAction::More(
+                                            desk_state::kube_more::MoreAction::RestartPodTapped,
+                                        ),
+                                        cx,
+                                    )
+                                })
+                            }
+                        },
+                    ))
                     .tail_item(ToolbarItem::icon("delete", "trash", "Delete Pod…", {
                         let this = this.clone();
                         move |_, _, cx| {
@@ -986,23 +1012,31 @@ impl Render for KubePage {
                 move |_: &(), _, _| {
                     use desk_state::kube_more::MoreAction as M;
                     let (t1, t2) = (this.clone(), this.clone());
-                    let mut sheet = Sheet::new("workloads.scale-sheet", scale_title.clone(), SheetWidth::Alert)
-                        .message("How many pods should run.")
-                        .buttons(vec![
-                            SheetButton::new("Cancel", SheetRole::Cancel, move |_, _, cx| {
-                                t1.update(cx, |p, cx| p.dispatch(KubeAction::More(M::ScaleCancelled), cx));
-                            })
-                            .test_id("workloads.scale-sheet.cancel"),
-                            SheetButton::new(
-                                if scale_running { "Scaling…" } else { "Scale" },
-                                SheetRole::Action,
-                                move |_, _, cx| {
-                                    t2.update(cx, |p, cx| p.dispatch(KubeAction::More(M::ScaleConfirmed), cx));
-                                },
-                            )
-                            .test_id("workloads.scale-sheet.confirm")
-                            .default_button(true),
-                        ]);
+                    let mut sheet = Sheet::new(
+                        "workloads.scale-sheet",
+                        scale_title.clone(),
+                        SheetWidth::Alert,
+                    )
+                    .message("How many pods should run.")
+                    .buttons(vec![
+                        SheetButton::new("Cancel", SheetRole::Cancel, move |_, _, cx| {
+                            t1.update(cx, |p, cx| {
+                                p.dispatch(KubeAction::More(M::ScaleCancelled), cx)
+                            });
+                        })
+                        .test_id("workloads.scale-sheet.cancel"),
+                        SheetButton::new(
+                            if scale_running { "Scaling…" } else { "Scale" },
+                            SheetRole::Action,
+                            move |_, _, cx| {
+                                t2.update(cx, |p, cx| {
+                                    p.dispatch(KubeAction::More(M::ScaleConfirmed), cx)
+                                });
+                            },
+                        )
+                        .test_id("workloads.scale-sheet.confirm")
+                        .default_button(true),
+                    ]);
                     if let Some(b) = body.borrow_mut().take() {
                         sheet = sheet.child(b);
                     }
@@ -1100,7 +1134,13 @@ impl KubePage {
             .items_center()
             .gap(px(metrics::S8));
         if section != Section::Nodes {
-            ns_row = ns_row.child(div().relative().flex_none().child(ns_button).children(ns_popover));
+            ns_row = ns_row.child(
+                div()
+                    .relative()
+                    .flex_none()
+                    .child(ns_button)
+                    .children(ns_popover),
+            );
         }
         ns_row = ns_row.child(
             div()
@@ -1119,7 +1159,11 @@ impl KubePage {
                 ns_row = ns_row.child(div().flex_1()).child(
                     Button::new(
                         "pods.failing-only",
-                        if on { ButtonRole::Primary } else { ButtonRole::Destructive },
+                        if on {
+                            ButtonRole::Primary
+                        } else {
+                            ButtonRole::Destructive
+                        },
                     )
                     .size(ButtonSize::Small)
                     .label(words.clone())
@@ -1163,7 +1207,9 @@ impl KubePage {
             _ => self.state.resource_ids().is_empty(),
         };
         let searching = match section {
-            Section::Pods => !self.state.more.search.trim().is_empty() || self.state.more.failing_only,
+            Section::Pods => {
+                !self.state.more.search.trim().is_empty() || self.state.more.failing_only
+            }
             _ => !self.state.more.filter.trim().is_empty(),
         };
         let body: gpui::AnyElement = if empty_running {

@@ -278,7 +278,9 @@ impl OverviewState {
     pub fn health_target(&self) -> Option<TargetId> {
         let target = self.target.as_ref()?;
         match OverviewKind::of(target) {
-            OverviewKind::Cluster if self.reachable() && !self.needs_sign_in() => Some(target.clone()),
+            OverviewKind::Cluster if self.reachable() && !self.needs_sign_in() => {
+                Some(target.clone())
+            }
             OverviewKind::Colima => {
                 let m = self.machine.as_ref()?;
                 (m.kubernetes && m.status == MachineStatus::Running).then(|| {
@@ -1014,7 +1016,8 @@ fn logic(state: &mut OverviewState, action: OverviewAction) -> Effect<OverviewAc
             state.health_reading = true;
             Effect::run_with("overview: health", move |deps, send| async move {
                 let now = desk_model::Timestamp::from(deps.date.now());
-                let r = crate::kube_more::read_health(deps.clients.kube.as_ref(), &target, now).await;
+                let r =
+                    crate::kube_more::read_health(deps.clients.kube.as_ref(), &target, now).await;
                 send.send(OverviewAction::HealthLoaded(r));
             })
         }

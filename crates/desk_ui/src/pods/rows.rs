@@ -155,7 +155,11 @@ pub fn pods_memo(page: &KubePage, window: &Window) -> Rc<PodsMemo> {
         }
     }
     let mut rows: Vec<TableRow> = active.iter().map(|p| TableRow::new(p.id())).collect();
-    rows.extend(finished.iter().map(|p| TableRow::new(p.id()).group(FINISHED)));
+    rows.extend(
+        finished
+            .iter()
+            .map(|p| TableRow::new(p.id()).group(FINISHED)),
+    );
     let finished_count = finished.len();
     active.extend(finished);
     let index = active
@@ -164,7 +168,8 @@ pub fn pods_memo(page: &KubePage, window: &Window) -> Rc<PodsMemo> {
         .map(|(i, p)| (p.id(), i))
         .collect::<HashMap<_, _>>();
     // Each status word is measured once, however many pods have it.
-    let words: std::collections::BTreeSet<String> = active.iter().map(|p| status_of(p).word).collect();
+    let words: std::collections::BTreeSet<String> =
+        active.iter().map(|p| status_of(p).word).collect();
     let status_width = status_column(window, words.into_iter());
     let failing = state.failing_count();
     let memo = Rc::new(PodsMemo {
@@ -230,7 +235,10 @@ pub fn pods_table(page: &KubePage, window: &Window, _cx: &mut Context<KubePage>)
     };
     let name_budget = (list - LIST_MARGINS - fixed).max(64.0);
     let mut columns = vec![
-        Column::new("name", "Name").grow().sortable(true).min_width(70.0),
+        Column::new("name", "Name")
+            .grow()
+            .sortable(true)
+            .min_width(70.0),
         Column::new("status", "Status")
             .width(status_width)
             .sortable(true)
@@ -282,10 +290,7 @@ pub fn pods_table(page: &KubePage, window: &Window, _cx: &mut Context<KubePage>)
                         Some(_) if pod.restarts > 0 && !wide => {
                             (format!("{} restarts", pod.restarts), &color::ORANGE_INK)
                         }
-                        Some(_) if wide => (
-                            pod.containers.join(", "),
-                            &color::TEXT2,
-                        ),
+                        Some(_) if wide => (pod.containers.join(", "), &color::TEXT2),
                         Some(_) => ("No restarts".to_string(), &color::TEXT2),
                     };
                     pod_name(window, key, name_budget, &pod.name, line, ink, cx)

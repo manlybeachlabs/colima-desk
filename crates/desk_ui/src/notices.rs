@@ -55,16 +55,14 @@ fn kind_of(n: &PageNotice, shell: &Shell) -> Option<NoticeKind> {
         ) => Some(NoticeKind::DockerOnCluster {
             name: n.target.clone(),
         }),
-        (p, NoticeReason::NoKubernetes) if p.is_kube() => {
-            Some(NoticeKind::NoKubernetes {
-                host: n.target.clone(),
-                host_id: target.connection.id(),
-                any_cluster: state
-                    .targets
-                    .iter()
-                    .any(|t| matches!(t.connection.kind, TargetKind::Kube { .. })),
-            })
-        }
+        (p, NoticeReason::NoKubernetes) if p.is_kube() => Some(NoticeKind::NoKubernetes {
+            host: n.target.clone(),
+            host_id: target.connection.id(),
+            any_cluster: state
+                .targets
+                .iter()
+                .any(|t| matches!(t.connection.kind, TargetKind::Kube { .. })),
+        }),
         (ShellPage::Commands, NoticeReason::NoColima) => match &target.connection.kind {
             TargetKind::Docker {
                 endpoint: desk_model::DockerEndpoint::Ssh { destination, .. },

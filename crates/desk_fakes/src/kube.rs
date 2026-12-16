@@ -287,13 +287,14 @@ impl Kube for World {
                     .iter()
                     .filter(|k| k.ready)
                     .map(|k| {
-                        let on = node
-                            .content
-                            .pods
-                            .iter()
-                            .filter(|p| p.node.as_deref() == Some(k.name.as_str()) && p.phase == "Running");
+                        let on = node.content.pods.iter().filter(|p| {
+                            p.node.as_deref() == Some(k.name.as_str()) && p.phase == "Running"
+                        });
                         let (cpu, mem) = on.fold((150u64, 900i64 << 20), |(c, m), p| {
-                            (c + 2 + (p.name.len() % 9) as u64, m + (((8 + p.name.len() % 40) as i64) << 20))
+                            (
+                                c + 2 + (p.name.len() % 9) as u64,
+                                m + (((8 + p.name.len() % 40) as i64) << 20),
+                            )
                         });
                         NodeMetrics {
                             name: k.name.clone(),
@@ -364,10 +365,9 @@ impl Kube for World {
     ) -> DeskResult<String> {
         self.with(|i| {
             let n = i.kube(target)?;
-            let found = synth_of(i, n)
-                .secrets
-                .iter()
-                .any(|s| s.namespace == namespace && s.name == name && s.keys.iter().any(|k| k == key));
+            let found = synth_of(i, n).secrets.iter().any(|s| {
+                s.namespace == namespace && s.name == name && s.keys.iter().any(|k| k == key)
+            });
             if !found {
                 return Err(DeskError::invalid_input(format!(
                     "No key {key} in secret {namespace}/{name}"
@@ -508,14 +508,19 @@ impl Kube for World {
                     DeskError::invalid_input(format!("No {} {namespace}/{name}", kind.kind()))
                 })?;
             if !kind.scales() {
-                return Err(DeskError::invalid_input(format!("A {} is not scaled", kind.kind())));
+                return Err(DeskError::invalid_input(format!(
+                    "A {} is not scaled",
+                    kind.kind()
+                )));
             }
             let now = i.now;
             let pods = &mut i.nodes[n].content.pods;
             let owned: Vec<usize> = pods
                 .iter()
                 .enumerate()
-                .filter(|(_, p)| p.namespace == namespace && kube_synth::owner_of(p) == (kind, name.to_string()))
+                .filter(|(_, p)| {
+                    p.namespace == namespace && kube_synth::owner_of(p) == (kind, name.to_string())
+                })
                 .map(|(k, _)| k)
                 .collect();
             let have = owned.len() as u32;
@@ -534,7 +539,11 @@ impl Kube for World {
                     p.name = if kind == WorkloadKind::StatefulSet {
                         format!("{name}-{x}")
                     } else {
-                        let stem = model.name.rsplit_once('-').map(|(s, _)| s.to_string()).unwrap_or(model.name.clone());
+                        let stem = model
+                            .name
+                            .rsplit_once('-')
+                            .map(|(s, _)| s.to_string())
+                            .unwrap_or(model.name.clone());
                         format!("{stem}-{}", &fake_id(&format!("{name}-{x}-scaled"))[..5])
                     };
                     p.created = now;
@@ -548,7 +557,11 @@ impl Kube for World {
             w.ready = w.ready.min(replicas);
             w.available = w.available.min(replicas);
             i.scaled.insert(w.id(), w);
-            i.record(n, format!("Scaled {} {namespace}/{name} to {replicas}", kind.kind()), ActivityResult::Ok);
+            i.record(
+                n,
+                format!("Scaled {} {namespace}/{name} to {replicas}", kind.kind()),
+                ActivityResult::Ok,
+            );
             Ok(())
         })
     }
@@ -563,7 +576,10 @@ impl Kube for World {
         self.with(|i| {
             let n = i.kube(target)?;
             if !kind.restarts() {
-                return Err(DeskError::invalid_input(format!("A {} is not restarted", kind.kind())));
+                return Err(DeskError::invalid_input(format!(
+                    "A {} is not restarted",
+                    kind.kind()
+                )));
             }
             let now = i.now;
             let mut found = false;
@@ -571,8 +587,13 @@ impl Kube for World {
                 if p.namespace == namespace && kube_synth::owner_of(p) == (kind, name.to_string()) {
                     found = true;
                     if kind == WorkloadKind::Deployment {
-                        let tail = p.name.rsplit_once('-').map(|(_, t)| t.to_string()).unwrap_or_default();
-                        p.name = format!("{name}-{}-{tail}", &fake_id(&format!("{name}-{now}"))[..10]);
+                        let tail = p
+                            .name
+                            .rsplit_once('-')
+                            .map(|(_, t)| t.to_string())
+                            .unwrap_or_default();
+                        p.name =
+                            format!("{name}-{}-{tail}", &fake_id(&format!("{name}-{now}"))[..10]);
                     }
                     p.created = now;
                     p.restarts = 0;
@@ -581,9 +602,16 @@ impl Kube for World {
                 }
             }
             if !found {
-                return Err(DeskError::invalid_input(format!("No {} {namespace}/{name}", kind.kind())));
+                return Err(DeskError::invalid_input(format!(
+                    "No {} {namespace}/{name}",
+                    kind.kind()
+                )));
             }
-            i.record(n, format!("Restarted {} {namespace}/{name}", kind.kind()), ActivityResult::Ok);
+            i.record(
+                n,
+                format!("Restarted {} {namespace}/{name}", kind.kind()),
+                ActivityResult::Ok,
+            );
             Ok(())
         })
     }
@@ -591,7 +619,10 @@ impl Kube for World {
     async fn server_version(&self, target: &TargetId) -> DeskResult<String> {
         self.with(|i| {
             let n = i.kube(target)?;
-            Ok(i.nodes[n].kube_version.clone().unwrap_or_else(|| "v1.31.4".into()))
+            Ok(i.nodes[n]
+                .kube_version
+                .clone()
+                .unwrap_or_else(|| "v1.31.4".into()))
         })
     }
 }

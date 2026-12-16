@@ -8,7 +8,9 @@ use castle_tokens::{color, metrics, TextStyle};
 use desk_state::kube::{age, status_of};
 use desk_state::kube_more::{cpu_words, memory_words};
 use desk_state::overview::OverviewState;
-use gpui::{div, prelude::*, px, AnyElement, App, ClickEvent, ElementId, FontWeight, SharedString, Window};
+use gpui::{
+    div, prelude::*, px, AnyElement, App, ClickEvent, ElementId, FontWeight, SharedString, Window,
+};
 
 /// What a press on a failing pod does.
 pub type Press = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
@@ -26,7 +28,11 @@ fn figure(theme: &Theme, id: &str, value: String, label: &str, warn: bool) -> An
         .child(
             text_style(div(), TextStyle::Title)
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(theme.color(if warn { &color::ORANGE_INK } else { &color::TEXT }))
+                .text_color(theme.color(if warn {
+                    &color::ORANGE_INK
+                } else {
+                    &color::TEXT
+                }))
                 .child(value.clone()),
         )
         .child(
@@ -146,14 +152,20 @@ pub fn card<V: 'static>(
                 .child(figure(
                     theme,
                     "cpu",
-                    format!("{}%", pct(u.cpu_millicores as f64, health.cpu_millicores as f64)),
+                    format!(
+                        "{}%",
+                        pct(u.cpu_millicores as f64, health.cpu_millicores as f64)
+                    ),
                     &format!("CPU of {}", cpu_words(health.cpu_millicores)),
                     false,
                 ))
                 .child(figure(
                     theme,
                     "memory",
-                    format!("{}%", pct(u.memory_bytes as f64, health.memory_bytes as f64)),
+                    format!(
+                        "{}%",
+                        pct(u.memory_bytes as f64, health.memory_bytes as f64)
+                    ),
                     &format!("memory of {}", memory_words(health.memory_bytes)),
                     false,
                 ));
@@ -163,12 +175,17 @@ pub fn card<V: 'static>(
                 theme,
                 "capacity",
                 cpu_words(health.cpu_millicores),
-                &format!("{} memory · no metrics-server", memory_words(health.memory_bytes)),
+                &format!(
+                    "{} memory · no metrics-server",
+                    memory_words(health.memory_bytes)
+                ),
                 false,
             ));
         }
     }
-    let ready_workloads = health.workloads.saturating_sub(health.workloads_not_ready.len());
+    let ready_workloads = health
+        .workloads
+        .saturating_sub(health.workloads_not_ready.len());
     figures = figures
         .child(figure(
             theme,
@@ -196,9 +213,15 @@ pub fn card<V: 'static>(
     card = card.child(
         text_style(div(), TextStyle::Caption)
             .text_color(theme.color(&color::TEXT2))
-            .child(format!("{} namespaces · Kubernetes {version}", health.namespaces))
+            .child(format!(
+                "{} namespaces · Kubernetes {version}",
+                health.namespaces
+            ))
             .test_id("overview.health.facts")
-            .text(format!("{} namespaces · Kubernetes {version}", health.namespaces)),
+            .text(format!(
+                "{} namespaces · Kubernetes {version}",
+                health.namespaces
+            )),
     );
     if !health.nodes_not_ready.is_empty() {
         card = card.child(
@@ -213,7 +236,11 @@ pub fn card<V: 'static>(
             &format!(
                 "Failing pods{}",
                 if health.failing_count > health.failing_pods.len() {
-                    format!(" · {} of {}", health.failing_pods.len(), health.failing_count)
+                    format!(
+                        " · {} of {}",
+                        health.failing_pods.len(),
+                        health.failing_count
+                    )
                 } else {
                     String::new()
                 }
@@ -226,7 +253,12 @@ pub fn card<V: 'static>(
             let on = press(id.clone(), cx);
             let line = row(
                 theme,
-                status_cell(SharedString::from(format!("{key}.status")), StatusShape::Triangle, &s.word, cx),
+                status_cell(
+                    SharedString::from(format!("{key}.status")),
+                    StatusShape::Triangle,
+                    &s.word,
+                    cx,
+                ),
                 p.name.clone(),
                 format!("{} · {} restarts", p.namespace, p.restarts),
             )
@@ -240,7 +272,11 @@ pub fn card<V: 'static>(
     }
     if !health.workloads_not_ready.is_empty() {
         card = card.child(section_title(theme, "Workloads not ready"));
-        for w in health.workloads_not_ready.iter().take(desk_state::kube_more::HEALTH_LIST) {
+        for w in health
+            .workloads_not_ready
+            .iter()
+            .take(desk_state::kube_more::HEALTH_LIST)
+        {
             card = card.child(row(
                 theme,
                 status_cell(
@@ -260,7 +296,10 @@ pub fn card<V: 'static>(
             card = card.child(row(
                 theme,
                 status_cell(
-                    SharedString::from(format!("overview.health.event.{}.{}", e.namespace, e.object_name)),
+                    SharedString::from(format!(
+                        "overview.health.event.{}.{}",
+                        e.namespace, e.object_name
+                    )),
                     StatusShape::Triangle,
                     &e.reason,
                     cx,
@@ -270,5 +309,9 @@ pub fn card<V: 'static>(
             ));
         }
     }
-    Some(card.test_id("overview.health").text("Cluster health").into_any_element())
+    Some(
+        card.test_id("overview.health")
+            .text("Cluster health")
+            .into_any_element(),
+    )
 }

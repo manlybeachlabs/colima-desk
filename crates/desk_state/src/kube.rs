@@ -659,7 +659,9 @@ impl KubeState {
             .cloned()
             .collect();
         match self.more.column {
-            Some((column, ascending)) => crate::kube_more::sort_by_column(&mut pods, column, ascending),
+            Some((column, ascending)) => {
+                crate::kube_more::sort_by_column(&mut pods, column, ascending)
+            }
             None => sort_pods(&mut pods, self.pod_sort),
         }
         pods
@@ -1080,7 +1082,14 @@ fn start_logs(state: &mut KubeState, cluster: &Cluster, pod: &Pod) -> Effect<Kub
         match deps
             .clients
             .logs
-            .pod(&target, &ns, &name, container.as_deref(), Some(LOGS_TAIL), previous)
+            .pod(
+                &target,
+                &ns,
+                &name,
+                container.as_deref(),
+                Some(LOGS_TAIL),
+                previous,
+            )
             .await
         {
             Ok(rx) => {
@@ -1531,7 +1540,9 @@ fn logic(state: &mut KubeState, action: KubeAction) -> Effect<KubeAction> {
             state.pod_tab = tab;
             match tab {
                 PodTab::Info | PodTab::Events => {}
-                PodTab::Yaml => leaving.push(Effect::send(A::More(crate::kube_more::MoreAction::LoadYaml))),
+                PodTab::Yaml => leaving.push(Effect::send(A::More(
+                    crate::kube_more::MoreAction::LoadYaml,
+                ))),
                 PodTab::Logs => leaving.push(start_logs(state, &cluster, &pod)),
                 PodTab::Terminal => leaving.push(start_terminal(state, &cluster, &pod)),
                 PodTab::Stats => {
@@ -1780,10 +1791,18 @@ fn logic(state: &mut KubeState, action: KubeAction) -> Effect<KubeAction> {
                 let result = deps
                     .clients
                     .kube
-                    .delete(&cluster.target, KubeObjectKind::Pod, &pod.namespace, &pod.name)
+                    .delete(
+                        &cluster.target,
+                        KubeObjectKind::Pod,
+                        &pod.namespace,
+                        &pod.name,
+                    )
                     .await
                     .map(|_| pod.name.clone());
-                send.send(A::More(crate::kube_more::MoreAction::PodRestarted(pod.id(), result)));
+                send.send(A::More(crate::kube_more::MoreAction::PodRestarted(
+                    pod.id(),
+                    result,
+                )));
             })
         }
         A::Alert(PresentationAction::Presented(AlertAction::ConfirmRollout(id))) => {

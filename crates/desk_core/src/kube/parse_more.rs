@@ -237,7 +237,9 @@ pub fn nodes(text: &str) -> DeskResult<Vec<KubeNode>> {
                     .unwrap_or("")
                     .to_string(),
                 internal_ip,
-                os_image: s(status, &["nodeInfo", "osImage"]).unwrap_or("").to_string(),
+                os_image: s(status, &["nodeInfo", "osImage"])
+                    .unwrap_or("")
+                    .to_string(),
                 kernel: s(status, &["nodeInfo", "kernelVersion"])
                     .unwrap_or("")
                     .to_string(),
@@ -436,7 +438,10 @@ fn state_words(state: &Value) -> String {
         return "Running".into();
     }
     if let Some(w) = state.get("waiting") {
-        return format!("Waiting: {}", s(w, &["reason"]).unwrap_or("ContainerCreating"));
+        return format!(
+            "Waiting: {}",
+            s(w, &["reason"]).unwrap_or("ContainerCreating")
+        );
     }
     if let Some(t) = state.get("terminated") {
         return format!("Terminated: {}", s(t, &["reason"]).unwrap_or("Completed"));

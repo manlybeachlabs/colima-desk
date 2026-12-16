@@ -289,13 +289,25 @@ impl KubeIngress {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "from", rename_all = "snake_case")]
 pub enum EnvValue {
-    Plain { value: String },
-    Secret { name: String, key: String },
-    ConfigMap { name: String, key: String },
+    Plain {
+        value: String,
+    },
+    Secret {
+        name: String,
+        key: String,
+    },
+    ConfigMap {
+        name: String,
+        key: String,
+    },
     /// `metadata.name`, `status.podIP`.
-    Field { path: String },
+    Field {
+        path: String,
+    },
     /// `limits.memory`.
-    Resource { resource: String },
+    Resource {
+        resource: String,
+    },
 }
 
 impl EnvValue {

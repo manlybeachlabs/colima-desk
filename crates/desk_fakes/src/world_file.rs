@@ -64,7 +64,8 @@ impl WorldFile {
             if let Some(g) = r.generate_pods {
                 if r.content.pods.is_empty() {
                     r.content.pods = crate::kube_synth::generate_pods(g.pods, g.namespaces, now);
-                    let mut ns: Vec<String> = r.content.pods.iter().map(|p| p.namespace.clone()).collect();
+                    let mut ns: Vec<String> =
+                        r.content.pods.iter().map(|p| p.namespace.clone()).collect();
                     ns.extend(["kube-system".to_string()]);
                     ns.sort();
                     ns.dedup();

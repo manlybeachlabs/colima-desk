@@ -144,8 +144,16 @@ pub fn health(
     version: Option<String>,
     now: Timestamp,
 ) -> ClusterHealth {
-    let mut failing: Vec<Pod> = pods.iter().filter(|p| is_failing(p, now)).cloned().collect();
-    failing.sort_by(|a, b| b.restarts.cmp(&a.restarts).then_with(|| a.name.cmp(&b.name)));
+    let mut failing: Vec<Pod> = pods
+        .iter()
+        .filter(|p| is_failing(p, now))
+        .cloned()
+        .collect();
+    failing.sort_by(|a, b| {
+        b.restarts
+            .cmp(&a.restarts)
+            .then_with(|| a.name.cmp(&b.name))
+    });
     let failing_count = failing.len();
     failing.truncate(HEALTH_LIST);
     let mut not_ready: Vec<Workload> = workloads
@@ -169,7 +177,11 @@ pub fn health(
     ClusterHealth {
         nodes_ready: nodes.iter().filter(|n| n.ready).count(),
         nodes: nodes.len(),
-        nodes_not_ready: nodes.iter().filter(|n| !n.ready).map(|n| n.name.clone()).collect(),
+        nodes_not_ready: nodes
+            .iter()
+            .filter(|n| !n.ready)
+            .map(|n| n.name.clone())
+            .collect(),
         usage,
         cpu_millicores: nodes.iter().map(|n| n.cpu_millicores).sum(),
         memory_bytes: nodes.iter().map(|n| n.memory_bytes).sum(),
@@ -397,7 +409,9 @@ pub fn sort_by_column(pods: &mut [Pod], column: PodColumn, ascending: bool) {
             PodColumn::Name => a.name.cmp(&b.name),
             PodColumn::Namespace => a.namespace.cmp(&b.namespace),
             PodColumn::Status => rank(a).cmp(&rank(b)),
-            PodColumn::Ready => (a.ready * 100 / a.total.max(1)).cmp(&(b.ready * 100 / b.total.max(1))),
+            PodColumn::Ready => {
+                (a.ready * 100 / a.total.max(1)).cmp(&(b.ready * 100 / b.total.max(1)))
+            }
             PodColumn::Restarts => b.restarts.cmp(&a.restarts),
             PodColumn::Age => b.created.cmp(&a.created),
             PodColumn::Node => a.node.cmp(&b.node),
@@ -479,7 +493,11 @@ impl KubeState {
             .resources
             .iter()
             .flat_map(|r| r.nodes.iter())
-            .filter(|n| words.iter().all(|w| n.name.to_lowercase().contains(w.as_str())))
+            .filter(|n| {
+                words
+                    .iter()
+                    .all(|w| n.name.to_lowercase().contains(w.as_str()))
+            })
             .cloned()
             .collect()
     }
@@ -522,7 +540,11 @@ impl KubeState {
                 .iter()
                 .map(|i| format!("{}/{}", i.namespace, i.name))
                 .collect(),
-            Section::Nodes => self.visible_nodes().iter().map(|n| n.name.clone()).collect(),
+            Section::Nodes => self
+                .visible_nodes()
+                .iter()
+                .map(|n| n.name.clone())
+                .collect(),
             Section::Events => self
                 .visible_events()
                 .iter()
@@ -739,7 +761,12 @@ pub fn reduce(state: &mut KubeState, action: MoreAction) -> Effect<KubeAction> {
                 state.more.leave_pod();
                 return Effect::cancel(MoreCancel::Info);
             };
-            if state.more.info.as_ref().is_some_and(|i| i.pod_id == pod.id()) {
+            if state
+                .more
+                .info
+                .as_ref()
+                .is_some_and(|i| i.pod_id == pod.id())
+            {
                 return Effect::none();
             }
             state.more.leave_pod();
@@ -750,9 +777,15 @@ pub fn reduce(state: &mut KubeState, action: MoreAction) -> Effect<KubeAction> {
             });
             Effect::run_with("pod info", move |deps, send| async move {
                 let k = &deps.clients.kube;
-                let detail = k.pod_detail(&cluster.target, &pod.namespace, &pod.name).await;
+                let detail = k
+                    .pod_detail(&cluster.target, &pod.namespace, &pod.name)
+                    .await;
                 let events = k
-                    .events(&cluster.target, Some(&pod.namespace), Some(("Pod", &pod.name)))
+                    .events(
+                        &cluster.target,
+                        Some(&pod.namespace),
+                        Some(("Pod", &pod.name)),
+                    )
                     .await;
                 send.send(KubeAction::More(M::PodInfoLoaded {
                     pod_id: pod.id(),
@@ -777,7 +810,12 @@ pub fn reduce(state: &mut KubeState, action: MoreAction) -> Effect<KubeAction> {
             let Some((pod, cluster)) = pod_target(state) else {
                 return Effect::none();
             };
-            if state.more.yaml.as_ref().is_some_and(|(id, _)| *id == pod.id()) {
+            if state
+                .more
+                .yaml
+                .as_ref()
+                .is_some_and(|(id, _)| *id == pod.id())
+            {
                 return Effect::none();
             }
             state.more.yaml = Some((pod.id(), None));
@@ -787,7 +825,10 @@ pub fn reduce(state: &mut KubeState, action: MoreAction) -> Effect<KubeAction> {
                     .kube
                     .yaml(&cluster.target, "Pod", Some(&pod.namespace), &pod.name)
                     .await;
-                send.send(KubeAction::More(M::YamlLoaded { id: pod.id(), result }));
+                send.send(KubeAction::More(M::YamlLoaded {
+                    id: pod.id(),
+                    result,
+                }));
             })
             .cancellable(MoreCancel::Yaml, true)
         }
@@ -880,14 +921,22 @@ pub fn reduce(state: &mut KubeState, action: MoreAction) -> Effect<KubeAction> {
                 return Effect::none();
             };
             if pod.phase != "Running" {
-                return toast(state, format!("{} is not running, so it has no shell yet.", pod.name));
+                return toast(
+                    state,
+                    format!("{} is not running, so it has no shell yet.", pod.name),
+                );
             }
             let container = state.more.exec.as_ref().and_then(|e| e.container.clone());
             Effect::run_with("open a shell in Terminal", move |deps, send| async move {
                 let result = deps
                     .clients
                     .kube
-                    .open_shell_in_terminal(&cluster.target, &pod.namespace, &pod.name, container.as_deref())
+                    .open_shell_in_terminal(
+                        &cluster.target,
+                        &pod.namespace,
+                        &pod.name,
+                        container.as_deref(),
+                    )
                     .await;
                 send.send(KubeAction::More(M::ShellOpened(result)));
             })
@@ -895,7 +944,10 @@ pub fn reduce(state: &mut KubeState, action: MoreAction) -> Effect<KubeAction> {
         M::ShellOpened(Ok(_)) => toast(state, "Opened a shell in Terminal"),
         M::ShellOpened(Err(e)) => {
             let words = if e.message.contains("No terminal program") {
-                format!("Couldn't open a terminal. {}", e.recovery.clone().unwrap_or_default())
+                format!(
+                    "Couldn't open a terminal. {}",
+                    e.recovery.clone().unwrap_or_default()
+                )
             } else {
                 plain("Couldn't open a shell", &e)
             };
@@ -906,7 +958,10 @@ pub fn reduce(state: &mut KubeState, action: MoreAction) -> Effect<KubeAction> {
                 return Effect::none();
             };
             if pod.phase != "Running" {
-                return toast(state, format!("{} is not running, so its port can't be opened.", pod.name));
+                return toast(
+                    state,
+                    format!("{} is not running, so its port can't be opened.", pod.name),
+                );
             }
             let target = cluster.target.clone();
             Effect::run_with("forward a pod port", move |deps, send| async move {
@@ -918,7 +973,8 @@ pub fn reduce(state: &mut KubeState, action: MoreAction) -> Effect<KubeAction> {
                     .await
                 {
                     Ok(forward) => {
-                        deps.host.open_url(crate::kube::url_of(forward.local_port, port));
+                        deps.host
+                            .open_url(crate::kube::url_of(forward.local_port, port));
                         send.send(KubeAction::More(M::PodForwarded(Ok(forward))));
                     }
                     Err(e) => send.send(KubeAction::More(M::PodForwarded(Err(e)))),
@@ -936,7 +992,10 @@ pub fn reduce(state: &mut KubeState, action: MoreAction) -> Effect<KubeAction> {
             toast(state, text)
         }
         M::PodForwarded(Err(e)) => {
-            let name = state.pod_detail().map(|p| p.name).unwrap_or_else(|| "the pod".into());
+            let name = state
+                .pod_detail()
+                .map(|p| p.name)
+                .unwrap_or_else(|| "the pod".into());
             toast(state, crate::kube::forward_failure(&name, &e))
         }
         M::RestartPodTapped => {
@@ -1040,7 +1099,8 @@ pub fn reduce(state: &mut KubeState, action: MoreAction) -> Effect<KubeAction> {
             if state.section != Section::Workloads {
                 return Effect::cancel(MoreCancel::Reveal);
             }
-            let (Some(w), Some(cluster)) = (state.workload_detail(), state.cluster().cloned()) else {
+            let (Some(w), Some(cluster)) = (state.workload_detail(), state.cluster().cloned())
+            else {
                 return Effect::cancel(MoreCancel::WorkloadPods);
             };
             let id = w.id();
@@ -1083,10 +1143,14 @@ pub fn reduce(state: &mut KubeState, action: MoreAction) -> Effect<KubeAction> {
             Effect::none()
         }
         M::ScaleConfirmed => {
-            let (Some(draft), Some(cluster)) = (state.more.scale.clone(), state.cluster().cloned()) else {
+            let (Some(draft), Some(cluster)) = (state.more.scale.clone(), state.cluster().cloned())
+            else {
                 return Effect::none();
             };
-            let Some(w) = state.workload_detail().filter(|w| w.id() == draft.workload_id) else {
+            let Some(w) = state
+                .workload_detail()
+                .filter(|w| w.id() == draft.workload_id)
+            else {
                 return Effect::none();
             };
             if let Some(d) = state.more.scale.as_mut() {
@@ -1154,7 +1218,10 @@ pub fn reduce(state: &mut KubeState, action: MoreAction) -> Effect<KubeAction> {
             let Some(cluster) = state.cluster().cloned() else {
                 return Effect::none();
             };
-            let Some((ns, name)) = secret_id.split_once('/').map(|(a, b)| (a.to_string(), b.to_string())) else {
+            let Some((ns, name)) = secret_id
+                .split_once('/')
+                .map(|(a, b)| (a.to_string(), b.to_string()))
+            else {
                 return Effect::none();
             };
             state.more.revealed = Some(Revealed {

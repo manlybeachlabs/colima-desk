@@ -633,7 +633,10 @@ impl Kube for KubeAdapter {
         let path = format!("jsonpath={{.data.{}}}", key.replace('.', "\\."));
         let raw = self
             .inner
-            .execute(&kube, &["get", "secret", name, "-n", namespace, "-o", &path])
+            .execute(
+                &kube,
+                &["get", "secret", name, "-n", namespace, "-o", &path],
+            )
             .await?;
         parse_more::base64_text(raw.trim()).ok_or_else(|| {
             DeskError::new(ErrorCode::CommandFailed, "The secret's value is not base64")
@@ -823,7 +826,10 @@ pub fn strip_managed_fields(yaml: &str) -> String {
     for line in yaml.lines() {
         let indent = line.len() - line.trim_start().len();
         if let Some(depth) = skip {
-            if line.trim().is_empty() || indent > depth || (indent == depth && line.trim_start().starts_with("- ")) {
+            if line.trim().is_empty()
+                || indent > depth
+                || (indent == depth && line.trim_start().starts_with("- "))
+            {
                 continue;
             }
             skip = None;

@@ -22,8 +22,14 @@ fn date() -> std::sync::Arc<dyn desk_state::DateClient> {
     ))
 }
 
-fn store_on(world: &str, target: TargetId, section: Section) -> (Store, RecordingHost, desk_fakes::World) {
-    let w = desk_fakes::World::load(world).unwrap().with_delay(Duration::ZERO);
+fn store_on(
+    world: &str,
+    target: TargetId,
+    section: Section,
+) -> (Store, RecordingHost, desk_fakes::World) {
+    let w = desk_fakes::World::load(world)
+        .unwrap()
+        .with_delay(Duration::ZERO);
     let mut state = KubeState::new(Shared::new(Some(target)), section);
     state.namespace_memory = Shared::new(BTreeMap::new());
     let host = RecordingHost::new();
@@ -63,11 +69,19 @@ fn case_krm_01_the_big_list_is_read_once_and_listed_whole() {
     let s = page(Section::Pods);
     assert_eq!(s.state().load, Load::Loaded);
     assert_eq!(s.state().pods.len(), 1550);
-    assert_eq!(s.state().namespaces.len(), 54, "53 namespaces of pods and kube-system");
+    assert_eq!(
+        s.state().namespaces.len(),
+        54,
+        "53 namespaces of pods and kube-system"
+    );
     let listed = s.state().listed_pods();
     assert_eq!(listed.len(), 1550);
     let active: Vec<_> = listed.iter().filter(|p| !is_finished(p)).collect();
-    println!("first {} last {}", active[0].id(), active[active.len() - 1].id());
+    println!(
+        "first {} last {}",
+        active[0].id(),
+        active[active.len() - 1].id()
+    );
     done(s);
 }
 
@@ -77,11 +91,21 @@ fn case_krm_03_search_narrows_by_name_namespace_node_or_status() {
     more(&mut s, MoreAction::SetSearch("CHECKOUT team-07".into()));
     let listed = s.state().listed_pods();
     assert!(!listed.is_empty());
-    assert!(listed.iter().all(|p| p.name.contains("checkout") && p.namespace == "team-07"));
+    assert!(listed
+        .iter()
+        .all(|p| p.name.contains("checkout") && p.namespace == "team-07"));
     more(&mut s, MoreAction::SetSearch("crashloop".into()));
-    assert!(s.state().listed_pods().iter().all(|p| p.phase == "CrashLoopBackOff"));
+    assert!(s
+        .state()
+        .listed_pods()
+        .iter()
+        .all(|p| p.phase == "CrashLoopBackOff"));
     more(&mut s, MoreAction::SetSearch("node-3".into()));
-    assert!(s.state().listed_pods().iter().all(|p| p.node.as_deref() == Some("node-3")));
+    assert!(s
+        .state()
+        .listed_pods()
+        .iter()
+        .all(|p| p.node.as_deref() == Some("node-3")));
     more(&mut s, MoreAction::SetSearch("zzz-nothing".into()));
     assert!(s.state().listed_pods().is_empty());
     done(s);
@@ -92,12 +116,19 @@ fn case_krm_04_a_column_title_sorts_and_a_second_press_turns_it_round() {
     let mut s = page(Section::Pods);
     more(&mut s, MoreAction::SortColumn(PodColumn::Restarts));
     let first = s.state().listed_pods();
-    assert!(first.windows(2).all(|w| w[0].restarts >= w[1].restarts), "most restarts first");
+    assert!(
+        first.windows(2).all(|w| w[0].restarts >= w[1].restarts),
+        "most restarts first"
+    );
     more(&mut s, MoreAction::SortColumn(PodColumn::Restarts));
     let second = s.state().listed_pods();
     assert!(second.windows(2).all(|w| w[0].restarts <= w[1].restarts));
     more(&mut s, MoreAction::SortColumn(PodColumn::Namespace));
-    assert!(s.state().listed_pods().windows(2).all(|w| w[0].namespace <= w[1].namespace));
+    assert!(s
+        .state()
+        .listed_pods()
+        .windows(2)
+        .all(|w| w[0].namespace <= w[1].namespace));
     done(s);
 }
 
@@ -109,14 +140,19 @@ fn case_krm_05_failing_pods_are_counted_and_filtered() {
     more(&mut s, MoreAction::SetFailingOnly(true));
     let listed = s.state().listed_pods();
     assert_eq!(listed.len(), failing);
-    assert!(listed.iter().all(|p| p.phase != "Running" && p.phase != "Succeeded"));
+    assert!(listed
+        .iter()
+        .all(|p| p.phase != "Running" && p.phase != "Succeeded"));
     let now = s.state().now;
     let young = Pod {
         phase: "Pending".into(),
         created: now - std::time::Duration::from_secs(30),
         ..listed[0].clone()
     };
-    assert!(!is_failing(&young, now), "a pod pending for 30 s is not failing yet");
+    assert!(
+        !is_failing(&young, now),
+        "a pod pending for 30 s is not failing yet"
+    );
     done(s);
 }
 
@@ -139,7 +175,9 @@ fn case_krm_07_selecting_a_pod_reads_its_whole_and_its_events() {
     assert_eq!(detail.owner.as_ref().unwrap().0, "ReplicaSet");
     assert!(detail.containers[0].state.contains("CrashLoopBackOff"));
     let events = info.events.unwrap().unwrap();
-    assert!(events.iter().any(|e| e.is_warning() && e.reason == "BackOff"));
+    assert!(events
+        .iter()
+        .any(|e| e.is_warning() && e.reason == "BackOff"));
     // Another pod clears it; the view asks again.
     send(&mut s, KubeAction::SelectPod(None));
     assert_eq!(s.state().more.info, None);
@@ -158,12 +196,23 @@ fn case_krm_08_env_from_secrets_shows_by_reference_only() {
         .clone();
     send(&mut s, KubeAction::SelectPod(Some(pod.id())));
     more(&mut s, MoreAction::LoadPodInfo);
-    let detail = s.state().more.info.clone().unwrap().detail.unwrap().unwrap();
+    let detail = s
+        .state()
+        .more
+        .info
+        .clone()
+        .unwrap()
+        .detail
+        .unwrap()
+        .unwrap();
     let env = &detail.containers[0].env;
     let secret = env.iter().find(|e| e.name == "DB_PASSWORD").unwrap();
     assert!(matches!(secret.value, EnvValue::Secret { .. }));
     assert!(secret.value.words().starts_with("from Secret "));
-    assert!(!format!("{detail:?}").contains("fake-"), "no secret value in the pod's detail");
+    assert!(
+        !format!("{detail:?}").contains("fake-"),
+        "no secret value in the pod's detail"
+    );
     done(s);
 }
 
@@ -184,14 +233,23 @@ fn case_krm_11_the_yaml_tab_reads_the_pod_once() {
 #[test]
 fn case_krm_12_exec_runs_one_command_and_keeps_its_output() {
     let mut s = page(Section::Pods);
-    let pod = s.state().pods.iter().find(|p| p.phase == "Running").unwrap().clone();
+    let pod = s
+        .state()
+        .pods
+        .iter()
+        .find(|p| p.phase == "Running")
+        .unwrap()
+        .clone();
     send(&mut s, KubeAction::SelectPod(Some(pod.id())));
     send(&mut s, KubeAction::SetPodTab(PodTab::Terminal));
     more(&mut s, MoreAction::SetExecCommand("hostname".into()));
     more(&mut s, MoreAction::RunExec);
     let pane = s.state().more.exec.clone().unwrap();
     assert!(!pane.running);
-    assert_eq!(pane.command, "", "the field is cleared for the next command");
+    assert_eq!(
+        pane.command, "",
+        "the field is cleared for the next command"
+    );
     let run = &pane.runs[0];
     assert_eq!(run.command, "hostname");
     let out = run.output.clone().unwrap();
@@ -199,44 +257,78 @@ fn case_krm_12_exec_runs_one_command_and_keeps_its_output() {
     assert_eq!(out.code, 0);
     more(&mut s, MoreAction::SetExecCommand("nosuch".into()));
     more(&mut s, MoreAction::RunExec);
-    let out = s.state().more.exec.clone().unwrap().runs[1].output.clone().unwrap();
+    let out = s.state().more.exec.clone().unwrap().runs[1]
+        .output
+        .clone()
+        .unwrap();
     assert_eq!(out.code, 127);
     assert!(out.stderr.contains("not found"));
     // A shell in the system terminal: the fake world opens nothing and says what it would run.
     more(&mut s, MoreAction::OpenShellTapped);
-    assert_eq!(s.state().toast.as_deref(), Some("Opened a shell in Terminal"));
+    assert_eq!(
+        s.state().toast.as_deref(),
+        Some("Opened a shell in Terminal")
+    );
     done(s);
 }
 
 #[test]
 fn case_krm_13_a_pod_port_is_forwarded_and_opened() {
     let (mut s, host, _w) = store_on("k8s-big", big(), Section::Pods);
-    let pod = s.state().pods.iter().find(|p| p.phase == "Running").unwrap().clone();
+    let pod = s
+        .state()
+        .pods
+        .iter()
+        .find(|p| p.phase == "Running")
+        .unwrap()
+        .clone();
     send(&mut s, KubeAction::SelectPod(Some(pod.id())));
     more(&mut s, MoreAction::ForwardPodPort(8080));
     let f = s.state().forwards.last().unwrap().clone();
     assert_eq!(f.service, format!("pod/{}", pod.name));
-    assert_eq!(host.opened(), vec![format!("http://localhost:{}", f.local_port)]);
-    assert!(s.state().toast.as_deref().unwrap().starts_with("Forwarding localhost:"));
+    assert_eq!(
+        host.opened(),
+        vec![format!("http://localhost:{}", f.local_port)]
+    );
+    assert!(s
+        .state()
+        .toast
+        .as_deref()
+        .unwrap()
+        .starts_with("Forwarding localhost:"));
     done(s);
 }
 
 #[test]
 fn case_krm_14_restart_asks_then_deletes_the_pod() {
     let mut s = page(Section::Pods);
-    let pod = s.state().pods.iter().find(|p| p.phase == "Running").unwrap().clone();
+    let pod = s
+        .state()
+        .pods
+        .iter()
+        .find(|p| p.phase == "Running")
+        .unwrap()
+        .clone();
     send(&mut s, KubeAction::SelectPod(Some(pod.id())));
     more(&mut s, MoreAction::LoadPodInfo);
     more(&mut s, MoreAction::RestartPodTapped);
     let alert = s.state().alert.as_ref().unwrap().clone();
     assert_eq!(alert.title, format!("Restart pod {}?", pod.name));
-    assert!(alert.message.unwrap().contains("its controller starts a new one"));
+    assert!(alert
+        .message
+        .unwrap()
+        .contains("its controller starts a new one"));
     send(
         &mut s,
-        KubeAction::Alert(PresentationAction::Presented(AlertAction::ConfirmRestart(pod.id()))),
+        KubeAction::Alert(PresentationAction::Presented(AlertAction::ConfirmRestart(
+            pod.id(),
+        ))),
     );
     assert_eq!(s.state().selected_pod, None);
-    assert!(s.state().pods.iter().all(|p| p.id() != pod.id()), "the old pod went; its controller made a new one");
+    assert!(
+        s.state().pods.iter().all(|p| p.id() != pod.id()),
+        "the old pod went; its controller made a new one"
+    );
     assert_eq!(s.state().pods.len(), 1550);
     done(s);
 }
@@ -247,8 +339,13 @@ fn case_krm_15_workloads_list_each_kind_with_ready_of_desired() {
     assert_eq!(s.state().load, Load::Loaded);
     let deployments = s.state().visible_workloads();
     assert!(!deployments.is_empty());
-    assert!(deployments.iter().all(|w| w.kind == WorkloadKind::Deployment));
-    assert!(deployments.iter().any(|w| !w.healthy()), "some are not fully ready");
+    assert!(deployments
+        .iter()
+        .all(|w| w.kind == WorkloadKind::Deployment));
+    assert!(
+        deployments.iter().any(|w| !w.healthy()),
+        "some are not fully ready"
+    );
     for kind in WorkloadKind::ALL {
         more(&mut s, MoreAction::SetWorkloadKind(kind));
         assert!(!s.state().visible_workloads().is_empty(), "{kind:?}");
@@ -274,7 +371,10 @@ fn case_krm_16_scale_a_deployment() {
     more(&mut s, MoreAction::SetScale(w.desired + 2));
     more(&mut s, MoreAction::ScaleConfirmed);
     assert_eq!(s.state().more.scale, None);
-    assert_eq!(s.state().toast, Some(format!("Scaled {} to {}", w.name, w.desired + 2)));
+    assert_eq!(
+        s.state().toast,
+        Some(format!("Scaled {} to {}", w.name, w.desired + 2))
+    );
     let after = s.state().workload_detail().unwrap();
     assert_eq!(after.desired, w.desired + 2, "read again after the scale");
     done(s);
@@ -286,10 +386,15 @@ fn case_krm_17_rollout_restart_asks_first() {
     let w = s.state().visible_workloads()[0].clone();
     more(&mut s, MoreAction::Select(Some(w.id())));
     more(&mut s, MoreAction::RolloutTapped);
-    assert_eq!(s.state().alert.as_ref().unwrap().title, format!("Restart {}?", w.name));
+    assert_eq!(
+        s.state().alert.as_ref().unwrap().title,
+        format!("Restart {}?", w.name)
+    );
     send(
         &mut s,
-        KubeAction::Alert(PresentationAction::Presented(AlertAction::ConfirmRollout(w.id()))),
+        KubeAction::Alert(PresentationAction::Presented(AlertAction::ConfirmRollout(
+            w.id(),
+        ))),
     );
     assert_eq!(s.state().toast, Some(format!("Restarting {}", w.name)));
     done(s);
@@ -316,9 +421,15 @@ fn case_krm_20_ingresses_open_their_host() {
     let (mut s, host, _w) = store_on("k8s-big", big(), Section::Ingresses);
     let list = s.state().visible_ingresses();
     let web = list.iter().find(|i| i.name == "web").unwrap();
-    assert_eq!(web.url().as_deref(), Some("https://web.default.example.test/"));
+    assert_eq!(
+        web.url().as_deref(),
+        Some("https://web.default.example.test/")
+    );
     more(&mut s, MoreAction::OpenIngress("default/web".into()));
-    assert_eq!(host.opened(), vec!["https://web.default.example.test/".to_string()]);
+    assert_eq!(
+        host.opened(),
+        vec!["https://web.default.example.test/".to_string()]
+    );
     done(s);
 }
 
@@ -327,7 +438,9 @@ fn case_krm_21_config_maps_list_keys_and_values() {
     let s = page(Section::ConfigMaps);
     let list = s.state().visible_config_maps();
     assert!(list.iter().any(|c| c.name == "kube-root-ca.crt"));
-    assert!(list.iter().any(|c| c.data.get("LOG_LEVEL").map(String::as_str) == Some("info")));
+    assert!(list
+        .iter()
+        .any(|c| c.data.get("LOG_LEVEL").map(String::as_str) == Some("info")));
     done(s);
 }
 
@@ -340,10 +453,21 @@ fn case_krm_22_a_secret_value_shows_only_when_asked_and_goes_on_hide() {
         .into_iter()
         .find(|x| x.kind == "Opaque")
         .unwrap();
-    assert!(format!("{:?}", s.state().more.resources).find("fake-").is_none(), "the list holds no value");
+    assert!(
+        format!("{:?}", s.state().more.resources)
+            .find("fake-")
+            .is_none(),
+        "the list holds no value"
+    );
     let id = format!("{}/{}", secret.namespace, secret.name);
     more(&mut s, MoreAction::Select(Some(id.clone())));
-    more(&mut s, MoreAction::Reveal { secret_id: id.clone(), key: "password".into() });
+    more(
+        &mut s,
+        MoreAction::Reveal {
+            secret_id: id.clone(),
+            key: "password".into(),
+        },
+    );
     let r = s.state().more.revealed.clone().unwrap();
     assert_eq!(r.key, "password");
     assert!(r.value.unwrap().unwrap().starts_with("fake-"));
@@ -351,7 +475,13 @@ fn case_krm_22_a_secret_value_shows_only_when_asked_and_goes_on_hide() {
     assert_eq!(s.state().toast.as_deref(), Some("Copied the value"));
     more(&mut s, MoreAction::Hide);
     assert_eq!(s.state().more.revealed, None);
-    more(&mut s, MoreAction::Reveal { secret_id: id, key: "username".into() });
+    more(
+        &mut s,
+        MoreAction::Reveal {
+            secret_id: id,
+            key: "username".into(),
+        },
+    );
     send(&mut s, KubeAction::OnDisappear);
     assert_eq!(s.state().more.revealed, None, "leaving the page hides it");
     s.skip_in_flight();
@@ -362,7 +492,15 @@ fn case_krm_23_nodes_with_their_use() {
     let s = page(Section::Nodes);
     let nodes = s.state().visible_nodes();
     assert_eq!(nodes.len(), 8);
-    let metrics = s.state().more.resources.as_ref().unwrap().node_metrics.clone().unwrap();
+    let metrics = s
+        .state()
+        .more
+        .resources
+        .as_ref()
+        .unwrap()
+        .node_metrics
+        .clone()
+        .unwrap();
     assert!(!metrics.is_empty());
     assert_eq!(s.state().subtitle(), "Nodes · 8 in the cluster");
     done(s);
@@ -373,11 +511,17 @@ fn case_krm_24_events_warnings_first_and_all_on_request() {
     let mut s = page(Section::Events);
     let warnings = s.state().visible_events();
     assert!(!warnings.is_empty());
-    assert!(warnings.iter().all(|e| e.is_warning()), "Warnings Only by default");
+    assert!(
+        warnings.iter().all(|e| e.is_warning()),
+        "Warnings Only by default"
+    );
     more(&mut s, MoreAction::SetWarningsOnly(false));
     let all = s.state().visible_events();
     assert!(all.len() > warnings.len());
-    assert!(all.windows(2).all(|w| w[0].last_seen >= w[1].last_seen), "newest first");
+    assert!(
+        all.windows(2).all(|w| w[0].last_seen >= w[1].last_seen),
+        "newest first"
+    );
     done(s);
 }
 
@@ -386,7 +530,8 @@ fn case_krm_27_cluster_health_from_one_list_per_kind() {
     let w = desk_fakes::World::load("k8s-big").unwrap();
     let clients = w.clients();
     let now = Timestamp::from(date().now());
-    let h = futures_lite::future::block_on(read_health(clients.kube.as_ref(), &big(), now)).unwrap();
+    let h =
+        futures_lite::future::block_on(read_health(clients.kube.as_ref(), &big(), now)).unwrap();
     assert_eq!((h.nodes, h.pods), (8, 1550));
     assert!(h.nodes_ready <= h.nodes);
     assert!(h.usage.is_some(), "the fake has metrics");
@@ -407,10 +552,16 @@ fn case_krm_28_failures_read_plainly() {
         KubeAction::More(MoreAction::Scaled {
             name: w.name.clone(),
             replicas: 3,
-            result: Err(DeskError::new(ErrorCode::CommandFailed, "Error from server (Forbidden): deployments.apps is forbidden")),
+            result: Err(DeskError::new(
+                ErrorCode::CommandFailed,
+                "Error from server (Forbidden): deployments.apps is forbidden",
+            )),
         }),
     );
-    assert_eq!(s.state().toast, Some(format!("Couldn't scale {}: Kubernetes refused it.", w.name)));
+    assert_eq!(
+        s.state().toast,
+        Some(format!("Couldn't scale {}: Kubernetes refused it.", w.name))
+    );
     done(s);
 }
 
@@ -429,13 +580,19 @@ fn case_krm_06_a_quiet_reload_keeps_the_list_and_the_selection() {
 
 fn overview_health(world: &str, target: TargetId) -> desk_state::overview::OverviewState {
     use desk_state::overview::{self, OverviewAction as O, OverviewState};
-    let w = desk_fakes::World::load(world).unwrap().with_delay(Duration::ZERO);
+    let w = desk_fakes::World::load(world)
+        .unwrap()
+        .with_delay(Duration::ZERO);
     let deps = Deps::test()
         .with_clients(w.clients())
         .with_test_clock()
         .with_date(date())
         .with_navigator(Default::default());
-    let mut s = TcaStore::with_reducer(OverviewState::new(Some(target), None), overview::reducer(), deps);
+    let mut s = TcaStore::with_reducer(
+        OverviewState::new(Some(target), None),
+        overview::reducer(),
+        deps,
+    );
     s.exhaustivity(Exhaustivity::Off);
     s.send(O::OnAppear, |_| {});
     for _ in 0..20 {
