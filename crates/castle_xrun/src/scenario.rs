@@ -22,6 +22,7 @@ pub const STEPS: &[&str] = &[
     "pause",
     "note",
     "pictures",
+    "screenshot",
     "quit",
 ];
 

@@ -17,7 +17,8 @@ pub const MAKER: &str = "Manly Beach Labs";
 pub const WHATS_NEW: &str = "What's new";
 pub const COPY_VERSION_INFO: &str = "Copy version info";
 pub const COPIED: &str = "Copied version info: versions only, no file paths or names.";
-pub const LICENCES: &str = "Licences…";
+/// The sheet of every package the app is built from, with its licence (THIRD-PARTY-NOTICES.md in the repository).
+pub const LICENCES: &str = "Third-Party Notices…";
 /// What the app is. Platform note: the Swift page says "A native Mac app"; the Linux page says "desktop app".
 pub const APP_LEAD: &str = "A desktop app for Colima: your machines, containers, images and Kubernetes in one window, one click away.";
 /// The words on the Mac, the Swift page's own: "A native Mac app", "your Mac", and the one Mac engine sentence (the page picks by system).
@@ -244,6 +245,8 @@ pub struct AboutState {
     pub licences: Presents<LicencesState>,
     /// The target the Docker command row reads (the selected one).
     pub target: Option<TargetId>,
+    /// The build the app was made from (the commit's short id), when the packaging said it.
+    pub build: Option<String>,
 }
 
 impl AboutState {
@@ -261,10 +264,19 @@ impl AboutState {
             toast: None,
             licences: Presents::none(),
             target,
+            build: None,
         }
     }
     pub fn version_line(&self) -> String {
-        version_line(&self.app_version)
+        match &self.build {
+            Some(b) => version_line(&format!("{} (build {b})", self.app_version)),
+            None => version_line(&self.app_version),
+        }
+    }
+    /// The build the app was made from (the commit's short id), shown after the version (old-3).
+    pub fn with_build(mut self, build: Option<String>) -> Self {
+        self.build = build;
+        self
     }
     /// The three lines "Copy version info" copies: the app, the system and Colima. No path or name.
     pub fn version_info(&self) -> String {

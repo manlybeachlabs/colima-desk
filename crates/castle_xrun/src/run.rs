@@ -53,6 +53,8 @@ struct Session {
     driver: Box<dyn Driver>,
     log: PathBuf,
     socket: Option<PathBuf>,
+    /// The private Xvfb display of the xdo driver (where `screenshot` reads).
+    display: Option<String>,
     /// The private fake environment of `--backend live` (taken down after the app is stopped).
     _live: Option<crate::live::Live>,
 }
@@ -203,6 +205,7 @@ fn start(s: &Scenario, o: &Options, arg: &serde_json::Value) -> Result<Session, 
         .spawn()
         .map_err(|e| format!("The app did not start from {}: {e}", o.bin.display()))?;
     let pid = app.id();
+    let shown_on = display.clone();
     let driver: Box<dyn Driver> = match display {
         Some(display) => Box::new(Xdo { display, pid }),
         None => Box::new(Channel),
@@ -214,6 +217,7 @@ fn start(s: &Scenario, o: &Options, arg: &serde_json::Value) -> Result<Session, 
         driver,
         log,
         socket,
+        display: shown_on,
         _live: live,
     };
     let up = poll(30.0, || {
@@ -478,6 +482,21 @@ fn do_step(sess: &mut Session, o: &Options, step: &Step) -> Result<(), String> {
             }
         }),
         "pictures" => pictures(o, step),
+        // `{"screenshot": "/tmp/shots/name.png"}`: the whole X screen as it is now (`import -window root`, ImageMagick), for a person
+        // to look at; a run with no display or no ImageMagick says so and goes on.
+        "screenshot" => {
+            let path = step.arg.as_str().unwrap_or("screenshot.png");
+            std::thread::sleep(Duration::from_millis(400));
+            let mut import = Command::new("import");
+            if let Some(d) = &sess.display {
+                import.env("DISPLAY", d);
+            }
+            match import.args(["-window", "root", path]).status() {
+                Ok(s) if s.success() => {}
+                other => eprintln!("castle_xrun: no screenshot {path}: {other:?}"),
+            }
+            Ok(())
+        }
         "quit" => {
             sess.client.request("quit").ok();
             Ok(())

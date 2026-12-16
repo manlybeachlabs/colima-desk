@@ -74,7 +74,8 @@ impl AboutView {
     pub fn new(env: &PageEnv, _window: &mut Window, cx: &mut Context<Self>) -> Self {
         let version = crate::about::app_version().to_string();
         let mut this = Self {
-            state: AboutState::new(version, system_line(), env.target.clone()),
+            state: AboutState::new(version, system_line(), env.target.clone())
+                .with_build(crate::about::app_build().map(str::to_string)),
             runner: EffectRunner::new(env.clients.clone()),
             scroll: ScrollHandle::new(),
         };
@@ -510,16 +511,23 @@ fn licences_sheet(l: &about::LicencesState, this: &Entity<AboutView>) -> AnyElem
                 .text(row.name.clone()),
         );
     }
-    let mut sheet = Sheet::new("about.licences-sheet", "Licences", SheetWidth::Read).buttons(vec![
-        SheetButton::new("Done", SheetRole::Action, move |_, _, cx| {
+    let mut sheet = Sheet::new(
+        "about.licences-sheet",
+        "Third-Party Notices",
+        SheetWidth::Read,
+    )
+    .buttons(vec![SheetButton::new(
+        "Done",
+        SheetRole::Action,
+        move |_, _, cx| {
             t.update(cx, |s, cx| {
                 s.dispatch(A::Licences(PresentationAction::Dismiss), cx)
             })
-        })
-        .default_button(true)
-        .answers_escape(true)
-        .test_id("about.licences-done"),
-    ]);
+        },
+    )
+    .default_button(true)
+    .answers_escape(true)
+    .test_id("about.licences-done")]);
     sheet = sheet.child(list.into_any_element());
     sheet.into_any_element()
 }
