@@ -37,15 +37,33 @@ pub fn deliver(
     alerts: Vec<Alert>,
     on_click: Arc<dyn Fn(String) + Send + Sync>,
 ) -> Vec<std::thread::JoinHandle<Sent>> {
+    deliver_logged(desktop, alerts, on_click, None)
+}
+
+/// [`deliver`], and a notification the desktop did not show leaves a line in the app's log with the system's reason (settings-S73: a
+/// refused permission or a missing service is otherwise silent).
+pub fn deliver_logged(
+    desktop: &Desktop,
+    alerts: Vec<Alert>,
+    on_click: Arc<dyn Fn(String) + Send + Sync>,
+    log: Option<desk_ui::applog::AppLog>,
+) -> Vec<std::thread::JoinHandle<Sent>> {
     alerts
         .into_iter()
         .filter_map(|alert| {
             let notify = desktop.notify.clone();
             let on_click = on_click.clone();
+            let log = log.clone();
             std::thread::Builder::new()
                 .name("notify".into())
                 .spawn(move || {
                     let (sent, clicked) = notify.send_and_wait(&alert, WAIT_FOR_CLICK);
+                    if let (Sent::Unavailable(why), Some(log)) = (&sent, &log) {
+                        log.append(&format!(
+                            "Notification \"{}\" not shown: {why}",
+                            alert.summary
+                        ));
+                    }
                     if let Some(key) = clicked {
                         on_click(key);
                     }

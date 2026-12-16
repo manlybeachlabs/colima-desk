@@ -345,12 +345,14 @@ fn live_ctl(
                 watcher = back;
                 if !active && !found.is_empty() {
                     let (tx, rx) = async_channel::unbounded();
-                    alerts::deliver(
+                    let log = cx.update(|cx| cx.try_global::<desk_ui::applog::AppLog>().cloned());
+                    alerts::deliver_logged(
                         &desktop,
                         found,
                         Arc::new(move |key| {
                             let _ = tx.send_blocking(key);
                         }),
+                        log,
                     );
                     let ctl = ctl.clone();
                     cx.spawn(async move |cx| {
