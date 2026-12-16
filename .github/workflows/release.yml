@@ -61,3 +61,32 @@ jobs:
         with:
           name: linux-packages
           path: dist/linux/*
+  install-test:
+    # Every package installs, starts (on the fake world, under Xvfb) and uninstalls cleanly in throw-away containers: the .deb on
+    # Ubuntu 22.04 and 24.04, the .rpm on the newest Fedora, the AppImage on Ubuntu 24.04 (packaging/test/run.sh). The draft is not
+    # published while this job fails.
+    needs: linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: ubuntu-24.04-fedora-latest, deb: "ubuntu:24.04", rpm: "fedora:latest" }
+          - { name: ubuntu-22.04-fedora-42, deb: "ubuntu:22.04", rpm: "fedora:42" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-packages
+          path: dist/linux
+      - name: Install, start and remove each package in containers
+        env:
+          DEB_IMAGE: ${{ matrix.deb }}
+          RPM_IMAGE: ${{ matrix.rpm }}
+        run: packaging/test/run.sh dist/linux tmp/package-test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: package-test-${{ matrix.name }}
+          path: tmp/package-test

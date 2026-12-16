@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs INSIDE a throw-away fedora:40 container: dnf install the .rpm, start under Xvfb, rpm -e, check no file is left.
+# Runs INSIDE a throw-away Fedora container (RPM_IMAGE, default fedora:40): dnf install the .rpm, start under Xvfb, rpm -e, check no file is left.
 set -eu
 dnf -y -q install xorg-x11-server-Xvfb xwininfo ImageMagick dbus-daemon desktop-file-utils 2>&1 | grep -i "error\|no match" || true
 dnf -y -q install /pkgs/colima-desk-*.rpm 2>&1 | tail -5
