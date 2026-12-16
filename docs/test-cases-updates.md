@@ -32,6 +32,7 @@ home: every path is a temp folder.
 | CASE-UPDR-18 | updates-S05, S11 | A refused feed address changes nothing; the release copy needs a real key, a test copy only a local feed | P0 | `case_updr_18_who_updates_itself` |
 | CASE-UPDR-19 | updates-S10 | A beta installed is never replaced by an older stable (no downgrade) | P1 | `case_updr_19_no_downgrade` |
 | CASE-UPDR-20 | updates-S16 | The fake client for the pages: scripted states, deterministic, no I/O | P2 | `case_updr_20_fake_client` |
+| CASE-UPDR-21 | updates-S15 | The app reads the Swift app's two Sparkle switches from its preferences file on the Mac (`plutil`, read only); `true`/`false`/`1`/`0` are booleans, anything else is unknown | P2 | `case_updr_21_the_swift_apps_sparkle_switches_read_as_booleans` |
 
 Spike S6 (REL-001): the 0.3.0-a to 0.3.0-b proof on this Mac is UPDR-13 and UPDR-14; the Linux AppImage proof runs in phase M with the
 same tests and the real `Update` binary.

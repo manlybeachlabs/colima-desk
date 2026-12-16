@@ -152,7 +152,9 @@ The Swift app's `SUFeedURL` is `https://colima-desk.github.io/updates/appcast.xm
 - `enclosure url`: a zip of the `.app` from `vpk pack` (the Portable zip; it holds `Contents/MacOS/UpdateMac` and `sq.version`)
 - `sparkle:edSignature` and `length`: from Sparkle's `sign_update` with the existing private key (the release job, REL-006)
 - `sparkle:minimumSystemVersion`: the same as the Swift app's
-- release notes: "Colima Desk 0.3 is rebuilt in Rust. Your settings carry over."
+- release notes: "Colima Desk 0.3 is rebuilt in Rust, for the Mac and Linux. Your machines, containers and update choices stay as they
+  are; look over Settings once, as its other choices start from their defaults." (Only the two Sparkle switches are read from the Swift
+  app's preferences file, `apps/colima_desk/src/updates.rs`; its other preferences are not imported.)
 
 `desk_update::handover` writes this item (`SparkleItem::to_xml`) and checks an `appcast.xml` for it (`check_appcast`), so the release
 job and its test use one source. The bundle id of the Rust Mac app is the Swift app's, so Sparkle replaces the app in place.

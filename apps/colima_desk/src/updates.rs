@@ -22,7 +22,7 @@ pub fn build(env: &AppEnv, factory: BackendFactory) -> Arc<dyn Updates> {
         // Only an optimised build is a release copy; a development build never reaches the public feed.
         is_release_copy: !cfg!(debug_assertions),
         key: FeedKey::release(),
-        sparkle_seed: None,
+        sparkle_seed: sparkle_seed(env),
         clock: UpdaterConfig::system_clock(),
     };
     let mut updater = Updater::new(config, factory);
@@ -35,6 +35,46 @@ pub fn build(env: &AppEnv, factory: BackendFactory) -> Arc<dyn Updates> {
     Arc::new(LiveUpdates::new(updater))
 }
 
+/// The Swift app's preferences file (its bundle id is the Rust app's), read only, never written.
+pub const SWIFT_PREFERENCES: &str = "Library/Preferences/cx.castle.colima-desk.app.plist";
+
+/// The Swift app's two Sparkle switches (`SUEnableAutomaticChecks`, `SUAutomaticallyUpdate`), so a person who turned automatic checks or
+/// downloads off keeps them off after the hand-over (updates-S15; the updater uses them only when it has no `updates.json` yet). The Mac
+/// only, read with `plutil` from the preferences file of the run's HOME; elsewhere, or with no file, nothing.
+fn sparkle_seed(env: &AppEnv) -> Option<(Option<bool>, Option<bool>)> {
+    if std::env::consts::OS != "macos" {
+        return None;
+    }
+    let file = env.home.join(SWIFT_PREFERENCES);
+    if !file.is_file() {
+        return None;
+    }
+    let read = |key: &str| {
+        let out = std::process::Command::new("/usr/bin/plutil")
+            .args(["-extract", key, "raw", "-o", "-"])
+            .arg(&file)
+            .output()
+            .ok()?;
+        out.status
+            .success()
+            .then(|| sparkle_bool(&String::from_utf8_lossy(&out.stdout)))
+            .flatten()
+    };
+    Some((
+        read("SUEnableAutomaticChecks"),
+        read("SUAutomaticallyUpdate"),
+    ))
+}
+
+/// `plutil -extract <key> raw` prints a boolean as `true`/`false` (an integer as `1`/`0`).
+fn sparkle_bool(raw: &str) -> Option<bool> {
+    match raw.trim() {
+        "true" | "1" | "YES" => Some(true),
+        "false" | "0" | "NO" => Some(false),
+        _ => None,
+    }
+}
+
 /// The real engine (Velopack), found from the running executable.
 pub fn real(env: &AppEnv) -> Arc<dyn Updates> {
     build(env, velopack_factory(desk_ui::about::app_version()))
@@ -43,6 +83,16 @@ pub fn real(env: &AppEnv) -> Arc<dyn Updates> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn case_updr_21_the_swift_apps_sparkle_switches_read_as_booleans() {
+        assert_eq!(sparkle_bool("true\n"), Some(true));
+        assert_eq!(sparkle_bool("false"), Some(false));
+        assert_eq!(sparkle_bool("1"), Some(true));
+        assert_eq!(sparkle_bool("0"), Some(false));
+        assert_eq!(sparkle_bool(""), None);
+        assert_eq!(sparkle_bool("maybe"), None);
+    }
     use desk_update::{BackendFailure, Channel, FeedLocation, Release, UpdateBackend, UpdateState};
     use std::path::PathBuf;
 

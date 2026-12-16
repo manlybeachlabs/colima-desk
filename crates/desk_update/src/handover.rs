@@ -34,7 +34,7 @@ fn escape(text: &str) -> String {
 impl SparkleItem {
     /// The default notes of the hand-over.
     pub const NOTES: &'static str =
-        "<p>Colima Desk 0.3 is rebuilt in Rust. Your settings carry over.</p>";
+        "<p>Colima Desk 0.3 is rebuilt in Rust, for the Mac and Linux. Your machines, containers and update choices stay as they are; look over Settings once, as its other choices start from their defaults.</p>";
 
     /// The item, ready to append inside `<channel>` of the frozen appcast.
     pub fn to_xml(&self) -> String {
