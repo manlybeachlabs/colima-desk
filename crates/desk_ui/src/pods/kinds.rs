@@ -173,6 +173,43 @@ pub fn kv_row(
         .into_any_element()
 }
 
+/// A label and controls on one line (a status and a button, a secret's value and its buttons): the controls keep their size and the
+/// label gives way, cut with an ellipsis, so the two never draw over each other in a narrow detail.
+pub fn kv_row_controls(
+    label: impl Into<SharedString>,
+    value: impl IntoElement,
+    divider: bool,
+    cx: &App,
+) -> AnyElement {
+    let theme = cx.theme();
+    let label: SharedString = label.into();
+    div()
+        .id(SharedString::from(format!("kv-{label}")))
+        .w_full()
+        .px(px(metrics::S12))
+        .py(px(7.0))
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(metrics::S12))
+        .when(divider, |d| {
+            d.border_b(px(0.5)).border_color(theme.color(&color::SEP))
+        })
+        .child(
+            text_style(div(), TextStyle::Body)
+                .flex_1()
+                .min_w(px(40.0))
+                .overflow_hidden()
+                .text_ellipsis()
+                .whitespace_nowrap()
+                .text_color(theme.color(&color::TEXT))
+                .child(label.clone()),
+        )
+        .child(div().flex_none().child(value))
+        .tooltip(castle_kit::tooltip::Tooltip::text(label.to_string()))
+        .into_any_element()
+}
+
 /// A value that may be long: quiet ink, wraps, selectable words.
 pub fn long_text(text: impl Into<SharedString>, cx: &App) -> AnyElement {
     let theme = cx.theme();
@@ -558,7 +595,7 @@ pub fn table(page: &KubePage, _window: &Window, _cx: &mut Context<KubePage>) -> 
                         .sortable(false)
                         .min_width(if narrow { 100.0 } else { 160.0 }),
                     Column::new("reason", "Reason")
-                        .width(if narrow { 120.0 } else { 150.0 })
+                        .width(if narrow { 140.0 } else { 150.0 })
                         .sortable(false)
                         .resizable(false),
                 ];
@@ -921,7 +958,7 @@ pub fn detail(
                                     .test_id(open_id)
                                     .text("Show"),
                                 );
-                            kv_row(p.name.clone(), value, i < last, cx)
+                            kv_row_controls(p.name.clone(), value, i < last, cx)
                         })
                         .collect();
                     card(Some("Pods"), rows, cx)
@@ -1062,8 +1099,13 @@ pub fn detail(
                                 .items_center()
                                 .gap(px(8.0))
                                 .child(
+                                    // A long value is cut here; Copy takes the whole of it.
                                     text_style(div(), TextStyle::Mono)
                                         .min_w_0()
+                                        .max_w(px(120.0))
+                                        .overflow_hidden()
+                                        .text_ellipsis()
+                                        .whitespace_nowrap()
                                         .text_color(theme.color(&color::TEXT))
                                         .child(words.clone())
                                         .test_id(format!("secrets.value.{k}"))
@@ -1109,7 +1151,7 @@ pub fn detail(
                             ))
                             .into_any_element(),
                     };
-                    kv_row(k.clone(), value, n < last, cx)
+                    kv_row_controls(k.clone(), value, n < last, cx)
                 })
                 .collect();
             div()

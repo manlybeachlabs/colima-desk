@@ -818,6 +818,11 @@ impl KubePage {
     }
 }
 
+/// Whether a pod's tabs fit in the window's toolbar row (beside the title, the page's buttons and the pod's own).
+fn tabs_in_toolbar(window: &Window) -> bool {
+    f32::from(window.viewport_size().width) >= 1100.0
+}
+
 /// The least width a detail keeps beside the list, and the least the list keeps beside a detail.
 const DETAIL_ROOM: f32 = 360.0;
 const LIST_LEAST: f32 = 300.0;
@@ -1004,8 +1009,8 @@ impl Render for KubePage {
             }
             if section == Section::Pods && self.state.pod_detail().is_some() {
                 let (ld, ids_for_tabs) = (self.list_detail.clone(), ids);
-                toolbar = toolbar
-                    .tabs(
+                if tabs_in_toolbar(window) {
+                    toolbar = toolbar.tabs(
                         "pods-tabs",
                         castle_kit::list_detail::tab_bar_width(desk_state::kube::PodTab::ALL.len()),
                         move |window, cx| {
@@ -1015,7 +1020,9 @@ impl Render for KubePage {
                                 .collect();
                             tab_bar(ids_for_tabs, &ld, &tabs, window, cx)
                         },
-                    )
+                    );
+                }
+                toolbar = toolbar
                     .tail_item(ToolbarItem::icon(
                         "restart",
                         "rotate-cw",
@@ -1444,11 +1451,22 @@ impl KubePage {
             designed
         };
         self.list_beside.set(width);
+        // A pod's tabs sit in the toolbar row; in a small window that row has no room for them, so they go over the detail.
+        let pane_tabs = section == Section::Pods && !tabs_in_toolbar(window);
+        let tabs: Vec<DetailTab> = if pane_tabs {
+            desk_state::kube::PodTab::ALL
+                .iter()
+                .map(|t| DetailTab::new(t.id(), t.title()))
+                .collect()
+        } else {
+            vec![]
+        };
         ListDetail::new(ids, &self.list_detail)
             .list(list)
             .detail(detail)
             .list_width(width)
-            .tabs_in_pane(false)
+            .tabs(tabs)
+            .tabs_in_pane(pane_tabs)
             .into_any_element()
     }
 }

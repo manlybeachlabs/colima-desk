@@ -557,9 +557,11 @@ pub fn exec(
     let field = text_field(&page.exec_field)
         .icon("terminal")
         .build(window, cx);
+    // In a narrow detail Open Shell in Terminal goes to a line of its own rather than off the edge.
     let command_row = div()
         .flex()
         .flex_row()
+        .flex_wrap()
         .items_center()
         .gap(px(6.0))
         .child(

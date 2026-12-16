@@ -213,7 +213,12 @@ pub fn pods_table(page: &KubePage, window: &Window, _cx: &mut Context<KubePage>)
     let now = state.now;
     let finished_count = memo.finished;
     let wide = state.pod_detail().is_none();
-    let status_width = memo.status_width;
+    // Beside a pod's detail the status column gives way too (its word is cut in the middle), so the age stays in the list.
+    let status_width = if wide {
+        memo.status_width
+    } else {
+        memo.status_width.min(NARROW_STATUS)
+    };
     let status_budget = status_width - STATUS_MARK_ROOM;
     let list = if wide {
         page.width.get().max(castle_kit::list_detail::list_width())
@@ -358,6 +363,8 @@ const READY_COLUMN: f32 = 56.0;
 const RESTARTS_COLUMN: f32 = 72.0;
 const AGE_WIDE: f32 = 60.0;
 const NODE_COLUMN: f32 = 150.0;
+/// The status column beside a pod's detail is never wider than this.
+const NARROW_STATUS: f32 = 104.0;
 /// The list is this wide at least before it shows the Node column.
 const NODE_FROM: f32 = 820.0;
 
