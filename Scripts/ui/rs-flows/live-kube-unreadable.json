@@ -1,0 +1,74 @@
+{
+  "name": "live-kube-unreadable",
+  "tags": [
+    "live",
+    "kube",
+    "overview"
+  ],
+  "steps": [
+    {
+      "launch": {
+        "backend": "live",
+        "world": "busy-20",
+        "firstRunDone": true,
+        "appearance": "light",
+        "env": {
+          "FAKE_KUBE_SCENARIO": "k8s-big"
+        },
+        "connections": [
+          {
+            "name": "sbase-dev",
+            "kind": {
+              "kind": "kube",
+              "kubeconfig": "$XRUN_DIR/kube/sbase.yaml",
+              "context": "sbase-dev"
+            }
+          }
+        ],
+        "files": {
+          "kube/sbase.yaml": "apiVersion: v1\nkind: Config\nclusters:\n- name: sbase-dev\n  cluster: {server: \"https://k8s.sbase.example.test:6443\"}\nusers:\n- name: dev\n  user: {}\ncontexts:\n- name: sbase-dev\n  context: {cluster: sbase-dev, user: dev}\ncurrent-context: sbase-dev\n"
+        }
+      }
+    },
+    {
+      "note": "kube-remote-S31 (CASE-KRM-30): a cluster whose lists fail is never said to answer: the headline says it cannot be read, with no counts"
+    },
+    {
+      "waitFor": {
+        "id": "manager.row.sbase-dev",
+        "timeout": 20
+      }
+    },
+    {
+      "press": "manager.row.sbase-dev"
+    },
+    {
+      "key": "enter"
+    },
+    {
+      "waitFor": {
+        "id": "overview.headline",
+        "timeout": 25
+      }
+    },
+    {
+      "expectText": {
+        "id": "overview.headline",
+        "text": "sbase-dev cannot be read",
+        "timeout": 20
+      }
+    },
+    {
+      "expectAbsent": "overview.counts"
+    },
+    {
+      "pause": 6
+    },
+    {
+      "screenshot": "/tmp/claude-1000/rc1-fix2-shots/e1-cluster-overview.png"
+    },
+    {
+      "quit": true
+    }
+  ]
+}

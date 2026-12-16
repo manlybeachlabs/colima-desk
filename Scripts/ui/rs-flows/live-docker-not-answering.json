@@ -107,6 +107,34 @@
       }
     },
     {
+      "note": "the window's head says it too, the state whole on its own line (shell-S85)"
+    },
+    {
+      "expectText": {
+        "id": "shell.connection-state",
+        "text": "Docker not answering",
+        "timeout": 20
+      }
+    },
+    {
+      "expectText": {
+        "id": "toolbar.engine",
+        "text": "default \u00b7 Docker not answering"
+      }
+    },
+    {
+      "screenshot": "/tmp/claude-1000/rc1-fix2-shots/f5-volumes-and-head.png"
+    },
+    {
+      "press": "sidebar.monitor"
+    },
+    {
+      "pause": 4
+    },
+    {
+      "screenshot": "/tmp/claude-1000/rc1-fix2-shots/f6-monitor-down.png"
+    },
+    {
       "press": "sidebar.overview"
     },
     {
@@ -146,9 +174,12 @@
     },
     {
       "waitFor": {
-        "id": "containers.row.blog-proxy-1",
+        "id": "containers-list",
         "timeout": 20
       }
+    },
+    {
+      "expectAbsent": "containers.not-answering"
     },
     {
       "quit": true
