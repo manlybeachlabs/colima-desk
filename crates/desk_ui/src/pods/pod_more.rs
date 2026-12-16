@@ -659,14 +659,26 @@ pub fn exec(
         .child(command_row)
         .child(
             div()
-                .id("pods.exec-scroll")
+                .relative()
                 .flex_1()
                 .min_h_0()
-                .overflow_y_scroll()
-                .track_scroll(&page.exec_scroll)
                 .rounded(px(metrics::RADIUS_CONTROL))
                 .bg(theme.color(&color::FILL))
-                .child(out),
+                .child(
+                    div()
+                        .id("pods.exec-scroll")
+                        .size_full()
+                        .overflow_y_scroll()
+                        .track_scroll(&page.exec_scroll)
+                        .child(out),
+                )
+                .child(castle_kit::scroll_indicator::scroll_indicator(
+                    "pods.exec-scroll-indicator",
+                    page.exec_scroll.clone(),
+                    theme.color(&color::TEXT),
+                    window,
+                    cx,
+                )),
         )
         .test_id("pods.terminal")
         .into_any_element()

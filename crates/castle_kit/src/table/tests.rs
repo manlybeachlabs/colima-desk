@@ -492,3 +492,68 @@ fn the_list_is_a_tab_stop_and_reports_focus(cx: &mut TestAppContext) {
         .any(|e| e.id == "t-table" && e.focused);
     assert!(focused, "Tab reaches the list");
 }
+
+/// R08: the wheel over the rows scrolls a long list (an occluding row kept the wheel from it), and the scroll indicator, dragged,
+/// moves it too.
+#[gpui::test]
+fn case_krm_31_the_wheel_over_the_rows_and_the_indicator_scroll_a_long_list(
+    cx: &mut TestAppContext,
+) {
+    use gpui::{MouseMoveEvent, ScrollDelta};
+    let (host, vcx, _) = setup(cx, 300, false);
+    let offset = |host: &Entity<Host>, vcx: &mut VisualTestContext| {
+        host.read_with(vcx, |h, cx| {
+            -f32::from(
+                h.state
+                    .read(cx)
+                    .scroll_handle()
+                    .0
+                    .borrow()
+                    .base_handle
+                    .offset()
+                    .y,
+            )
+        })
+    };
+    assert_eq!(offset(&host, vcx), 0.0);
+    let over_row = centre("t-row-r00002");
+    vcx.simulate_event(MouseMoveEvent {
+        position: over_row,
+        pressed_button: None,
+        modifiers: Modifiers::default(),
+    });
+    vcx.simulate_event(gpui::ScrollEvent {
+        position: over_row,
+        delta: ScrollDelta::Pixels(point(px(0.0), px(-300.0))),
+        ..Default::default()
+    });
+    redraw(vcx);
+    let after_wheel = offset(&host, vcx);
+    assert!(
+        after_wheel > 100.0,
+        "the wheel over a row scrolls the list: {after_wheel}"
+    );
+
+    // The indicator sits at the list's right edge: press near the bottom of its track and the list jumps near its end.
+    let (x, y, w, h) = bounds("t-rows").expect("the list is drawn");
+    let at = point(px(x + w - 5.0), px(y + h - 10.0));
+    vcx.simulate_event(MouseDownEvent {
+        button: MouseButton::Left,
+        position: at,
+        modifiers: Modifiers::default(),
+        click_count: 1,
+        first_mouse: false,
+    });
+    vcx.simulate_event(MouseUpEvent {
+        button: MouseButton::Left,
+        position: at,
+        modifiers: Modifiers::default(),
+        click_count: 1,
+    });
+    redraw(vcx);
+    let after_jump = offset(&host, vcx);
+    assert!(
+        after_jump > after_wheel * 4.0,
+        "a press low on the track moves the list near its end: {after_jump}"
+    );
+}

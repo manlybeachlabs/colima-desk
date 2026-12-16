@@ -3,7 +3,7 @@
 The owner's round 7 (`docs/backlog/v0.3/_work/r07-plan.md` in the ops repo, items R07-1, R07-2, R07-3 and old-4): his cluster has about
 1550 pods in 53 namespaces; the Pods list could not scroll and cut the names; the Overview showed only two numbers. Colima Desk manages a
 remote cluster the way Lens, k9s and OrbStack's Kubernetes view do: not every kind, the important ones done well, compact and native.
-Ids `kube-remote-S01` to `S30`; the cases are `docs/test-cases-kube-remote.md` (`CASE-KRM-<n>`). The pages keep the ids of
+Ids `kube-remote-S01` to `S32`; the cases are `docs/test-cases-kube-remote.md` (`CASE-KRM-<n>`). The pages keep the ids of
 `docs/spec-kubernetes.md` (`pods.*`, `services.*`); the new pages use `workloads.*`, `ingresses.*`, `configmaps.*`, `secrets.*`,
 `nodes.*`, `events.*`.
 
@@ -150,4 +150,11 @@ Feature: A stronger cluster Overview (R07-3)
     Then Overview's headline says "sbase-dev cannot be read" with an orange dot, never "sbase-dev answers" with a green one
     And no counts show (no "…" that never fills), and the reason stays as the line under the cards
     And a read that answers again (Refresh) says "sbase-dev answers" with a green dot and shows the counts
+
+  Scenario: kube-remote-S32 Long lists and logs scroll, and say where they are (owner test of rc.1)
+    Given 1550 pods, beside a pod's detail or with the whole width
+    When the wheel or the trackpad moves over the rows
+    Then the list scrolls (a row takes its own presses, never the wheel)
+    And a thin indicator at the list's right edge shows where the view is; dragged, it moves the list; a press on its track jumps there
+    And the Logs and Exec panes of a pod, and every log view, have the same indicator
 ```

@@ -34,6 +34,7 @@ Spec: [spec-kube-remote.md](spec-kube-remote.md). `CASE-KRM-<n>` covers `kube-re
 | CASE-KRM-28 | kube-remote-S28 | Failures read plainly | P1 | `case_krm_28_failures_read_plainly` |
 | CASE-KRM-29 | kube-remote-S29 | Every kind reads back from kubectl's JSON, on the big world | P0 | `case_krm_29_every_kind_reads_back_from_kubectl_json` |
 | CASE-KRM-30 | kube-remote-S31 | A cluster whose lists fail: the headline says it cannot be read (orange), no counts; an answer brings "answers" and the counts back | P1 | `crates/desk_state/tests/overview.rs` `case_krm_30_a_cluster_whose_lists_fail_is_not_said_to_answer`; live flow `Scripts/ui/rs-flows/live-kube-unreadable.json` |
+| CASE-KRM-31 | kube-remote-S32 | The wheel over the rows scrolls a long list; the indicator, pressed or dragged, moves it | P0 | `crates/castle_kit/src/table/tests.rs` `case_krm_31_the_wheel_over_the_rows_and_the_indicator_scroll_a_long_list`; `crates/castle_kit/src/scroll_indicator.rs` thumb tests; real wheel and drag on Linux (xdotool) and the Mac, pictures in the ops findings |
 
 Not automated: S02 (readable names: middle cut and tooltip; seen in the pictures), S09 (logs container, filter, copy: flow
 `kube-pod-whole`), S19 (no Open on a service without selector: flow `kube-services` and the picture `service-no-selector`), S30 (the

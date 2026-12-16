@@ -38,6 +38,7 @@ pub mod popover_surface;
 pub mod reduce_motion;
 pub mod round_action;
 pub mod scroll_area;
+pub mod scroll_indicator;
 pub mod section_label;
 pub mod segmented_pill;
 pub mod sentence_banner;

@@ -214,14 +214,27 @@ pub fn logs_pane(
         .px(px(metrics::S24))
         .py(px(metrics::S12))
         .child(
+            // A long log says where it is with a thin indicator at its right edge, that the pointer can drag (R08).
             div()
-                .id("pods.logs-scroll")
+                .relative()
                 .size_full()
-                .overflow_y_scroll()
-                .track_scroll(&page.log_scroll)
                 .rounded(px(metrics::RADIUS_CONTROL))
                 .bg(theme.color(&color::FILL))
-                .child(col),
+                .child(
+                    div()
+                        .id("pods.logs-scroll")
+                        .size_full()
+                        .overflow_y_scroll()
+                        .track_scroll(&page.log_scroll)
+                        .child(col),
+                )
+                .child(castle_kit::scroll_indicator::scroll_indicator(
+                    "pods.logs-scroll-indicator",
+                    page.log_scroll.clone(),
+                    theme.color(&color::TEXT),
+                    window,
+                    cx,
+                )),
         )
         .test_id("pods.logs")
         .into_any_element()

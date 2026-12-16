@@ -527,6 +527,14 @@ impl RenderOnce for Table {
                     },
                 ))
                 .child(list)
+                .child(crate::scroll_indicator::scroll_indicator(
+                    SharedString::from(format!("{id}-scroll-indicator")),
+                    scroll.0.borrow().base_handle.clone(),
+                    theme.color(&color::TEXT),
+                    window,
+                    cx,
+                ))
+                .test_id(format!("{id}-rows"))
                 .into_any_element()
         };
 
@@ -1106,7 +1114,9 @@ fn item_row(
         .w_full()
         .px(px(inset))
         .py(px(2.0))
-        .occlude()
+        // The row takes its own presses (so the layer under the rows, which clears the selection, does not), but never the wheel:
+        // an occluding row kept the wheel from the list it is in, and a long list did not scroll (R08, pods beside a detail).
+        .block_mouse_except_scroll()
         .on_mouse_down(MouseButton::Left, move |ev, window, cx| {
             let mods = ClickMods {
                 range: ev.modifiers.shift,

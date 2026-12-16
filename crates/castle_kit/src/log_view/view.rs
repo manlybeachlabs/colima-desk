@@ -195,7 +195,7 @@ impl RenderOnce for LogView {
         } else {
             let state = self.state.clone();
             let row_id = id.clone();
-            let rows = list(list_state, move |ix, _window, cx| {
+            let rows = list(list_state.clone(), move |ix, _window, cx| {
                 row(&state, &row_id, ix, cx)
             })
             .size_full();
@@ -205,7 +205,15 @@ impl RenderOnce for LogView {
                 .w_full()
                 .py(px(metrics::S4))
                 .overflow_hidden()
+                .relative()
                 .child(rows)
+                .child(crate::scroll_indicator::scroll_indicator(
+                    SharedString::from(format!("{id}-scroll-indicator")),
+                    list_state.clone(),
+                    theme.color(&color::TEXT),
+                    window,
+                    cx,
+                ))
                 .test_id(format!("{id}-list"))
                 .into_any_element()
         };
