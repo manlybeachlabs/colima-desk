@@ -95,7 +95,13 @@ sed -e "s/@VERSION@/$VERSION/" -e "s/@RPM_RELEASE@/$RPM_RELEASE/" packaging/pkg/
 
 echo "== validate the desktop file and the metainfo"
 desktop-file-validate "$R/usr/share/applications/$APP_ID.desktop"
-appstreamcli validate --no-net "$R/usr/share/metainfo/$APP_ID.metainfo.xml"
+# AppStream before 1.0 (Ubuntu 22.04, the release builder) does not know tags of the 1.0 format (<developer>): there it only reports.
+AS_VERSION="$(appstreamcli --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1)"
+if [[ "${AS_VERSION%%.*}" -ge 1 ]]; then
+  appstreamcli validate --no-net "$R/usr/share/metainfo/$APP_ID.metainfo.xml"
+else
+  appstreamcli validate --no-net "$R/usr/share/metainfo/$APP_ID.metainfo.xml" || echo "note: AppStream $AS_VERSION is older than 1.0; its findings above are reported, not fatal"
+fi
 
 mkdir -p "$OUT"
 rm -f "$OUT"/colima-desk_* "$OUT"/colima-desk-*.rpm "$OUT"/Colima-Desk-*.AppImage "$OUT"/SHA256SUMS "$OUT"/*.sha256
