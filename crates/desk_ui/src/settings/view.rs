@@ -562,6 +562,7 @@ impl SettingsView {
             .child(quit)
             .child(look)
             .child(updates)
+            .children(Self::logs(theme, window, cx))
             .into_any_element()
     }
 
@@ -636,6 +637,35 @@ impl SettingsView {
                     .into_any_element(),
             ],
         )
+    }
+
+    /// The app's log on every system (Linux has no Help menu): where it is, and Show Logs to open its folder. Only when the app keeps
+    /// a log (the live app; not the fake world).
+    fn logs(theme: &Theme, window: &mut Window, cx: &mut App) -> Option<gpui::Div> {
+        let folder = cx
+            .try_global::<crate::applog::AppLog>()?
+            .folder()
+            .display()
+            .to_string();
+        let show = ui::small_button(
+            "settings.show-logs",
+            "Show Logs",
+            ButtonRole::Secondary,
+            window,
+            cx,
+            |_, _, cx| crate::applog::reveal(cx),
+        );
+        Some(ui::group(
+            "Troubleshooting",
+            theme,
+            vec![FormRow::new("settings.logs", "Colima Desk log")
+                .divider(false)
+                .help(format!(
+                    "{folder}. A crash writes its details here; attach the file to a bug report"
+                ))
+                .control(show)
+                .build(cx)],
+        ))
     }
 
     // ---- Colima ---------------------------------------------------------------------------------------------------------------

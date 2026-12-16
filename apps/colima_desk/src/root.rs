@@ -234,6 +234,8 @@ fn live_ctl(
             "Colima Desk {} started",
             desk_ui::about::app_version()
         ));
+        // A panic from here on leaves its message and backtrace in this log (and on stderr) before the app ends.
+        desk_ui::applog::install_panic_hook(log.clone());
         desk_ui::applog::provide(log, cx);
     }
     let updates = updates::real(&env);

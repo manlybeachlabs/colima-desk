@@ -56,11 +56,64 @@ impl AppLog {
         f.write_all(line.as_bytes())
     }
 
+    /// The crash entry: "<time> Colima Desk <version> crashed: <what>" and then the backtrace, each line indented by two spaces.
+    pub fn append_panic(&self, what: &str, backtrace: &str) {
+        let stamp = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+        self.append_panic_at(&stamp, what, backtrace);
+    }
+
+    pub fn append_panic_at(&self, stamp: &str, what: &str, backtrace: &str) {
+        let mut text = format!(
+            "{stamp} Colima Desk {} crashed: {}\n",
+            crate::about::app_version(),
+            what.replace('\n', " ")
+        );
+        for line in backtrace.lines().filter(|l| !l.trim().is_empty()) {
+            text.push_str("  ");
+            text.push_str(line);
+            text.push('\n');
+        }
+        let _ = self.write(&text);
+    }
+
     /// Makes sure the folder is there (Show Logs on an app that has logged nothing yet shows an empty folder, not an error).
     pub fn ensure_folder(&self) -> &Path {
         let _ = std::fs::create_dir_all(&self.folder);
         &self.folder
     }
+}
+
+/// A panic (a bug in the app) writes its message, where it happened and the backtrace to the log before the app ends, then says the
+/// same on stderr as Rust always does: an app started from the Dock or the desktop menu leaves a trace a person can send. The words
+/// are the app's own (a panic message never holds a secret the app was given). Call once, at start.
+pub fn install_panic_hook(log: AppLog) {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        log.append_panic(
+            &panic_text(info),
+            &std::backtrace::Backtrace::force_capture().to_string(),
+        );
+        previous(info);
+    }));
+}
+
+/// "<message> at <file>:<line>:<column> (thread <name>)".
+fn panic_text(info: &std::panic::PanicHookInfo<'_>) -> String {
+    let payload = info.payload();
+    let message = payload
+        .downcast_ref::<&str>()
+        .map(|s| s.to_string())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "(no message)".into());
+    let place = info
+        .location()
+        .map(|l| format!(" at {}:{}:{}", l.file(), l.line(), l.column()))
+        .unwrap_or_default();
+    let thread = std::thread::current();
+    format!(
+        "{message}{place} (thread {})",
+        thread.name().unwrap_or("unnamed")
+    )
 }
 
 /// Makes the log reachable by [`log`] and [`reveal`] from any window. The app calls it once, at start.
@@ -130,6 +183,27 @@ mod tests {
         // Show Logs on a log that has nothing yet: the folder is made.
         let empty = AppLog::new(dir.join("none-yet"));
         assert!(empty.ensure_folder().is_dir());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn case_mac_18_a_crash_entry_has_the_version_the_message_and_the_backtrace_indented() {
+        let dir = temp("panic");
+        let log = AppLog::new(&dir);
+        log.append_at("t", "started");
+        log.append_panic_at(
+            "2026-12-16T10:00:00+07:00",
+            "index out of bounds\nsecond line at src/x.rs:1:2 (thread main)",
+            "   0: colima_desk::boom\n\n   1: std::rt::lang_start\n",
+        );
+        let text = std::fs::read_to_string(dir.join(FILE)).unwrap();
+        assert_eq!(
+            text,
+            format!(
+                "t started\n2026-12-16T10:00:00+07:00 Colima Desk {} crashed: index out of bounds second line at src/x.rs:1:2 (thread main)\n     0: colima_desk::boom\n     1: std::rt::lang_start\n",
+                crate::about::app_version()
+            )
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 }

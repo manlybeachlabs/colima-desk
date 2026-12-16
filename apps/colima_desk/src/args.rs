@@ -15,7 +15,7 @@ pub const HELP: &str = "colima_desk [--backend live|fake] [--world <name|path>] 
   --appearance        light or dark (default light)
   --size              window size in points, at least 900x600 (default 1280x800)
   --shoot <file.png>  draw one picture with no window and quit (needs a build with the pictures feature); --scale sets the pixel scale
-environment: COLIMA_DESK_TEST_IDS=<unix socket path or tcp://127.0.0.1:port> starts the test driver
+environment: COLIMA_DESK_TEST_IDS=<unix socket path> starts the test driver (mode 0600; a development build also takes tcp://127.0.0.1:port)
              COLIMA_DESK_CONFIG_DIR=<folder> keeps connections, settings and the saved target there (default ~/.config/colima-desk)
              COLIMA_DESK_UPDATE_FEED=<https address, 127.0.0.1 address or folder> sets the update feed (kept as the feed setting)
              DESK_SYSTEM_DOCKER_SOCKET=<path> is the system Docker socket to look for (default /var/run/docker.sock)";
