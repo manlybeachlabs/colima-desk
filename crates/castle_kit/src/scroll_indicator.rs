@@ -146,7 +146,7 @@ pub fn scroll_indicator(
                 let drag = drag.clone();
                 let set_top = set_top.clone();
                 let source = handle.clone();
-                window.on_mouse_event(move |e: &MouseDownEvent, phase, window, cx| {
+                window.on_mouse_event(move |e: &MouseDownEvent, phase, _window, cx| {
                     if phase != DispatchPhase::Bubble
                         || e.button != MouseButton::Left
                         || !hit.contains(&e.position)
@@ -170,7 +170,7 @@ pub fn scroll_indicator(
             {
                 let drag = drag.clone();
                 let source_move = handle.clone();
-                window.on_mouse_event(move |e: &MouseMoveEvent, phase, window, cx| {
+                window.on_mouse_event(move |e: &MouseMoveEvent, phase, _window, cx| {
                     if phase != DispatchPhase::Bubble {
                         return;
                     }
@@ -197,7 +197,7 @@ pub fn scroll_indicator(
             {
                 let drag = drag.clone();
                 let source = handle.clone();
-                window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
+                window.on_mouse_event(move |_: &MouseUpEvent, phase, _window, cx| {
                     if phase == DispatchPhase::Bubble && drag.read(cx).is_some() {
                         source.drag(false);
                         drag.update(cx, |d, _| *d = None);
