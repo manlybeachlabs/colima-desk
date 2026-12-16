@@ -13,7 +13,7 @@ The Rust reducer tests of `desk_state::kube` (`crates/desk_state/tests/kube.rs`)
 | kubernetes-S102 | Pods: the menu opens the Logs and the Terminal and asks to delete the selected pod | P1 | `kubernetes_s102_the_menu_opens_the_logs_and_the_terminal_and_asks_to_delete` |
 | kubernetes-S103 | Pods and Services: a menu command that does not apply does nothing | P2 | `kubernetes_s103_a_menu_command_that_does_not_apply_does_nothing` |
 | kubernetes-S104 | Pods: the Terminal tab collects lines (a partial prompt is replaced) and shows a failure | P1 | `kubernetes_s104_the_terminal_tab_collects_lines_and_failures` |
-| kubernetes-S105 | Pods: the Terminal tab of a running pod prints the shell | P1 | `kubernetes_s105_the_terminal_of_a_running_pod_prints_the_shell` |
+| kubernetes-S105 | Pods: the Exec tab (was Terminal) runs no hidden shell session (R07, kube-remote-S12) | P1 | `kubernetes_s105_the_exec_tab_runs_no_hidden_shell` |
 | kubernetes-S106 | Pods: failed logs say so and Try Again streams again | P1 | `kubernetes_s106_failed_logs_say_so_and_try_again_streams_again` |
 | kubernetes-S107 | Pods and Services: a stopped machine starts in place; a start that fails says why | P0 | `kubernetes_s107_a_stopped_machine_starts_in_place` |
 | kubernetes-S108 | Pods and Services: a kubeconfig cluster has no machine actions | P2 | `kubernetes_s108_a_cluster_without_a_machine_has_no_machine_actions` |

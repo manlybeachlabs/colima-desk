@@ -1779,9 +1779,10 @@ fn kubernetes_s104_the_terminal_tab_collects_lines_and_failures() {
     s.finish();
 }
 
-/// The Terminal tab of a running pod opens a shell in it; its output comes line by line, the prompt as a partial line.
+/// R07 (kube-remote-S12): the Exec tab of a running pod runs one command at a time and opens a shell in the system terminal; no shell
+/// session runs hidden behind the tab any more.
 #[test]
-fn kubernetes_s105_the_terminal_of_a_running_pod_prints_the_shell() {
+fn kubernetes_s105_the_exec_tab_runs_no_hidden_shell() {
     let mut s = on();
     let id = pod_id(&s, "redis-0");
     s.send(KubeAction::SelectPod(Some(id.clone())), |st| {
@@ -1795,30 +1796,6 @@ fn kubernetes_s105_the_terminal_of_a_running_pod_prints_the_shell() {
             error: None,
         });
     });
-    s.receive(
-        KubeAction::TerminalLine {
-            pod_id: id.clone(),
-            text: "sh in redis-0".into(),
-        },
-        |st| {
-            st.terminal
-                .as_mut()
-                .unwrap()
-                .lines
-                .push("sh in redis-0".into())
-        },
-    );
-    s.receive(
-        KubeAction::TerminalLine {
-            pod_id: id.clone(),
-            text: "\u{0}/ # ".into(),
-        },
-        |st| st.terminal.as_mut().unwrap().lines.push("\u{0}/ # ".into()),
-    );
-    assert_eq!(
-        s.state().terminal.as_ref().unwrap().lines,
-        vec!["sh in redis-0".to_string(), "\u{0}/ # ".to_string()]
-    );
     leave(&mut s);
     s.finish();
 }
