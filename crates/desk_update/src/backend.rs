@@ -194,8 +194,12 @@ pub(crate) fn locate_installed(
 ) -> Result<Located, BackendFailure> {
     let found = locator::auto_locate_app_manifest(LocationContext::FromCurrentExe)
         .map_err(not_installed)?;
-    #[cfg(target_os = "linux")]
-    {
+    // The AppImage (the one place Velopack's default folder is shared): our own folder. The Mac's is already the user's.
+    if std::env::consts::OS == "linux" {
+        let appimage = std::env::var_os("APPIMAGE")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .ok_or_else(|| BackendFailure::NotInstalled("APPIMAGE is not set".into()))?;
         let base = cache_base.ok_or_else(|| {
             BackendFailure::NoSafeFolder("neither XDG_CACHE_HOME nor HOME is set".into())
         })?;
@@ -203,41 +207,37 @@ pub(crate) fn locate_installed(
             private_dir::ensure_private_dir(&base, &["colima-desk", "velopack", "packages"], me)
                 .map_err(BackendFailure::NoSafeFolder)?;
         let located = locator::auto_locate_app_manifest(LocationContext::FromSpecifiedRootDir(
-            found.get_appimage_path(),
+            appimage.clone(),
             Some(packages.clone()),
         ))
         .map_err(not_installed)?;
         let bin = located.get_current_bin_dir();
         let config = VelopackLocatorConfig {
-            RootAppDir: located.get_appimage_path(),
+            RootAppDir: appimage,
             UpdateExePath: located.get_update_path(),
             PackagesDir: packages.clone(),
             ManifestPath: bin.join("sq.version"),
             CurrentBinaryDir: bin,
             IsPortable: true,
         };
-        Ok(Located {
+        return Ok(Located {
             locator: located,
             config: Some(config),
             packages,
             guard: PackagesGuard::Private(me),
-        })
+        });
     }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = cache_base;
-        let packages = found.get_packages_dir();
-        let guard = PackagesGuard::Closed(me);
-        guard
-            .check(&packages)
-            .map_err(BackendFailure::NoSafeFolder)?;
-        Ok(Located {
-            locator: found,
-            config: None,
-            packages,
-            guard,
-        })
-    }
+    let packages = found.get_packages_dir();
+    let guard = PackagesGuard::Closed(me);
+    guard
+        .check(&packages)
+        .map_err(BackendFailure::NoSafeFolder)?;
+    Ok(Located {
+        locator: found,
+        config: None,
+        packages,
+        guard,
+    })
 }
 
 /// The real engine: the `velopack` crate over a [`SignedFeedSource`].
