@@ -209,6 +209,12 @@ Feature: The running containers (T9)
 
   Scenario: menubar-S34 Check for Updates…
     Then "Check for Updates…" sits above Settings… and asks the updater (Sparkle's own window answers; a copy that cannot update says so)
+    And in the Rust app the Software Update window opens and answers (updates-S20, S22); the panel keeps no line of its own under the row
+
+  Scenario: menubar-S38 Update Ready (Rust app)
+    Given an update is downloaded and ready to install
+    Then the menu bar menu and its panel start with "Update Ready: Install and Relaunch…" and a separator, and pressing it opens the
+      Software Update window at "Ready to Install" (updates-S22); with no update ready the row is not there
 
 Ids: `menubar-header`, `menubar-open`, `menubar-check-updates`, `menubar-containers-header`, `menubar-containers-updating`, `menubar-containers-empty`,
 `menubar-containers-machine-<machine>`, `menubar-project-<machine>-<project>`, `menubar-container-<machine>-<name>` (the drawn menu adds

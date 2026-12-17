@@ -245,8 +245,7 @@ impl SettingsView {
                 while let Ok(next) = rx.recv().await {
                     if matches!(
                         next.stage,
-                        crate::updates::Stage::Checking
-                            | crate::updates::Stage::Downloading { .. }
+                        crate::updates::Stage::Checking | crate::updates::Stage::Downloading { .. }
                     ) {
                         continue;
                     }

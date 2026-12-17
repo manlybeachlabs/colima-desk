@@ -189,17 +189,14 @@ impl Screen {
             Screen::Found {
                 release, current, ..
             } => Some(found_message(&release.version, current)),
-            Screen::Downloading { release, percent } => {
-                Some(size_words(*percent, release.size))
-            }
+            Screen::Downloading { release, percent } => Some(size_words(*percent, release.size)),
             Screen::Ready {
                 release,
                 needs_admin,
             } => Some(ready_message(&release.version, *needs_admin)),
-            Screen::Installing { release } => Some(format!(
-                "Colima Desk will reopen as {}",
-                release.version
-            )),
+            Screen::Installing { release } => {
+                Some(format!("Colima Desk will reopen as {}", release.version))
+            }
             Screen::UpToDate { current } => Some(format!(
                 "Colima Desk {current} is currently the newest version available."
             )),
@@ -243,7 +240,11 @@ pub fn size_words(percent: u8, total: u64) -> String {
     let done = total * u64::from(percent.min(100)) / 100;
     // Both numbers share one unit (a download of 900 MB reads "420 MB of 900 MB", not "0.4 GB of 900 MB").
     if total >= 1_000_000_000 {
-        format!("{:.1} GB of {:.1} GB", done as f64 / 1e9, total as f64 / 1e9)
+        format!(
+            "{:.1} GB of {:.1} GB",
+            done as f64 / 1e9,
+            total as f64 / 1e9
+        )
     } else {
         format!("{} of {}", megabytes(done), megabytes(total))
     }
@@ -290,7 +291,14 @@ mod tests {
             Screen::Found { .. }
         ));
         assert!(matches!(
-            screen(Stage::Downloading { release: r.clone(), percent: 22 }, false, None),
+            screen(
+                Stage::Downloading {
+                    release: r.clone(),
+                    percent: 22
+                },
+                false,
+                None
+            ),
             Screen::Downloading { percent: 22, .. }
         ));
         assert!(matches!(
@@ -379,7 +387,10 @@ mod tests {
             .unwrap()
             .ends_with("ask for your password to install it."));
         let dl = Screen::of(
-            &snap(Stage::Downloading { release: release(), percent: 22 }),
+            &snap(Stage::Downloading {
+                release: release(),
+                percent: 22,
+            }),
             false,
             None,
         );
@@ -395,7 +406,10 @@ mod tests {
         assert_eq!((labels(&up), up.default_act()), (vec!["OK"], Some(Act::Ok)));
         let err = Screen::of(&snap(Stage::Failed(problem())), false, None);
         assert_eq!(err.title(), "Could not reach the update server");
-        assert_eq!(err.message().unwrap(), "Check your connection and try again");
+        assert_eq!(
+            err.message().unwrap(),
+            "Check your connection and try again"
+        );
         let inst = Screen::of(&snap(Stage::Installing(release())), false, None);
         assert_eq!(inst.title(), "Installing…");
         assert!(inst.buttons().is_empty() && inst.dismiss_act().is_none());
@@ -413,11 +427,23 @@ mod tests {
         let r = release();
         let ids: Vec<&str> = [
             Screen::Checking,
-            Screen::Found { release: r.clone(), current: "1".into(), auto_download: false },
-            Screen::Downloading { release: r.clone(), percent: 1 },
-            Screen::Ready { release: r.clone(), needs_admin: false },
+            Screen::Found {
+                release: r.clone(),
+                current: "1".into(),
+                auto_download: false,
+            },
+            Screen::Downloading {
+                release: r.clone(),
+                percent: 1,
+            },
+            Screen::Ready {
+                release: r.clone(),
+                needs_admin: false,
+            },
             Screen::Installing { release: r },
-            Screen::UpToDate { current: "1".into() },
+            Screen::UpToDate {
+                current: "1".into(),
+            },
             Screen::Error(problem()),
             Screen::Off { reason: "x".into() },
         ]

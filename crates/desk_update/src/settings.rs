@@ -55,7 +55,12 @@ impl UpdateSettings {
     /// Does an automatic check stay quiet about `version` at `now` (updates-S18): the version was skipped, or the person asked to be
     /// reminded later and that time has not come. A manual check never asks this.
     pub fn is_quiet(&self, version: &str, now: i64) -> bool {
-        is_quiet(self.skipped_version.as_deref(), self.remind_after, version, now)
+        is_quiet(
+            self.skipped_version.as_deref(),
+            self.remind_after,
+            version,
+            now,
+        )
     }
 
     /// The first run after the hand-over from the Swift app (updates-S15): the person's two Sparkle switches carry over.
@@ -172,7 +177,10 @@ mod tests {
     #[test]
     fn case_updr_22_skip_and_remind_decide_when_an_automatic_check_is_quiet() {
         let mut s = UpdateSettings::default();
-        assert!(!s.is_quiet("0.3.2", 1_000), "nothing skipped, nothing asked");
+        assert!(
+            !s.is_quiet("0.3.2", 1_000),
+            "nothing skipped, nothing asked"
+        );
         s.skipped_version = Some("0.3.2".into());
         assert!(s.is_quiet("0.3.2", 1_000));
         assert!(

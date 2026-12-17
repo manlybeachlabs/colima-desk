@@ -63,8 +63,7 @@ fn saved(rig: &Rig) -> UpdateSettings {
 #[test]
 fn case_updr_23_skip_this_version_quiets_automatic_checks_only() {
     let (rig, mut updater) = rig(true);
-    rig.backend
-        .push_check(Ok(Some(sample_release("0.3.2"))));
+    rig.backend.push_check(Ok(Some(sample_release("0.3.2"))));
     let found = updater.check_automatic().unwrap();
     assert!(
         matches!(found.state, UpdateState::Ready(_)),
@@ -138,10 +137,7 @@ impl UpdateBackend for SlowBackend {
     fn current_version(&self) -> String {
         "0.3.1".into()
     }
-    fn check(
-        &self,
-        _: desk_update::Channel,
-    ) -> Result<Option<Release>, BackendFailure> {
+    fn check(&self, _: desk_update::Channel) -> Result<Option<Release>, BackendFailure> {
         Ok(Some(self.release.clone()))
     }
     fn download(&self, _: &Release, progress: &dyn Fn(u8)) -> Result<(), BackendFailure> {
@@ -301,10 +297,8 @@ fn case_updr_26_the_scripted_fake_walks_every_state_of_the_window() {
     let status = block_on(auto.check_if_due()).unwrap().unwrap();
     assert!(matches!(status.state, UpdateState::Ready(_)));
     // failures
-    let bad_check = FakeUpdates::from_env(
-        "0.3.1",
-        env(&[("COLIMA_DESK_FAKE_UPDATE_FAIL", "check")]),
-    );
+    let bad_check =
+        FakeUpdates::from_env("0.3.1", env(&[("COLIMA_DESK_FAKE_UPDATE_FAIL", "check")]));
     assert!(block_on(bad_check.check_if_due()).is_err());
     let err = block_on(bad_check.check()).unwrap_err();
     assert_eq!(err.message, "Could not reach the update server");
@@ -328,14 +322,11 @@ fn case_updr_26_the_scripted_fake_walks_every_state_of_the_window() {
 
 #[test]
 fn case_updr_26_a_paced_fake_download_can_be_cancelled() {
-    let fake = Arc::new(FakeUpdates::from_env(
-        "0.3.1",
-        |k| match k {
-            "COLIMA_DESK_FAKE_UPDATE" => Some("0.3.2".into()),
-            "COLIMA_DESK_FAKE_UPDATE_PACE_MS" => Some("2000".into()),
-            _ => None,
-        },
-    ));
+    let fake = Arc::new(FakeUpdates::from_env("0.3.1", |k| match k {
+        "COLIMA_DESK_FAKE_UPDATE" => Some("0.3.2".into()),
+        "COLIMA_DESK_FAKE_UPDATE_PACE_MS" => Some("2000".into()),
+        _ => None,
+    }));
     block_on(fake.check()).unwrap();
     let rx = fake.changes();
     let worker = {

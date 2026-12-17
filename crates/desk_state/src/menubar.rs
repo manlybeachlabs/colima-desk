@@ -6,9 +6,7 @@
 //! effects (list machines, start, stop) and leaves what only the app can do (open the window, quit) as [`HostCommand`]s in `outbox`.
 
 use crate::{Effect, Reduce, Reducer};
-use desk_model::{
-    DeskError, ErrorCode, Machine, MachineStatus, QuitMachines, TargetId,
-};
+use desk_model::{DeskError, ErrorCode, Machine, MachineStatus, QuitMachines, TargetId};
 
 /// The first item of the menu while an update is downloaded and ready (menubar-S38).
 pub const UPDATE_READY_LABEL: &str = "Update Ready: Install and Relaunch…";
@@ -1257,9 +1255,10 @@ mod tests {
             .menu()
             .iter()
             .any(|e| matches!(e, MenuEntry::Item { id, .. } if id == "menubar-update-ready")));
-        s.send(MenuBarAction::UpdateReadyChanged(Some("0.3.2".into())), |s| {
-            s.update_ready = Some("0.3.2".into())
-        });
+        s.send(
+            MenuBarAction::UpdateReadyChanged(Some("0.3.2".into())),
+            |s| s.update_ready = Some("0.3.2".into()),
+        );
         let menu = s.state().menu();
         assert_eq!(
             menu[0],

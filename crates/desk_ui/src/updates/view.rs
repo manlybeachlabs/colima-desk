@@ -129,7 +129,10 @@ impl UpdateView {
                 .detach();
                 window.remove_window();
             }
-            Act::Install => self.call(cx, move |port| async move { port.download().await.map(drop) }),
+            Act::Install => self.call(
+                cx,
+                move |port| async move { port.download().await.map(drop) },
+            ),
             Act::Cancel => {
                 if matches!(self.snap.stage, Stage::Downloading { .. }) {
                     self.call(cx, move |port| async move {
@@ -141,8 +144,8 @@ impl UpdateView {
             }
             Act::InstallAndRelaunch => {
                 let quit = self.quit.clone();
-                cx.spawn(async move |this, cx| {
-                    match port.install_and_restart().await {
+                cx.spawn(
+                    async move |this, cx| match port.install_and_restart().await {
                         Ok(()) => {
                             let _ = cx.update(|cx| quit(cx));
                         }
@@ -152,8 +155,8 @@ impl UpdateView {
                                 cx.notify();
                             });
                         }
-                    }
-                })
+                    },
+                )
                 .detach();
             }
             Act::Ok => {
@@ -272,11 +275,7 @@ fn styled_line(
         .into_any_element()
 }
 
-fn notes_box(
-    release: &Release,
-    scroll: &ScrollHandle,
-    theme: &Theme,
-) -> AnyElement {
+fn notes_box(release: &Release, scroll: &ScrollHandle, theme: &Theme) -> AnyElement {
     let blocks = notes::parse_notes(&release.notes_markdown, &release.notes_html);
     let plain: String = blocks
         .iter()
@@ -398,18 +397,14 @@ impl Render for UpdateView {
         }
         match &screen {
             Screen::Checking | Screen::Installing { .. } => {
-                column = column.child(
-                    div().pt(px(6.0)).child(
-                        status_shape(
-                            StatusShape::Arc,
-                            18.0,
-                            false,
-                            1.0,
-                            "update.spinner",
-                            &theme,
-                        ),
-                    ),
-                );
+                column = column.child(div().pt(px(6.0)).child(status_shape(
+                    StatusShape::Arc,
+                    18.0,
+                    false,
+                    1.0,
+                    "update.spinner",
+                    &theme,
+                )));
             }
             Screen::Downloading { release, percent } => {
                 column = column.child(
@@ -502,7 +497,12 @@ impl Render for UpdateView {
             .min_h_0()
             .gap(px(16.0))
             .when(centred, |d| d.items_center())
-            .child(div().flex_none().when(!centred, |d| d.self_start()).child(icon))
+            .child(
+                div()
+                    .flex_none()
+                    .when(!centred, |d| d.self_start())
+                    .child(icon),
+            )
             .child(column);
         let focus = self.focus.clone();
         let screen_id = screen.id();

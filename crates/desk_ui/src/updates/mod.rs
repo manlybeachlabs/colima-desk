@@ -55,7 +55,10 @@ pub enum Stage {
     Checking,
     UpToDate,
     Available(Release),
-    Downloading { release: Release, percent: u8 },
+    Downloading {
+        release: Release,
+        percent: u8,
+    },
     Ready(Release),
     /// The system or the applier installs it now.
     Installing(Release),

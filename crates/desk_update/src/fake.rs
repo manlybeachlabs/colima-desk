@@ -366,7 +366,8 @@ impl FakeUpdates {
         let fail = var("COLIMA_DESK_FAKE_UPDATE_FAIL");
         let mut status = sample_status(UpdateState::Idle);
         status.current_version = current;
-        status.automatic_downloads = var("COLIMA_DESK_FAKE_UPDATE_DOWNLOADS").is_some_and(|v| v == "1");
+        status.automatic_downloads =
+            var("COLIMA_DESK_FAKE_UPDATE_DOWNLOADS").is_some_and(|v| v == "1");
         status.last_checked = None;
         if fail.as_deref() == Some("off") {
             let off = sample_off_status();
@@ -381,13 +382,15 @@ impl FakeUpdates {
                 },
             );
         }
-        let release = var("COLIMA_DESK_FAKE_UPDATE").filter(|v| v != "none").map(|v| {
-            let mut r = sample_release(&v);
-            if let Some(notes) = var("COLIMA_DESK_FAKE_UPDATE_NOTES") {
-                r.notes_markdown = notes;
-            }
-            r
-        });
+        let release = var("COLIMA_DESK_FAKE_UPDATE")
+            .filter(|v| v != "none")
+            .map(|v| {
+                let mut r = sample_release(&v);
+                if let Some(notes) = var("COLIMA_DESK_FAKE_UPDATE_NOTES") {
+                    r.notes_markdown = notes;
+                }
+                r
+            });
         let finds = if fail.as_deref() == Some("check") {
             Err(UpdateError::unreachable())
         } else {

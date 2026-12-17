@@ -9,8 +9,8 @@ use crate::env::AppEnv;
 use async_trait::async_trait;
 use desk_ui::updates::{Problem, Release, Snapshot, Stage, UpdatesPort};
 use desk_update::{
-    velopack_factory, BackendFactory, FeedKey, LiveUpdates, UpdateError, UpdateState,
-    UpdateStatus, Updater, UpdaterConfig, Updates,
+    velopack_factory, BackendFactory, FeedKey, LiveUpdates, UpdateError, UpdateState, UpdateStatus,
+    Updater, UpdaterConfig, Updates,
 };
 use std::sync::Arc;
 
@@ -71,7 +71,10 @@ pub fn snapshot(s: &UpdateStatus) -> Snapshot {
             UpdateState::Checking => Stage::Checking,
             UpdateState::UpToDate => Stage::UpToDate,
             UpdateState::Available(r) => Stage::Available(release(r)),
-            UpdateState::Downloading { release: r, percent } => Stage::Downloading {
+            UpdateState::Downloading {
+                release: r,
+                percent,
+            } => Stage::Downloading {
                 release: release(r),
                 percent: *percent,
             },
@@ -91,7 +94,11 @@ impl UpdatesPort for Port {
         self.0.check().await.map(|s| snapshot(&s)).map_err(problem)
     }
     async fn download(&self) -> Result<Snapshot, Problem> {
-        self.0.download().await.map(|s| snapshot(&s)).map_err(problem)
+        self.0
+            .download()
+            .await
+            .map(|s| snapshot(&s))
+            .map_err(problem)
     }
     async fn install_and_restart(&self) -> Result<(), Problem> {
         self.0.install_and_restart().await.map_err(problem)
@@ -111,7 +118,11 @@ impl UpdatesPort for Port {
             .map_err(problem)
     }
     async fn remind_later(&self) -> Result<Snapshot, Problem> {
-        self.0.remind_later().await.map(|s| snapshot(&s)).map_err(problem)
+        self.0
+            .remind_later()
+            .await
+            .map(|s| snapshot(&s))
+            .map_err(problem)
     }
     async fn set_automatic_downloads(&self, on: bool) -> Result<Snapshot, Problem> {
         self.0
@@ -404,7 +415,9 @@ mod window_tests {
         castle_kit::test_id::enable();
         cx.executor().allow_parking();
         let fake = Arc::new(FakeUpdates::from_env("0.3.1", move |k| {
-            env.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string())
+            env.iter()
+                .find(|(n, _)| *n == k)
+                .map(|(_, v)| v.to_string())
         }));
         let quits = Rc::new(Cell::new(0));
         let q = quits.clone();
@@ -485,14 +498,20 @@ mod window_tests {
         else {
             panic!("found")
         };
-        assert_eq!((release.version.as_str(), current.as_str()), ("0.3.2", "0.3.1"));
+        assert_eq!(
+            (release.version.as_str(), current.as_str()),
+            ("0.3.2", "0.3.1")
+        );
         assert!(!auto_download);
         // another ask (the menu, Settings, the tray) never makes a second window
         cx.update(|cx| updates::show(Show::Check, cx));
         cx.update(|cx| updates::show(Show::Current, cx));
         cx.run_until_parked();
         assert_eq!(open_count(cx), 1, "one window, reused");
-        assert!(matches!(screen(cx), Screen::Found { .. }), "an update that is found is not asked about again");
+        assert!(
+            matches!(screen(cx), Screen::Found { .. }),
+            "an update that is found is not asked about again"
+        );
         // Install Update: downloading with progress, then ready
         act(cx, Act::Install);
         settle(cx, |cx| matches!(screen(cx), Screen::Downloading { .. }));
@@ -547,7 +566,10 @@ mod window_tests {
             panic!()
         };
         assert_eq!(p.message, "Could not reach the update server");
-        assert_eq!(p.hint.as_deref(), Some("Check your connection and try again"));
+        assert_eq!(
+            p.hint.as_deref(),
+            Some("Check your connection and try again")
+        );
         act(cx, Act::Ok);
         cx.run_until_parked();
         assert_eq!(open_count(cx), 0);
@@ -580,7 +602,9 @@ mod window_tests {
             ],
         );
         cx.update(|cx| updates::show(Show::Check, cx));
-        settle(cx, |cx| open_count(cx) == 1 && matches!(screen(cx), Screen::Found { .. }));
+        settle(cx, |cx| {
+            open_count(cx) == 1 && matches!(screen(cx), Screen::Found { .. })
+        });
         act(cx, Act::Install);
         settle(cx, |cx| matches!(screen(cx), Screen::Error(_)));
         let Screen::Error(p) = screen(cx) else {
@@ -613,7 +637,7 @@ mod window_tests {
     }
 
     #[gpui::test]
-    fn case_updr_30_skip_and_remind_close_the_window_and_quiet_the_next_automatic_check(
+    fn case_updr_30_skip_closes_the_window_and_quiets_the_next_automatic_check(
         cx: &mut TestAppContext,
     ) {
         let r = rig(cx, &[("COLIMA_DESK_FAKE_UPDATE", "0.3.2")]);
@@ -627,10 +651,15 @@ mod window_tests {
         settle(cx, |cx| open_count(cx) == 0);
         let status = futures_lite::future::block_on(r.fake.status());
         assert_eq!(status.skipped_version.as_deref(), Some("0.3.2"));
-        assert!(status.quiet && !announces(&status), "an automatic check stays quiet");
+        assert!(
+            status.quiet && !announces(&status),
+            "an automatic check stays quiet"
+        );
         // a manual check still shows it
         cx.update(|cx| updates::show(Show::Check, cx));
-        settle(cx, |cx| open_count(cx) == 1 && matches!(screen(cx), Screen::Found { .. }));
+        settle(cx, |cx| {
+            open_count(cx) == 1 && matches!(screen(cx), Screen::Found { .. })
+        });
     }
 
     #[gpui::test]
@@ -661,10 +690,16 @@ mod window_tests {
         settle(cx, |cx| matches!(screen(cx), Screen::Found { .. }));
         let w = window(cx);
         // the checkbox is "Download updates automatically"
-        w.update(cx, |v, _, cx| v.set_auto_download_for_test(true, cx)).unwrap();
-        settle(cx, |_| futures_lite::future::block_on(r.fake.status()).automatic_downloads);
-        w.update(cx, |v, _, cx| v.set_auto_download_for_test(false, cx)).unwrap();
-        settle(cx, |_| !futures_lite::future::block_on(r.fake.status()).automatic_downloads);
+        w.update(cx, |v, _, cx| v.set_auto_download_for_test(true, cx))
+            .unwrap();
+        settle(cx, |_| {
+            futures_lite::future::block_on(r.fake.status()).automatic_downloads
+        });
+        w.update(cx, |v, _, cx| v.set_auto_download_for_test(false, cx))
+            .unwrap();
+        settle(cx, |_| {
+            !futures_lite::future::block_on(r.fake.status()).automatic_downloads
+        });
         act(cx, Act::Install);
         settle(cx, |cx| matches!(screen(cx), Screen::Downloading { .. }));
         act(cx, Act::Cancel);
