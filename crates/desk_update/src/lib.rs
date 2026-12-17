@@ -33,16 +33,38 @@ pub use error::{UpdateError, UpdateErrorCode, UpdateResult};
 pub use fake::FakeUpdates;
 pub use feed::{Channel, FeedKey, FeedLocation, DEFAULT_FEED_URL, FEED_PUBLIC_KEY_BASE64};
 pub use settings::{SettingsStore, UpdateSettings, CHECK_INTERVAL_SECS, REMIND_AFTER_SECS};
-pub use source::SignedFeedSource;
+pub use source::{CancelFlag, SignedFeedSource};
 pub use system_package::{SystemInstall, SystemPackageBackend};
 pub use updater::{BackendFactory, UpdateState, UpdateStatus, Updater, UpdaterConfig};
 
-/// Velopack's start hook (updates-S06): the first thing `main` calls, before the window toolkit starts. In a copy that Velopack
-/// installed it finishes the work of an install or an update (a package that was downloaded is applied and the app restarts as the new
-/// version); in any other copy (cargo run, the tests, a `.deb` or `.rpm`) it finds nothing to do and returns at once, and the app starts
-/// exactly as it would without it. No hook of ours is needed yet.
-pub fn start_hook() {
-    velopack::VelopackApp::build().run();
+/// Velopack's start hook (updates-S31): the first thing `main` calls, before the window toolkit starts. In a copy that Velopack
+/// installed it finishes the work of an install or an update (the app relaunched by an update starts as usual); in any other copy
+/// (cargo run, the tests, a `.deb` or `.rpm`) it finds nothing to do and returns at once, and the app starts exactly as it would
+/// without it.
+///
+/// A package that was downloaded and waits is applied here only when "Download updates automatically" is on in `updates.json` (the
+/// folder `settings_dir`); see [`applies_waiting_update_at_start`] (updates-S32). With the switch off, Velopack's own habit of applying
+/// every waiting package at the next start would install, without asking, an update the person put off with Remind Me Later or Later.
+pub fn start_hook(settings_dir: Option<&std::path::Path>) {
+    start_hook_with(settings_dir, velopack::VelopackApp::build());
+}
+
+/// [`start_hook`] over a given Velopack app (the tests give it a locator and arguments of their own).
+pub fn start_hook_with(settings_dir: Option<&std::path::Path>, app: velopack::VelopackApp<'_>) {
+    let settings = settings_dir.map(|dir| SettingsStore::in_dir(dir).load());
+    let apply = settings
+        .as_ref()
+        .is_some_and(applies_waiting_update_at_start);
+    app.set_auto_apply_on_startup(apply).run();
+}
+
+/// The rule of updates-S32: a downloaded update that waits is applied at the next start only when the person chose automatic
+/// installs ("Download updates automatically", whose help line says "Installed when Colima Desk quits"). That is Sparkle's rule too: it
+/// installs a downloaded update on quit when automatic installs are on and asks otherwise, and a person who pressed Remind Me Later or
+/// Later has said "not now", which a start-up install in silence would break. With the switch off a waiting update is shown as
+/// "Ready to Install" at the next check, and nothing is installed until the person presses Install and Relaunch.
+pub fn applies_waiting_update_at_start(settings: &UpdateSettings) -> bool {
+    settings.automatic_downloads
 }
 
 /// The factory the app uses. A copy that Velopack installed (the Mac `.app`, the Linux AppImage) gets the Velopack engine, found from the

@@ -140,7 +140,12 @@ impl UpdateBackend for SlowBackend {
     fn check(&self, _: desk_update::Channel) -> Result<Option<Release>, BackendFailure> {
         Ok(Some(self.release.clone()))
     }
-    fn download(&self, _: &Release, progress: &dyn Fn(u8)) -> Result<(), BackendFailure> {
+    fn download(
+        &self,
+        _: &Release,
+        progress: &dyn Fn(u8),
+        _: &desk_update::source::CancelFlag,
+    ) -> Result<(), BackendFailure> {
         progress(10);
         let _ = self.started.send(());
         let _ = self.go.lock().unwrap().recv();
@@ -173,8 +178,13 @@ fn case_updr_25_cancel_goes_back_to_available_at_once() {
         fn check(&self, c: desk_update::Channel) -> Result<Option<Release>, BackendFailure> {
             self.0.check(c)
         }
-        fn download(&self, r: &Release, p: &dyn Fn(u8)) -> Result<(), BackendFailure> {
-            self.0.download(r, p)
+        fn download(
+            &self,
+            r: &Release,
+            p: &dyn Fn(u8),
+            c: &desk_update::source::CancelFlag,
+        ) -> Result<(), BackendFailure> {
+            self.0.download(r, p, c)
         }
         fn pending(&self) -> Option<Release> {
             self.0.pending()

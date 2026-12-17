@@ -506,3 +506,462 @@ fn case_updr_06_the_test_binary_is_not_an_installed_app() {
         Ok(_) => panic!("the test binary is not an installed Velopack app"),
     }
 }
+
+// ---- fixes of round R09-f1: Cancel, needs_admin, the start-up apply rule ----
+
+use desk_update::system_package::{
+    InstallOutcome, Installer, PackageFile, PackageKind, PackageList,
+};
+use desk_update::{SettingsStore, SystemPackageBackend, UpdateSettings};
+
+/// A web server whose package download stalls half way, as a network that stops sending does: the first half of the body goes out,
+/// `half_sent` is set, and the rest follows only after `release` is set. Every other file is served at once.
+struct StallServer {
+    port: u16,
+    half_sent: Arc<AtomicBool>,
+    release: Arc<AtomicBool>,
+    stop: Arc<AtomicBool>,
+}
+
+impl StallServer {
+    fn start(dir: PathBuf, stall_suffix: &'static str) -> StallServer {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let half_sent = Arc::new(AtomicBool::new(false));
+        let release = Arc::new(AtomicBool::new(false));
+        let stop = Arc::new(AtomicBool::new(false));
+        let (half, rel, flag) = (half_sent.clone(), release.clone(), stop.clone());
+        std::thread::spawn(move || {
+            while !flag.load(Ordering::Relaxed) {
+                match listener.accept() {
+                    Ok((stream, _)) => {
+                        let (dir, half, rel) = (dir.clone(), half.clone(), rel.clone());
+                        std::thread::spawn(move || {
+                            serve_stalling(stream, &dir, stall_suffix, &half, &rel)
+                        });
+                    }
+                    Err(_) => std::thread::sleep(Duration::from_millis(10)),
+                }
+            }
+        });
+        StallServer {
+            port,
+            half_sent,
+            release,
+            stop,
+        }
+    }
+
+    fn url(&self) -> String {
+        format!("http://127.0.0.1:{}", self.port)
+    }
+}
+
+impl Drop for StallServer {
+    fn drop(&mut self) {
+        self.release.store(true, Ordering::Relaxed);
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+fn serve_stalling(
+    mut stream: TcpStream,
+    dir: &Path,
+    stall_suffix: &str,
+    half_sent: &AtomicBool,
+    release: &AtomicBool,
+) {
+    stream.set_nonblocking(false).unwrap();
+    let mut buf = vec![0u8; 8192];
+    let mut len = 0;
+    while !buf[..len].windows(4).any(|w| w == b"\r\n\r\n") {
+        match stream.read(&mut buf[len..]) {
+            Ok(0) | Err(_) => return,
+            Ok(n) => len += n,
+        }
+    }
+    let head = String::from_utf8_lossy(&buf[..len]).into_owned();
+    let path = head.split_whitespace().nth(1).unwrap_or("/").to_string();
+    let file = dir.join(path.trim_start_matches('/').split('?').next().unwrap());
+    let Ok(body) = fs::read(&file) else {
+        let _ = stream
+            .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        return;
+    };
+    let _ = stream.write_all(
+        format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        )
+        .as_bytes(),
+    );
+    if path.ends_with(stall_suffix) && !release.load(Ordering::Relaxed) {
+        let half = body.len() / 2;
+        let _ = stream.write_all(&body[..half]);
+        let _ = stream.flush();
+        half_sent.store(true, Ordering::Relaxed);
+        let until = Instant::now() + Duration::from_secs(30);
+        while !release.load(Ordering::Relaxed) && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let _ = stream.write_all(&body[half..]);
+    } else {
+        let _ = stream.write_all(&body);
+    }
+}
+
+fn files_with_extension(dir: &Path, extension: &str) -> Vec<String> {
+    fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().to_string())
+                .filter(|name| name.ends_with(extension))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// An installer that never installs: it only says whether the person would be asked for a password.
+struct AskOnly {
+    admin: bool,
+}
+
+impl Installer for AskOnly {
+    fn needs_admin(&self) -> bool {
+        self.admin
+    }
+    fn install(&self, _: PackageKind, _: &Path) -> InstallOutcome {
+        InstallOutcome::Installed
+    }
+    fn relaunch(&self) {}
+}
+
+#[test]
+fn case_updr_43_cancel_stops_the_velopack_transfer_and_the_next_download_works() {
+    let base = tempfile::tempdir().unwrap();
+    let feed = base.path().join("feed");
+    fs::create_dir_all(&feed).unwrap();
+    publish(&feed, &Channel::Stable.velopack_name(), &["0.3.0-b"]);
+    let server = StallServer::start(feed.clone(), ".nupkg");
+    let install = Install::new(base.path(), "0.3.0-a");
+    let mut updater = updater(
+        &install,
+        FeedLocation::Http { url: server.url() },
+        &base.path().join("settings"),
+    );
+    updater.set_automatic_downloads(false).unwrap();
+    let status = updater.check().unwrap();
+    assert!(matches!(status.state, UpdateState::Available(_)));
+    let packages = base.path().join("packages");
+    let cancel = updater.cancel_flag();
+    // Install Update: the transfer starts and the network stops sending half way
+    let worker = std::thread::spawn(move || {
+        let result = updater.download();
+        (updater, result)
+    });
+    wait_for("half of the package", || {
+        server.half_sent.load(Ordering::Relaxed)
+    });
+    wait_for("the partial file", || {
+        !files_with_extension(&packages, ".partial").is_empty()
+    });
+    // Cancel: the transfer ends at once (the server is still silent), the partial file is gone, the update is offered again
+    cancel.store(true, Ordering::SeqCst);
+    let started = Instant::now();
+    let (mut updater, result) = worker.join().unwrap();
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "Cancel waited for the silent server"
+    );
+    assert!(
+        matches!(result.unwrap().state, UpdateState::Available(_)),
+        "offered again"
+    );
+    assert_eq!(
+        files_with_extension(&packages, ".partial"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        files_with_extension(&packages, ".nupkg"),
+        Vec::<String>::new()
+    );
+    // the server wakes up and sends the rest: nothing arrives in the packages folder
+    server.release.store(true, Ordering::Relaxed);
+    std::thread::sleep(Duration::from_millis(600));
+    assert_eq!(
+        files_with_extension(&packages, ".partial"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        files_with_extension(&packages, ".nupkg"),
+        Vec::<String>::new()
+    );
+    // the next download works
+    let status = updater.download().unwrap();
+    assert!(
+        matches!(status.state, UpdateState::Ready(_)),
+        "{:?}",
+        status.state
+    );
+    assert_eq!(
+        files_with_extension(&packages, ".nupkg"),
+        ["ColimaDesk-0.3.0-b-full.nupkg"]
+    );
+    assert_eq!(
+        files_with_extension(&packages, ".partial"),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn case_updr_43_cancel_stops_a_folder_copy_and_leaves_nothing() {
+    let base = tempfile::tempdir().unwrap();
+    let feed = base.path().join("feed");
+    fs::create_dir_all(&feed).unwrap();
+    publish(&feed, &Channel::Stable.velopack_name(), &["0.3.0-b"]);
+    let source = SignedFeedSource::new(FeedLocation::Dir(feed), None, "0.3.0-a");
+    let target = base.path().join("package.partial");
+    let cancel = AtomicBool::new(true);
+    let error = source
+        .download_named("ColimaDesk-0.3.0-b-full.nupkg", 1, &target, None, &cancel)
+        .unwrap_err();
+    assert!(error.to_string().contains("cancelled"), "{error}");
+    assert!(!target.exists());
+    cancel.store(false, Ordering::SeqCst);
+    source
+        .download_named("ColimaDesk-0.3.0-b-full.nupkg", 1, &target, None, &cancel)
+        .unwrap();
+    assert!(target.metadata().unwrap().len() > 100);
+}
+
+/// A signed package list for a .deb of 4000 bytes in `feed`; returns the list.
+fn publish_deb(feed: &Path, version: &str) -> PackageList {
+    let bytes: Vec<u8> = (0..4000u32).map(|i| (i % 251) as u8).collect();
+    let file = format!("colima-desk_{version}_amd64.deb");
+    fs::write(feed.join(&file), &bytes).unwrap();
+    let list = PackageList {
+        version: version.into(),
+        notes: "Notes".into(),
+        deb: Some(PackageFile {
+            file,
+            size: bytes.len() as u64,
+            sha256: hex(&Sha256::digest(&bytes)),
+        }),
+        rpm: None,
+    };
+    let json = serde_json::to_vec_pretty(&list).unwrap();
+    fs::write(feed.join("linux-packages.stable.json"), &json).unwrap();
+    fs::write(
+        feed.join("linux-packages.stable.json.sig"),
+        sign_feed(&SEED, &json),
+    )
+    .unwrap();
+    list
+}
+
+#[test]
+fn case_updr_44_cancel_stops_the_deb_download_and_the_next_one_works() {
+    let base = tempfile::tempdir().unwrap();
+    let feed = base.path().join("feed");
+    fs::create_dir_all(&feed).unwrap();
+    publish_deb(&feed, "0.3.2");
+    let server = StallServer::start(feed.clone(), ".deb");
+    let cache = base.path().join("cache");
+    let key = FeedKey::of_seed(&SEED);
+    let source = SignedFeedSource::new(
+        FeedLocation::Http { url: server.url() },
+        Some(key.clone()),
+        "0.3.1",
+    );
+    let backend = Arc::new(SystemPackageBackend::new(
+        source,
+        Some(key),
+        PackageKind::Deb,
+        "0.3.1",
+        cache.clone(),
+        Arc::new(AskOnly { admin: true }),
+    ));
+    let release = backend.check(Channel::Stable).unwrap().unwrap();
+    let cancel: desk_update::CancelFlag = Arc::new(AtomicBool::new(false));
+    let worker = {
+        let (backend, release, cancel) = (backend.clone(), release.clone(), cancel.clone());
+        std::thread::spawn(move || backend.download(&release, &|_| {}, &cancel))
+    };
+    wait_for("half of the package", || {
+        server.half_sent.load(Ordering::Relaxed)
+    });
+    wait_for("the partial file", || {
+        !files_with_extension(&cache, ".partial").is_empty()
+    });
+    cancel.store(true, Ordering::SeqCst);
+    let started = Instant::now();
+    let result = worker.join().unwrap();
+    assert!(started.elapsed() < Duration::from_secs(5));
+    assert_eq!(result, Err(desk_update::BackendFailure::Cancelled));
+    assert_eq!(
+        files_with_extension(&cache, ".partial"),
+        Vec::<String>::new()
+    );
+    assert_eq!(files_with_extension(&cache, ".deb"), Vec::<String>::new());
+    // the server's rest does not come back as a file; the next download is whole and checked
+    server.release.store(true, Ordering::Relaxed);
+    std::thread::sleep(Duration::from_millis(600));
+    assert_eq!(
+        files_with_extension(&cache, ".partial"),
+        Vec::<String>::new()
+    );
+    cancel.store(false, Ordering::SeqCst);
+    backend.download(&release, &|_| {}, &cancel).unwrap();
+    assert_eq!(
+        files_with_extension(&cache, ".deb"),
+        ["colima-desk_0.3.2_amd64.deb"]
+    );
+    assert_eq!(backend.pending().unwrap().version, "0.3.2");
+}
+
+#[test]
+fn case_updr_45_a_deb_or_rpm_copy_that_is_not_root_needs_the_admin_password() {
+    let status_of = |admin: bool| {
+        let base = tempfile::tempdir().unwrap();
+        let feed = base.path().join("feed");
+        fs::create_dir_all(&feed).unwrap();
+        publish_deb(&feed, "0.3.2");
+        let cache = base.path().join("cache");
+        let settings = base.path().join("settings");
+        fs::create_dir_all(&settings).unwrap();
+        let feed_text = FeedLocation::Dir(feed).display();
+        fs::write(
+            settings.join("updates.json"),
+            format!(
+                r#"{{"feed_url": {}}}"#,
+                serde_json::to_string(&feed_text).unwrap()
+            ),
+        )
+        .unwrap();
+        let factory: BackendFactory = Arc::new(move |location, key| {
+            let source = SignedFeedSource::new(location.clone(), key.cloned(), "0.3.1");
+            Ok(Box::new(SystemPackageBackend::new(
+                source,
+                key.cloned(),
+                PackageKind::Deb,
+                "0.3.1",
+                cache.clone(),
+                Arc::new(AskOnly { admin }),
+            )) as Box<dyn UpdateBackend>)
+        });
+        let mut updater = Updater::new(
+            UpdaterConfig {
+                settings_dir: settings,
+                app_version: "0.3.1".into(),
+                is_release_copy: false,
+                key: FeedKey::of_seed(&SEED),
+                sparkle_seed: None,
+                clock: UpdaterConfig::system_clock(),
+            },
+            factory,
+        );
+        let before = updater.status().needs_admin;
+        let after = updater.check().unwrap();
+        assert!(matches!(after.state, UpdateState::Ready(_)));
+        (before, after.needs_admin)
+    };
+    // the window shows "Your system will ask for your password to install it." from this flag
+    assert_eq!(status_of(true), (true, true));
+    // running as root, the command runs directly: no password
+    assert_eq!(status_of(false), (false, false));
+    // a Velopack copy (the AppImage, the Mac app) never asks for one
+    let base = tempfile::tempdir().unwrap();
+    let feed = base.path().join("feed");
+    fs::create_dir_all(&feed).unwrap();
+    publish(&feed, &Channel::Stable.velopack_name(), &["0.3.0-b"]);
+    let install = Install::new(base.path(), "0.3.0-a");
+    let mut u = updater(
+        &install,
+        FeedLocation::Dir(feed),
+        &base.path().join("settings"),
+    );
+    assert!(!u.check().unwrap().needs_admin);
+}
+
+// ---- the start-up apply rule (updates-S32) ----
+//
+// `VelopackApp::run` applies a waiting package at the next start and exits the process, so the proof runs the start hook in a child
+// process: this test binary again, told by the variable below which folder and which rule to use.
+
+const CHILD_ENV: &str = "DESK_START_HOOK_CHILD";
+
+/// What the child does: the start hook over the install in `base`, with `rule` ("plain": Velopack's own default; "app": the app's
+/// hook reading updates.json); when the hook returns the process says STARTED, as the app would go on to open its window.
+#[test]
+fn case_updr_46_child_the_start_hook() {
+    let Ok(spec) = std::env::var(CHILD_ENV) else {
+        return;
+    };
+    let (rule, base) = spec.split_once(':').unwrap();
+    let base = PathBuf::from(base);
+    let install = Install::new(&base, "0.3.0-a");
+    let mut app = velopack::VelopackApp::build()
+        .set_args(vec![])
+        .set_locator(install.config.clone());
+    match rule {
+        "plain" => app.run(),
+        _ => desk_update::start_hook_with(Some(&base.join("settings")), app),
+    }
+    println!("STARTED");
+}
+
+#[test]
+fn case_updr_46_a_waiting_update_is_applied_at_the_start_only_when_downloads_are_automatic() {
+    let exe = std::env::current_exe().unwrap();
+    let run = |rule: &str, automatic: bool| -> (bool, String) {
+        let base = tempfile::tempdir().unwrap();
+        let feed = base.path().join("feed");
+        fs::create_dir_all(&feed).unwrap();
+        publish(&feed, &Channel::Stable.velopack_name(), &["0.3.0-b"]);
+        // a downloaded update waits in the packages folder, as it does after Remind Me Later or Later
+        fs::create_dir_all(base.path().join("packages")).unwrap();
+        fs::copy(
+            feed.join("ColimaDesk-0.3.0-b-full.nupkg"),
+            base.path().join("packages/ColimaDesk-0.3.0-b-full.nupkg"),
+        )
+        .unwrap();
+        SettingsStore::in_dir(&base.path().join("settings"))
+            .save(&UpdateSettings {
+                automatic_downloads: automatic,
+                ..Default::default()
+            })
+            .unwrap();
+        let output = std::process::Command::new(&exe)
+            .args([
+                "--exact",
+                "case_updr_46_child_the_start_hook",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(CHILD_ENV, format!("{rule}:{}", base.path().display()))
+            .output()
+            .unwrap();
+        let started = String::from_utf8_lossy(&output.stdout).contains("STARTED");
+        // the stand-in applier runs on its own once it was started
+        std::thread::sleep(Duration::from_millis(700));
+        let text = fs::read_to_string(
+            base.path()
+                .join("install/ColimaDesk.app/Contents/MacOS/sq.version"),
+        )
+        .unwrap();
+        let version = if text.contains("<version>0.3.0-b</version>") {
+            "0.3.0-b"
+        } else {
+            "0.3.0-a"
+        };
+        (started, version.to_string())
+    };
+    // the control: Velopack's own default installs it silently and the process ends before the app starts
+    assert_eq!(run("plain", false), (false, "0.3.0-b".to_string()));
+    // the app's rule: switch off, nothing is installed and the app starts (the update shows as Ready to Install)
+    assert_eq!(run("app", false), (true, "0.3.0-a".to_string()));
+    // switch on ("Installed when Colima Desk quits"): the waiting update is applied at the start
+    assert_eq!(run("app", true), (false, "0.3.0-b".to_string()));
+}

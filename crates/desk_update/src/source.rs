@@ -7,7 +7,9 @@
 use std::fs;
 use std::io::{Read, Write};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use velopack::bundle::Manifest;
@@ -21,6 +23,11 @@ pub(crate) const MARK_FEED_MISSING: &str = "desk-feed-missing";
 pub(crate) const MARK_UNSIGNED: &str = "desk-feed-unsigned";
 pub(crate) const MARK_BAD_SIGNATURE: &str = "desk-feed-bad-signature";
 pub(crate) const MARK_BAD_ENTRY: &str = "desk-feed-bad-entry";
+/// The person pressed Cancel while a package was downloading (updates-S19): the transfer stopped and its partial file was deleted.
+pub(crate) const MARK_CANCELLED: &str = "desk-download-cancelled";
+
+/// Set from outside to stop the download that runs (Cancel in the window).
+pub type CancelFlag = Arc<AtomicBool>;
 
 pub struct SignedFeedSource {
     location: FeedLocation,
@@ -29,6 +36,8 @@ pub struct SignedFeedSource {
     user_agent: String,
     feed_timeout: Duration,
     package_timeout: Duration,
+    /// The flag of the download that runs, for Velopack's `download_release_entry`, which has no place for one ([`Self::arm`]).
+    armed: Mutex<Option<CancelFlag>>,
 }
 
 impl SignedFeedSource {
@@ -39,7 +48,13 @@ impl SignedFeedSource {
             user_agent: format!("ColimaDesk/{app_version}"),
             feed_timeout: Duration::from_secs(30),
             package_timeout: Duration::from_secs(600),
+            armed: Mutex::new(None),
         }
+    }
+
+    /// The flag that stops the next package download made through [`UpdateSource::download_release_entry`].
+    pub(crate) fn arm(&self, flag: &CancelFlag) {
+        *self.armed.lock().unwrap() = Some(flag.clone());
     }
 
     fn agent(&self, timeout: Duration) -> ureq::Agent {
@@ -115,25 +130,39 @@ impl SignedFeedSource {
     }
 
     /// Download the file `name` of the feed into `local_file`, telling `progress` 0 to 100. `size_hint` is used for the percent when the
-    /// server sends no length. The caller checks size and checksum.
-    pub(crate) fn download_named(
+    /// server sends no length. The caller checks size and checksum. When `cancel` is set the transfer stops at the next chunk, the file
+    /// is deleted and the error is [`MARK_CANCELLED`] (updates-S19).
+    pub fn download_named(
         &self,
         name: &str,
         size_hint: u64,
         local_file: &Path,
         progress: Option<Sender<i16>>,
+        cancel: &AtomicBool,
     ) -> Result<(), Error> {
         let say = |percent: i16| {
             if let Some(progress) = &progress {
                 let _ = progress.send(percent);
             }
         };
-        match &self.location {
+        let cancelled = || Error::Other(format!("{MARK_CANCELLED}: {name}"));
+        if cancel.load(Ordering::SeqCst) {
+            let _ = fs::remove_file(local_file);
+            return Err(cancelled());
+        }
+        let result = match &self.location {
             FeedLocation::Dir(dir) => {
-                say(0);
-                fs::copy(dir.join(name), local_file)?;
-                say(100);
-                Ok(())
+                let mut reader = fs::File::open(dir.join(name))?;
+                let total = reader.metadata().map(|m| m.len()).unwrap_or(0);
+                let total = if total > 0 { total } else { size_hint.max(1) };
+                let mut file = fs::File::create(local_file)?;
+                pump(
+                    &mut reader,
+                    &mut file,
+                    total,
+                    &|| cancel.load(Ordering::SeqCst),
+                    &say,
+                )?
             }
             FeedLocation::Http { url } => {
                 let agent = self.agent(self.package_timeout);
@@ -146,27 +175,96 @@ impl SignedFeedSource {
                     .and_then(|v| v.parse::<u64>().ok())
                     .filter(|n| *n > 0)
                     .unwrap_or(size_hint.max(1));
-                let mut file = fs::File::create(local_file)?;
-                let mut reader = body.into_reader();
-                let mut buffer = vec![0u8; 256 * 1024];
-                let mut done = 0u64;
-                let mut last = -1i16;
-                say(0);
-                loop {
-                    let n = reader.read(&mut buffer)?;
-                    if n == 0 {
-                        break;
-                    }
-                    file.write_all(&buffer[..n])?;
-                    done += n as u64;
-                    let percent = ((done * 100) / total).min(100) as i16;
-                    if percent != last {
-                        last = percent;
-                        say(percent);
-                    }
-                }
-                file.flush()?;
-                Ok(())
+                let file = fs::File::create(local_file)?;
+                pump_in_thread(Box::new(body.into_reader()), file, total, cancel, &say)?
+            }
+        };
+        if result {
+            Ok(())
+        } else {
+            let _ = fs::remove_file(local_file);
+            Err(cancelled())
+        }
+    }
+}
+
+/// Copies `reader` into `file` in chunks, telling the percent. `Ok(false)`: `stopped()` answered yes and the copy ended (the caller
+/// deletes the file).
+fn pump(
+    reader: &mut dyn Read,
+    file: &mut fs::File,
+    total: u64,
+    stopped: &dyn Fn() -> bool,
+    say: &dyn Fn(i16),
+) -> Result<bool, std::io::Error> {
+    let mut buffer = vec![0u8; 256 * 1024];
+    let mut done = 0u64;
+    let mut last = -1i16;
+    say(0);
+    loop {
+        if stopped() {
+            return Ok(false);
+        }
+        let n = reader.read(&mut buffer)?;
+        if n == 0 {
+            break;
+        }
+        file.write_all(&buffer[..n])?;
+        done += n as u64;
+        let percent = ((done * 100) / total.max(1)).min(100) as i16;
+        if percent != last {
+            last = percent;
+            say(percent);
+        }
+    }
+    file.flush()?;
+    say(100);
+    Ok(true)
+}
+
+/// [`pump`] for a network body: the copy runs on its own thread and this one watches `cancel` every 100 ms, so a Cancel is answered at
+/// once even when the server has stopped sending (a read could wait for minutes). On Cancel the thread is told to stop and ends at its
+/// next read; it never touches the file again after this returns (the caller deletes it, and a new download may create it anew).
+fn pump_in_thread(
+    mut reader: Box<dyn Read + Send>,
+    mut file: fs::File,
+    total: u64,
+    cancel: &AtomicBool,
+    say: &dyn Fn(i16),
+) -> Result<bool, Error> {
+    enum Message {
+        Percent(i16),
+        Done(Result<bool, std::io::Error>),
+    }
+    let stop = Arc::new(AtomicBool::new(false));
+    let (tx, rx) = std::sync::mpsc::channel::<Message>();
+    {
+        let stop = stop.clone();
+        std::thread::spawn(move || {
+            let progress = tx.clone();
+            let result = pump(
+                &mut reader,
+                &mut file,
+                total,
+                &|| stop.load(Ordering::SeqCst),
+                &|percent| {
+                    let _ = progress.send(Message::Percent(percent));
+                },
+            );
+            let _ = tx.send(Message::Done(result));
+        });
+    }
+    loop {
+        if cancel.load(Ordering::SeqCst) {
+            stop.store(true, Ordering::SeqCst);
+            return Ok(false);
+        }
+        match rx.recv_timeout(Duration::from_millis(100)) {
+            Ok(Message::Percent(percent)) => say(percent),
+            Ok(Message::Done(result)) => return Ok(result?),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                return Err(Error::Other("the download stopped unexpectedly".into()))
             }
         }
     }
@@ -205,6 +303,9 @@ impl UpdateSource for SignedFeedSource {
                 asset.FileName
             )));
         }
-        self.download_named(&asset.FileName, asset.Size, local_file, progress)
+        let armed = self.armed.lock().unwrap().clone();
+        let never = AtomicBool::new(false);
+        let cancel = armed.as_deref().unwrap_or(&never);
+        self.download_named(&asset.FileName, asset.Size, local_file, progress, cancel)
     }
 }

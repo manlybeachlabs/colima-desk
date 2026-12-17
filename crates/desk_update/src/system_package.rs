@@ -27,7 +27,7 @@ use sha2::{Digest, Sha256};
 
 use crate::backend::{failure_of, BackendFailure, Release, UpdateBackend};
 use crate::feed::{Channel, FeedKey};
-use crate::source::{is_plain_name, SignedFeedSource};
+use crate::source::{is_plain_name, CancelFlag, SignedFeedSource};
 
 /// Written by the package at build time: `deb` or `rpm`.
 pub const INSTALL_KIND_FILE: &str = "/usr/share/colima-desk/install-kind";
@@ -123,6 +123,8 @@ pub enum InstallOutcome {
 /// The admin step and the relaunch, behind a trait so the tests run neither `pkexec` nor the package manager.
 pub trait Installer: Send + Sync {
     fn install(&self, kind: PackageKind, file: &Path) -> InstallOutcome;
+    /// Installing asks the person for the admin password (not root: `pkexec` shows the desktop's prompt).
+    fn needs_admin(&self) -> bool;
     /// Start `/usr/bin/colima-desk` once this process has quit.
     fn relaunch(&self);
 }
@@ -147,6 +149,10 @@ impl AdminInstaller {
 }
 
 impl Installer for AdminInstaller {
+    fn needs_admin(&self) -> bool {
+        !Self::is_root()
+    }
+
     fn install(&self, kind: PackageKind, file: &Path) -> InstallOutcome {
         let (program, args) = kind.install_command(file);
         let root = Self::is_root();
@@ -447,7 +453,12 @@ impl UpdateBackend for SystemPackageBackend {
         Ok(Some(release))
     }
 
-    fn download(&self, release: &Release, progress: &dyn Fn(u8)) -> Result<(), BackendFailure> {
+    fn download(
+        &self,
+        release: &Release,
+        progress: &dyn Fn(u8),
+        cancel: &CancelFlag,
+    ) -> Result<(), BackendFailure> {
         let checked = self
             .last_check
             .lock()
@@ -470,7 +481,8 @@ impl UpdateBackend for SystemPackageBackend {
         let result = std::thread::scope(|scope| {
             let source = &self.source;
             let (name, size, partial) = (&entry.file, entry.size, &partial);
-            let worker = scope.spawn(move || source.download_named(name, size, partial, Some(tx)));
+            let worker =
+                scope.spawn(move || source.download_named(name, size, partial, Some(tx), cancel));
             for percent in rx {
                 progress(percent.clamp(0, 99) as u8);
             }
@@ -495,6 +507,14 @@ impl UpdateBackend for SystemPackageBackend {
         self.save_pending(&checked)?;
         progress(100);
         Ok(())
+    }
+
+    fn needs_admin(&self) -> bool {
+        self.installer.needs_admin()
+    }
+
+    fn discard(&self, _release: &Release) {
+        self.clear_cache();
     }
 
     fn pending(&self) -> Option<Release> {
@@ -549,6 +569,10 @@ mod tests {
 
     const SEED: [u8; 32] = [11; 32];
 
+    fn no_cancel() -> CancelFlag {
+        Arc::new(std::sync::atomic::AtomicBool::new(false))
+    }
+
     struct Recorder {
         outcome: Mutex<InstallOutcome>,
         installed: Mutex<Vec<(PackageKind, PathBuf)>>,
@@ -566,6 +590,9 @@ mod tests {
     }
 
     impl Installer for Recorder {
+        fn needs_admin(&self) -> bool {
+            true
+        }
         fn install(&self, kind: PackageKind, file: &Path) -> InstallOutcome {
             self.installed
                 .lock()
@@ -771,12 +798,13 @@ mod tests {
                     version: "9.9.9".into(),
                     ..release.clone()
                 },
-                &|_| {}
+                &|_| {},
+                &no_cancel()
             )
             .is_err());
         let seen = Mutex::new(vec![]);
         backend
-            .download(&release, &|p| seen.lock().unwrap().push(p))
+            .download(&release, &|p| seen.lock().unwrap().push(p), &no_cancel())
             .unwrap();
         assert_eq!(*seen.lock().unwrap().last().unwrap(), 100);
         assert_eq!(
@@ -789,7 +817,7 @@ mod tests {
             .exists());
         assert_eq!(backend.pending().unwrap().version, "0.3.2");
         // downloading again is a no-op that keeps the file
-        backend.download(&release, &|_| {}).unwrap();
+        backend.download(&release, &|_| {}, &no_cancel()).unwrap();
 
         // one byte changed in the feed after the list was written: refused, nothing left in the cache
         let rig2 = self::rig(InstallOutcome::Installed);
@@ -801,7 +829,7 @@ mod tests {
         let backend = rig2.backend(PackageKind::Deb, "0.3.1");
         let release = backend.check(Channel::Stable).unwrap().unwrap();
         assert_eq!(
-            backend.download(&release, &|_| {}),
+            backend.download(&release, &|_| {}, &no_cancel()),
             Err(BackendFailure::Damaged)
         );
         let left: Vec<_> = fs::read_dir(rig2.cache())
@@ -814,7 +842,7 @@ mod tests {
         // a short file: size mismatch
         fs::write(rig2.feed().join("colima-desk_0.3.2_amd64.deb"), b"short").unwrap();
         assert_eq!(
-            backend.download(&release, &|_| {}),
+            backend.download(&release, &|_| {}, &no_cancel()),
             Err(BackendFailure::Damaged)
         );
         assert!(rig2.recorder.installed.lock().unwrap().is_empty());
@@ -825,7 +853,7 @@ mod tests {
         let rig = rig(InstallOutcome::Installed);
         let backend = rig.backend(PackageKind::Deb, "0.3.1");
         let release = backend.check(Channel::Stable).unwrap().unwrap();
-        backend.download(&release, &|_| {}).unwrap();
+        backend.download(&release, &|_| {}, &no_cancel()).unwrap();
         // quitting never asks for a password and installs nothing; the package stays for the next launch
         backend.apply(&release, false).unwrap();
         assert!(rig.recorder.installed.lock().unwrap().is_empty());
@@ -851,7 +879,7 @@ mod tests {
         let rig = rig(InstallOutcome::Declined);
         let backend = rig.backend(PackageKind::Rpm, "0.3.1");
         let release = backend.check(Channel::Stable).unwrap().unwrap();
-        backend.download(&release, &|_| {}).unwrap();
+        backend.download(&release, &|_| {}, &no_cancel()).unwrap();
         let error = backend.apply(&release, true).unwrap_err();
         assert_eq!(error, BackendFailure::Declined);
         let words = error.into_error();
@@ -870,7 +898,7 @@ mod tests {
         let rig = self::rig(InstallOutcome::NoPkexec);
         let backend = rig.backend(PackageKind::Deb, "0.3.1");
         let release = backend.check(Channel::Stable).unwrap().unwrap();
-        backend.download(&release, &|_| {}).unwrap();
+        backend.download(&release, &|_| {}, &no_cancel()).unwrap();
         let error = backend.apply(&release, true).unwrap_err();
         assert_eq!(error, BackendFailure::NoPkexec);
         let words = error.into_error();
@@ -890,7 +918,7 @@ mod tests {
         let rig = rig(InstallOutcome::Installed);
         let backend = rig.backend(PackageKind::Deb, "0.3.1");
         let release = backend.check(Channel::Stable).unwrap().unwrap();
-        backend.download(&release, &|_| {}).unwrap();
+        backend.download(&release, &|_| {}, &no_cancel()).unwrap();
         fs::write(
             rig.cache().join("colima-desk_0.3.2_amd64.deb"),
             b"pretend deb byteX",
@@ -903,7 +931,7 @@ mod tests {
         let rig = self::rig(InstallOutcome::Installed);
         let backend = rig.backend(PackageKind::Deb, "0.3.1");
         let release = backend.check(Channel::Stable).unwrap().unwrap();
-        backend.download(&release, &|_| {}).unwrap();
+        backend.download(&release, &|_| {}, &no_cancel()).unwrap();
         fs::write(rig.cache().join(PENDING_SIGNATURE), "AAAA").unwrap();
         assert!(backend.pending().is_none());
         assert!(backend.apply(&release, true).is_err());

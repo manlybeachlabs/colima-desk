@@ -100,7 +100,7 @@ Feature: Updates
     Then the package is downloaded if it is not on disk yet (with progress, 0 to 100), then the window says "Ready to Install" and
       Install and Relaunch quits the app and relaunches it as the new version (updates-S17 to updates-S19 draw it)
     And when "Download updates automatically" is on and the person does not press it, the downloaded update is applied when Colima Desk
-      quits, without relaunching
+      quits, without relaunching; with it off nothing is installed until the person presses Install and Relaunch (S32)
 
   Scenario: updates-S10 Channels
     Given the Update channel is Stable (the default)
@@ -146,8 +146,14 @@ Feature: Updates
       the AppImage's cache on Linux) and the app itself; it never reads Docker, Kubernetes or Colima state
 
   Scenario: updates-S17 One Software Update window
-    Then every answer of the updater is shown in one small window of fixed size, titled "Software Update", with the app icon at the
-      left and the words at the right, in Colima Desk's own look (castle_kit and the theme tokens; light and dark; the Mac and Linux)
+    Then every answer of the updater is shown in one window titled "Software Update", with the app icon at the left and the words at
+      the right, in Colima Desk's own look (castle_kit and the theme tokens; light and dark; the Mac and Linux)
+    And the window is as big as its screen, as Sparkle's is: only "update found" with release notes is the tall one (560 by 420 points,
+      the notes box scrolls); every other screen is a small window 420 points wide and as tall as its content (the icon at the left,
+      the title, one line, the bar or spinner, the buttons at the bottom right; about 120 to 165 points), with nothing cut and nothing
+      scrolling
+    And when the screen changes (found, then downloading, then ready) the window changes its size and keeps its top-left corner where
+      it was, so it does not jump across the display (`Window::resize`; the Mac sets the content size, X11 keeps the origin)
     And the window is reused: asking again (the app menu, the menu bar, Settings, an automatic check) brings the open one forward and
       never makes a second; closing the last other window does not quit the app while it is open
     And it shows one screen at a time: update found (S18), downloading, ready, installing (S19), checking, up to date, error, updates off (S20)
@@ -168,16 +174,17 @@ Feature: Updates
   Scenario: updates-S19 Downloading, ready, installing
     When the person presses Install Update
     Then the window reads "Downloading update…" with a bar from 0 to 100 and the size as "4.2 MB of 18.9 MB", and Cancel
-    And Cancel stops waiting for the download at once and the window is the found screen again (the engine finishes its file in the
-      background and the result is dropped)
+    And Cancel stops the download at once and the window is the found screen again: the transfer is aborted (Velopack's, and the .deb or
+      .rpm download of S27; a server that has gone silent is left too), the partial file is deleted, a finished download that Cancel
+      raced with is dropped, and pressing Install Update again downloads from the start and works
     And when it is downloaded the window reads "Ready to Install", "Colima Desk will quit and reopen as 0.3.2", with Later and
       Install and Relaunch (filled, Return); Later closes the window and keeps the update for the quit (installed when Colima Desk
       quits while the download switch is on, updates-S09) and the menu bar's item (S22)
     And Install and Relaunch starts the installer, the window reads "Installing…" with a spinner, and the app quits; when the installer
       cannot start the window shows the error (S20) and the app keeps running
     And on a .deb or .rpm copy the same words stand: "Install Update", then "Installing…" while the system installs; the line under
-      "Ready to Install" adds "Your system will ask for your password to install it." (`UpdateStatus::needs_admin`, set by the package
-      engine of job u2; false until then)
+      "Ready to Install" adds "Your system will ask for your password to install it." (`UpdateStatus::needs_admin`: true when the copy
+      is a .deb or .rpm and is not root, so `pkexec` will ask; false for root, the AppImage and the Mac app)
 
   Scenario: updates-S20 Checking, up to date, error, off
     When the person chooses Check for Updates…
@@ -281,6 +288,20 @@ Feature: Updates
       relaunched by an update starts as usual
     And in any other copy (cargo run, the tests, a .deb or .rpm, the AppImage run before it is installed) it finds nothing to do and the
       app starts exactly as without it
+    And the hook is given the settings folder, to read the "Download updates automatically" switch before the window toolkit starts (S32)
+
+  Scenario: updates-S32 A downloaded update waits for the person unless installs are automatic
+    Given a Velopack copy with an update downloaded in an earlier run (Later, Remind Me Later, Esc or the close button of the Ready to
+      Install screen, or a quit)
+    When the app starts
+    Then with "Download updates automatically" on, the start hook applies the waiting package and the app restarts as the new version
+      (Sparkle's rule: it installs on quit when automatic installs are on)
+    And with it off, the hook applies nothing: the app starts as the old version and the update shows as Ready to Install, and nothing
+      is installed until the person presses Install and Relaunch (Sparkle asks before it installs an update the person did not
+      accept for automatic installs)
+    And the reason is the person's choice: Remind Me Later and Later must mean "not now", and an update the person put off must not
+      come back as a surprise new version at the next start (Velopack applies any waiting package at the start by itself, so the hook
+      turns that off, `set_auto_apply_on_startup(false)`, when the switch is off; its own `Update` steps of an install still run)
 ```
 
 ## The check, step by step
