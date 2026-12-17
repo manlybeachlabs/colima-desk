@@ -30,7 +30,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.3.0-0E7C66" alt="Version 0.3.0">
+  <img src="https://img.shields.io/badge/version-0.3.1-0E7C66" alt="Version 0.3.1">
   <img src="https://img.shields.io/badge/macOS-26%2B-blue" alt="macOS 26 or later">
   <img src="https://img.shields.io/badge/Linux-Ubuntu_·_Fedora_·_AppImage-blue" alt="Linux: Ubuntu, Fedora, AppImage">
   <img src="https://img.shields.io/badge/built_with-Rust-B7410E" alt="Built with Rust">
@@ -266,8 +266,8 @@ What stays the same:
 - No account, no server, no telemetry. It still runs your own `colima`, Docker Engine and `kubectl`, and nothing else.
 - MIT, free for any use.
 
-What it means if you use 0.2: download 0.3.0 from the Releases page and move it to Applications; it replaces 0.2.3 in place (the
-built-in updater of 0.2.3 will offer the move once the Rust app updates itself, in a coming version). Your machines, containers,
+What it means if you use 0.2: download the newest 0.3 from the Releases page and move it to Applications; it replaces 0.2.3 in place
+(see [Updates](#updates)). Your machines, containers,
 images and volumes live in Colima and Docker, so they stay exactly as they are. Choices in Settings start from their defaults, so
 look them over once.
 
@@ -377,28 +377,28 @@ Coming from Colima Desk 0.2 (the earlier Swift app)? Download 0.3 once from the 
 
 ### Linux
 
-Colima Desk 0.3.0 ships three packages for x86_64, built on Ubuntu 22.04 so they install on that release and anything newer. Download
+Colima Desk 0.3.1 ships three packages for x86_64, built on Ubuntu 22.04 so they install on that release and anything newer. Download
 the one for your system from [Releases](https://github.com/manlybeachlabs/colima-desk/releases/latest), check it against `SHA256SUMS`,
 and install it.
 
 **Ubuntu 22.04 or later, Debian 12 or later** (.deb):
 
 ```bash
-curl -LO https://github.com/manlybeachlabs/colima-desk/releases/download/v0.3.0/colima-desk_0.3.0_amd64.deb
-sudo apt install ./colima-desk_0.3.0_amd64.deb
+curl -LO https://github.com/manlybeachlabs/colima-desk/releases/download/v0.3.1/colima-desk_0.3.1_amd64.deb
+sudo apt install ./colima-desk_0.3.1_amd64.deb
 ```
 
 **Fedora 38 or later, and other rpm systems** (.rpm):
 
 ```bash
-curl -LO https://github.com/manlybeachlabs/colima-desk/releases/download/v0.3.0/colima-desk-0.3.0-1.x86_64.rpm
-sudo dnf install ./colima-desk-0.3.0-1.x86_64.rpm
+curl -LO https://github.com/manlybeachlabs/colima-desk/releases/download/v0.3.1/colima-desk-0.3.1-1.x86_64.rpm
+sudo dnf install ./colima-desk-0.3.1-1.x86_64.rpm
 ```
 
 **Any other distribution** (AppImage, no install needed):
 
 ```bash
-chmod +x Colima-Desk-0.3.0-x86_64.AppImage && ./Colima-Desk-0.3.0-x86_64.AppImage
+chmod +x Colima-Desk-0.3.1-x86_64.AppImage && ./Colima-Desk-0.3.1-x86_64.AppImage
 ```
 
 To check a download: `sha256sum -c SHA256SUMS --ignore-missing` in the folder that holds both.
@@ -412,15 +412,23 @@ extension); without one, closing the window asks before it quits. To use the sys
 
 ## Updates
 
-- **From 0.2.3 (the Swift app on the Mac):** download 0.3.0 from the
+Colima Desk 0.3.1 and later update themselves, with a Software Update window like the Mac's Sparkle one: what is new, **Install
+Update**, **Remind Me Later** or **Skip This Version**. It checks once a day (and at launch when the last check is older), and
+**Check for Updates…** in the app menu and the menu bar or tray checks now. In Settings, **Check for updates automatically** and
+**Download updates automatically** (installed when Colima Desk quits) are on by default; turn either off.
+
+- **The Mac app and the AppImage** download the new version in the background and replace themselves in place.
+- **The .deb and .rpm** download the new package and install it through `apt` or `dnf`; your system asks for your password
+  (`pkexec`), as for any package.
+- **Every update is signed.** The list of versions is signed with the same Ed25519 key that signed the updates of 0.2, and the app
+  checks that signature and each package's size and SHA-256 before anything is installed; a package that does not match is deleted.
+- **From 0.3.0:** 0.3.0 cannot update itself. Download 0.3.1 once from the
+  [Releases page](https://github.com/manlybeachlabs/colima-desk/releases/latest) (on Linux, install the newer file the same way:
+  `sudo apt install ./…deb`, `sudo dnf install ./…rpm`, or the new AppImage); from then on updates come by themselves.
+- **From 0.2.3 (the Swift app on the Mac):** download the newest 0.3 from the
   [Releases page](https://github.com/manlybeachlabs/colima-desk/releases/latest) and move it to Applications over the old app. The
-  0.2.3 updater offers the move only once the Rust app can update itself, so nobody is moved to a version that cannot take the next
-  update. Your machines, containers, images and volumes stay as they are.
-- **0.3.0 itself:** this release does not update itself yet. Download newer versions from the
-  [Releases page](https://github.com/manlybeachlabs/colima-desk/releases/latest); automatic updates return in a coming version.
-  **Check for Updates…** says where new versions are.
-- **Linux .deb and .rpm:** install the newer file the same way (`sudo apt install ./…deb` or `sudo dnf install ./…rpm`); your package
-  manager replaces the old version and keeps your settings.
+  0.2.3 updater will offer the move itself once 0.3 has proven its own updates, so nobody is moved to a version that cannot take the
+  next one. Your machines, containers, images and volumes stay as they are.
 
 ## Privacy
 
@@ -434,7 +442,11 @@ extension); without one, closing the window asks before it quits. To use the sys
     `github.com/lima-vm/lima/releases/latest` to see whether you are online and which version is current; when you press Install,
     the downloads of Colima, Lima and the docker command line from their GitHub and `download.docker.com` release pages.
 
-  Version 0.3.0 makes no update check. Image pulls are made by your Docker Engine, not by the app. No system profile is sent.
+  - the update check (on by default, once a day): a request for the signed list of versions on this project's GitHub Releases
+    (`github.com/manlybeachlabs/colima-desk/releases/latest/download/…`), naming the app as `ColimaDesk/<version>`, and the download
+    of the new version when there is one. Turn it off in Settings.
+
+  Image pulls are made by your Docker Engine, not by the app. No system profile is sent.
 - **What it writes:** its settings, saved connections (`connections.json`, never a password or key), the update settings and a list of
   actions on remote hosts (`activity.jsonl`, the newest 1000) in `~/.config/colima-desk` (or `$XDG_CONFIG_HOME/colima-desk`); its log
   ([below](#logs-and-bug-reports)); docker's current context in `~/.docker/config.json` when you choose **Use for docker commands**; on
