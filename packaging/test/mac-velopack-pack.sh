@@ -1,7 +1,7 @@
 #!/bin/bash
 # Packs the Mac app with Velopack twice (0.3.1-test.1, then 0.3.1-test.2 with --previous) and checks what an update needs from the package:
 # UpdateMac in the app, signed like the app (hardened runtime) and runnable; sq.version with the package id and the version; the feed
-# releases.stable.json with the full package of test.2 (file, SHA256, size) and its delta; the disk image holds the same app; and the test.1
+# releases.osx-stable.json with the full package of test.2 (file, SHA256, size) and its delta; the disk image holds the same app; and the test.1
 # app starts (--backend fake, private HOME, closed after 10 s). It uses an ad hoc signature: no identity, no key, no network feed, and
 # it never touches the person's Docker, Colima or Kubernetes. It proves the PACKAGE, not an update (that needs the app's start hook).
 #   packaging/test/mac-velopack-pack.sh [--binary PATH] [--work DIR] [--keep]
@@ -55,13 +55,13 @@ P1="$WORK/out1/velopack"; P2="$WORK/out2/velopack"
 
 # --- 2. the outputs and the feed ---------------------------------------------------------------------------------------------------------------
 echo "== outputs"
-for f in "Colima-Desk-$V1.dmg" "$ID-$V1-stable-full.nupkg" "releases.stable.json" "$ID-stable-Portable.zip"; do check "$P1/$f exists" test -s "$P1/$f"; done
-for f in "Colima-Desk-$V2.dmg" "$ID-$V2-stable-full.nupkg" "$ID-$V2-stable-delta.nupkg" "releases.stable.json" "$ID-stable-Portable.zip"; do check "$P2/$f exists" test -s "$P2/$f"; done
-check "assets.stable.json exists" test -s "$P2/assets.stable.json"
+for f in "Colima-Desk-$V1.dmg" "$ID-$V1-osx-stable-full.nupkg" "releases.osx-stable.json" "$ID-osx-stable-Portable.zip"; do check "$P1/$f exists" test -s "$P1/$f"; done
+for f in "Colima-Desk-$V2.dmg" "$ID-$V2-osx-stable-full.nupkg" "$ID-$V2-osx-stable-delta.nupkg" "releases.osx-stable.json" "$ID-osx-stable-Portable.zip"; do check "$P2/$f exists" test -s "$P2/$f"; done
+check "assets.osx-stable.json exists" test -s "$P2/assets.osx-stable.json"
 FEED_CHECK="$(python3 -I - "$P2" "$ID" "$V1" "$V2" <<'PY'
 import hashlib, json, os, sys
 d, pid, v1, v2 = sys.argv[1:5]
-feed = json.load(open(os.path.join(d, "releases.stable.json"), encoding="utf-8-sig"))
+feed = json.load(open(os.path.join(d, "releases.osx-stable.json"), encoding="utf-8-sig"))
 assets = feed["Assets"]
 def find(version, kind):
     return [a for a in assets if a["Version"] == version and a["Type"] == kind and a["PackageId"] == pid]
@@ -90,7 +90,7 @@ echo "$FEED_CHECK"; fails=$((fails + $(grep -c '^FAIL' <<<"$FEED_CHECK" || true)
 
 # --- 3. the app that vpk made (the Portable zip's app) ------------------------------------------------------------------------------------------
 echo "== the app from vpk ($V1)"
-mkdir -p "$WORK/app1"; ditto -x -k "$P1/$ID-stable-Portable.zip" "$WORK/app1"
+mkdir -p "$WORK/app1"; ditto -x -k "$P1/$ID-osx-stable-Portable.zip" "$WORK/app1"
 APP="$WORK/app1/Colima Desk.app"; MACOS="$APP/Contents/MacOS"
 check "UpdateMac is in Contents/MacOS and executable" test -x "$MACOS/UpdateMac"
 check "the app's own executable is ColimaDesk" test -x "$MACOS/ColimaDesk"
@@ -98,7 +98,7 @@ check "sq.version is in Contents/MacOS" test -s "$MACOS/sq.version"
 SQ="$(cat "$MACOS/sq.version" 2>/dev/null || true)"
 grep -q "<id>$ID</id>" <<<"$SQ" && ok "sq.version holds the package id $ID" || fail "sq.version has no <id>$ID</id>"
 grep -q "<version>$V1</version>" <<<"$SQ" && ok "sq.version holds the version $V1" || fail "sq.version has no <version>$V1</version>"
-grep -q "<channel>stable</channel>" <<<"$SQ" && ok "sq.version holds the channel stable" || fail "sq.version has no stable channel"
+grep -q "<channel>osx-stable</channel>" <<<"$SQ" && ok "sq.version holds the channel osx-stable" || fail "sq.version has no osx-stable channel"
 grep -q "<mainExe>Contents/MacOS/ColimaDesk</mainExe>" <<<"$SQ" && ok "sq.version names the main executable" || fail "sq.version has the wrong mainExe"
 UM_VERSION="$("$MACOS/UpdateMac" --version 2>&1 || true)"
 EXPECT_VPK="$(sed -n '/^name = "velopack"$/{n;s/^version = "\(.*\)"$/\1/p;q;}' Cargo.lock)"

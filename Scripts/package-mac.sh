@@ -13,7 +13,7 @@
 #                                                   # and sq.version (it can then update itself), and <out>/velopack holds the disk image
 #                                                   # Colima-Desk-<version>.dmg (made from that app), the full .nupkg, releases.<channel>.json (the
 #                                                   # feed), assets.<channel>.json, RELEASES-<channel>, the Portable zip and the Setup .pkg.
-#       --channel NAME           the Velopack channel (default stable); the feed file is releases.NAME.json
+#       --channel NAME           the Velopack channel (default osx-stable; osx-beta): the feed file is releases.NAME.json
 #       --previous DIR           a folder of an older --velopack output (its full .nupkg and feed): vpk makes delta packages against it
 #       --sign-identity NAME     sign with this Developer ID Application identity (vpk --signAppIdentity: the app and UpdateMac, hardened
 #                                runtime, secure timestamp, no entitlements); default is an ad hoc signature (still hardened runtime)
@@ -33,7 +33,7 @@ APP_ID="cx.castle.colima-desk.app"
 VERSION="$(tr -d '[:space:]' < VERSION)"
 OUT="$ROOT/dist/mac"
 BINARY=""
-VELOPACK=0; CHANNEL="stable"; PREVIOUS=""; SIGN_IDENTITY=""; INSTALL_IDENTITY=""; NOTARY_PROFILE=""; KEYCHAIN=""; MAKE_PKG=1
+VELOPACK=0; CHANNEL="osx-stable"; PREVIOUS=""; SIGN_IDENTITY=""; INSTALL_IDENTITY=""; NOTARY_PROFILE=""; KEYCHAIN=""; MAKE_PKG=1
 die() { echo "package-mac: $*" >&2; exit 1; }
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -55,9 +55,9 @@ done
 [[ "$(uname -s)" == "Darwin" ]] || die "this script runs on a Mac"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || die "the version is not semver (1.2.3 or 1.2.3-beta.1): $VERSION"
 # The Mac wants numbers and dots in CFBundleShortVersionString; the whole version (with its beta) goes in DeskVersion for About and the updater.
-[[ "$CHANNEL" =~ ^[A-Za-z0-9]+$ ]] || die "the channel is letters and digits only: $CHANNEL"
+[[ "$CHANNEL" =~ ^osx-[a-z0-9]+$ ]] || die "the Mac channel is osx-<name> (osx-stable, osx-beta): $CHANNEL"
 if [[ $VELOPACK == 0 ]]; then
-  [[ -z "$SIGN_IDENTITY$INSTALL_IDENTITY$NOTARY_PROFILE$KEYCHAIN$PREVIOUS" && "$CHANNEL" == stable && $MAKE_PKG == 1 ]] || die "--channel, --previous, --sign-identity, --install-identity, --notary-profile, --keychain and --no-pkg go with --velopack"
+  [[ -z "$SIGN_IDENTITY$INSTALL_IDENTITY$NOTARY_PROFILE$KEYCHAIN$PREVIOUS" && "$CHANNEL" == osx-stable && $MAKE_PKG == 1 ]] || die "--channel, --previous, --sign-identity, --install-identity, --notary-profile, --keychain and --no-pkg go with --velopack"
 fi
 [[ -z "$NOTARY_PROFILE" || -n "$SIGN_IDENTITY" ]] || die "--notary-profile needs --sign-identity (Apple notarizes only a Developer ID signature)"
 [[ -z "$INSTALL_IDENTITY" || -n "$SIGN_IDENTITY" ]] || die "--install-identity goes with --sign-identity"
