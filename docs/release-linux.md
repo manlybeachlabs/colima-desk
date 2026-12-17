@@ -42,7 +42,7 @@ It never publishes. The owner publishes the draft in GitHub when he decides.
 
 To release: set `VERSION`, merge, then `git tag v<version> && git push origin v<version>`.
 
-## How each package updates (spec-updates.md, updates-S17 to S23)
+## How each package updates (spec-updates.md, updates-S25 to S31)
 
 | package | engine | feed next to the release assets |
 |---|---|---|
@@ -57,7 +57,7 @@ feeds with the update key: `Scripts/sign-feed.py --seed-file <key file> dist/lin
 
 End-to-end proofs on a local feed (no public network), rerunnable: `packaging/test/update-appimage.sh`, `update-deb.sh`, `update-rpm.sh`
 (each builds `0.3.1-test.1` and `0.3.1-test.2` when they are not built yet, makes a test key, signs a feed folder, and drives the
-program's own `--update-selftest check|install`). Cases `CASE-UPDR-28` to `CASE-UPDR-30` in [test-cases-updates.md](test-cases-updates.md).
+program's own `--update-selftest check|install`). Cases `CASE-UPDR-39` to `CASE-UPDR-41` in [test-cases-updates.md](test-cases-updates.md).
 
 ## Known limits
 

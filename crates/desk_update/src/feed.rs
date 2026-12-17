@@ -385,7 +385,7 @@ mod tests {
     }
 
     #[test]
-    fn case_updr_22_test_key_only_for_a_local_feed() {
+    fn case_updr_33_test_key_only_for_a_local_feed() {
         let release = FeedKey::release();
         let test = FeedKey::of_seed(&[5u8; 32]);
         let text = test.to_base64();

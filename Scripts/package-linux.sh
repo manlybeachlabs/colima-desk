@@ -157,7 +157,7 @@ if want appimage; then
   fi
 fi
 
-# The update list of the .deb and .rpm copies (D-058, updates-S17): the version, the notes, and each package with its size and SHA-256.
+# The update list of the .deb and .rpm copies (D-058, updates-S25): the version, the notes, and each package with its size and SHA-256.
 # Unsigned here; the release job signs it with Scripts/sign-feed.py (linux-packages.<channel>.json.sig).
 if want deb || want rpm; then
   DEB_FILE=""; RPM_FILE=""

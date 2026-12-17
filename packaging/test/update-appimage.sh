@@ -1,5 +1,5 @@
 #!/bin/bash
-# The AppImage updates itself, for real, on a local feed (updates-S06, S07, S12, S23): build 0.3.1-test.1 and 0.3.1-test.2, install test.1 in
+# The AppImage updates itself, for real, on a local feed (updates-S06, S07, S12, S31): build 0.3.1-test.1 and 0.3.1-test.2, install test.1 in
 # a private HOME, point it at a feed folder that has test.2 (signed with a key made here), and drive Check for Updates… and Install Update
 # through the program itself (`colima_desk --update-selftest check|install`); the relaunched process reports 0.3.1-test.2. A feed signed with
 # another key and a package changed by one byte are refused, and test.1 keeps running.
@@ -83,7 +83,7 @@ OUT3="$(app "$FEEDS/good" --update-selftest check)"; CODE3=$?; echo "$OUT3 (exit
 upd_assert "check: exit 0, test.2 available and downloaded (ready), with its notes" test $CODE3 -eq 0 -a "$(echo "$OUT3" | field available)" = "0.3.1-test.2" -a "$(echo "$OUT3" | field state)" = "ready" -a "$(echo "$OUT3" | field notes | grep -c 'Test build 2')" -ge 1
 upd_assert "check: the package is in /var/tmp/velopack/$TEST_PACK_ID/packages" test "$(ls "/var/tmp/velopack/$TEST_PACK_ID/packages" | grep -c 'test.2.*full.nupkg')" -ge 1
 
-echo; echo "=== 4. the start hook: a downloaded package that waits is applied when the app starts (updates-S23)"
+echo; echo "=== 4. the start hook: a downloaded package that waits is applied when the app starts (updates-S31)"
 # Velopack's start hook (desk_update::start_hook, the first thing main does) finds the package of step 3, quits, applies it and starts the new
 # version again with the same arguments: so this `status` run is replaced by a `status` run of test.2, which inherits stdout.
 OUT4="$(app "$FEEDS/good" --update-selftest status)"; CODE4=$?; echo "$OUT4 (exit $CODE4)"

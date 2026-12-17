@@ -1,5 +1,5 @@
 #!/bin/bash
-# A .deb or .rpm copy updates itself through its package manager, for real, on a local feed (updates-S17 to S20): build 0.3.1-test.1 and
+# A .deb or .rpm copy updates itself through its package manager, for real, on a local feed (updates-S25 to S28): build 0.3.1-test.1 and
 # 0.3.1-test.2, then in a throw-away container (docker run --rm, a public base image, root so there is no pkexec prompt) install test.1, run the
 # program's own Check for Updates… and Install Update (`colima-desk --update-selftest check|install`) against a mounted feed folder with the signed
 # package list of test.2, and read the package database. A feed signed with another key and a package changed by one byte are refused.

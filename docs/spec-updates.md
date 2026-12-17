@@ -6,7 +6,7 @@ request, release notes, "Install Update", two switches in Settings); what change
 | | Swift app 0.2.x (frozen, no new features) | Rust app 0.3 |
 |---|---|---|
 | updater | Sparkle 2.10.1 (`Sources/ColimaDesk/Updates.swift`) | Velopack (`velopack` crate 1.3.39, MIT), wrapped by the crate `desk_update` |
-| systems | the Mac | the Mac `.app` and the Linux AppImage (Velopack); `.deb` and `.rpm` through a signed package list and the system's own admin prompt (updates-S17 to S21) |
+| systems | the Mac | the Mac `.app` and the Linux AppImage (Velopack); `.deb` and `.rpm` through a signed package list and the system's own admin prompt (updates-S25 to S29) |
 | feed | `appcast.xml` (EdDSA signed) | `releases.<os>-<channel>.json` next to the packages, signed with Ed25519 (updates-S12) |
 | package | disk image | Velopack `.nupkg` (full, and delta when the old package is on disk) |
 | channels | one | `stable` and `beta` |
@@ -34,7 +34,7 @@ second half (updates-S09 and later) is new. The Swift app keeps the Sparkle fact
 | channel | `stable` (default) or `beta` (`Channel`, what Settings shows); the Velopack channel a copy reads is `<os>-<channel>` with os `osx` on the Mac and `linux` on Linux (`Channel::velopack_name`: `osx-stable`, `osx-beta`, `linux-stable`, `linux-beta`), so the Mac and Linux feeds sit in one GitHub release without colliding (`releases.osx-stable.json`, `releases.linux-stable.json`, each with its `.sig`; `vpk pack --channel linux-stable`); the feed file of the channel is read, so a beta never reaches a stable person |
 | settings file | `updates.json` in the app's config folder (the caller of `desk_update` gives the folder; the file is written atomically): `automatic_checks` (true), `automatic_downloads` (true), `channel`, `feed_url` (none: the default), `last_checked` |
 | check interval | 86400 seconds (once a day); also once at launch when the last check is older than that |
-| signature | Ed25519 over the bytes of `releases.<os>-<channel>.json` (and of `linux-packages.<channel>.json`), in the same name plus `.sig` (base64 of the 64 raw bytes); the public key is `feed::FEED_PUBLIC_KEY_BASE64`: the owner's update key, the one the Swift app's Sparkle trusts (D-058, `GSB8J9es9X3QRr9OCa9BEwJtG26bDTz07N/aFFWQAJQ=`); `Scripts/sign-feed.py` signs and checks (updates-S22) |
+| signature | Ed25519 over the bytes of `releases.<os>-<channel>.json` (and of `linux-packages.<channel>.json`), in the same name plus `.sig` (base64 of the 64 raw bytes); the public key is `feed::FEED_PUBLIC_KEY_BASE64`: the owner's update key, the one the Swift app's Sparkle trusts (D-058, `GSB8J9es9X3QRr9OCa9BEwJtG26bDTz07N/aFFWQAJQ=`); `Scripts/sign-feed.py` signs and checks (updates-S30) |
 | package list | `linux-packages.<channel>.json` next to the release assets: `{"version", "notes", "deb": {"file", "size", "sha256"}, "rpm": {...}}`; written (unsigned) by `Scripts/package-linux.sh`, signed by `Scripts/sign-feed.py` |
 | install kind | `/usr/share/colima-desk/install-kind` (`deb` or `rpm`), written into each package by `Scripts/package-linux.sh`; the AppImage has none |
 | user agent | `ColimaDesk/<version>`; nothing else is sent (no system profile, no install id) |
@@ -72,7 +72,7 @@ Feature: Updates
     And Check for Updates… says "Updates are off" with the reason ("This copy of Colima Desk does not update itself"; "This version
       does not update itself yet: new versions are on github.com/manlybeachlabs/colima-desk/releases" for a copy with no key, the only
       copy that says it), and the Settings switches are off and dimmed with the reason
-    And a .deb or .rpm install is not one of these: it updates itself (updates-S17 to S21)
+    And a .deb or .rpm install is not one of these: it updates itself (updates-S25 to S29)
 
   Scenario: updates-S06 An older build finds, installs and relaunches as the newer one
     Given build N installed (the .app on the Mac, the AppImage on Linux) and a feed that offers N+1
@@ -111,8 +111,8 @@ Feature: Updates
     Then the app reads the package list only if the signature verifies with the public key it carries
     And a feed without a signature, with a wrong one, or an altered feed is refused (updates-S07)
     And the package checksums of the feed (SHA-256, size) are then trusted, so a package is as safe as the key
-    And a test feed (updates-S08) is checked with a test key the test passes in, never with the release key (updates-S22)
-    And the same holds for the package list of a .deb or .rpm copy (updates-S18)
+    And a test feed (updates-S08) is checked with a test key the test passes in, never with the release key (updates-S30)
+    And the same holds for the package list of a .deb or .rpm copy (updates-S26)
 
   Scenario: updates-S13 Words and errors in plain English
     Then every failure of the updater is a sentence without a trailing period and a hint: no network ("Could not reach the update
@@ -139,7 +139,7 @@ Feature: Updates
       /var/tmp/velopack/<id>/packages on Linux), the .deb/.rpm cache folder (~/.cache/colima-desk/updates, mode 0700) and the app itself (through
       Velopack, or through the package manager for a .deb or .rpm); it never reads Docker, Kubernetes or Colima state
 
-  Scenario: updates-S17 A .deb or .rpm copy is a system-package copy
+  Scenario: updates-S25 A .deb or .rpm copy is a system-package copy
     Given the package wrote /usr/share/colima-desk/install-kind with the word deb or rpm
     And the running program is /usr/bin/colima-desk (the one the package installed)
     Then the updater runs: the same daily check, the same window, the same words as a Velopack copy
@@ -147,7 +147,7 @@ Feature: Updates
       (which carries no such file) are not system-package copies
     And the engine is chosen in this order: installed by Velopack, then install-kind, else a copy that cannot update (updates-S05)
 
-  Scenario: updates-S18 The package list is signed
+  Scenario: updates-S26 The package list is signed
     Given the feed folder or address has linux-packages.<channel>.json and its .sig next to the release assets
     When the copy checks (Stable reads linux-packages.stable.json, Beta reads linux-packages.beta.json: a .deb/.rpm list has no os part)
     Then the list is read only if its signature verifies with the key (updates-S12); a missing .sig, a changed list or another key is
@@ -157,13 +157,13 @@ Feature: Updates
     And the entry for this system (deb or rpm) must be a plain file name ending .deb or .rpm: a name with a folder, a drive or a
       query is refused
 
-  Scenario: updates-S19 The package download is checked, and a damaged one deleted
+  Scenario: updates-S27 The package download is checked, and a damaged one deleted
     When the package of the new version downloads (with progress, 0 to 100) into ~/.cache/colima-desk/updates
     Then its size and SHA-256 are the ones of the signed list, or the file is deleted and the update is refused with "The downloaded
       update is damaged" (updates-S07)
     And the signed list is kept beside the file, so a later step can check both again
 
-  Scenario: updates-S20 Install Update runs the package manager with the desktop's admin prompt
+  Scenario: updates-S28 Install Update runs the package manager with the desktop's admin prompt
     Given a downloaded package of the list
     When the person presses Install Update
     Then the list, its signature, and the file's size and SHA-256 are checked again; a file that changed in the cache since the
@@ -177,14 +177,14 @@ Feature: Updates
     And a copy with no pkexec (not root) says "The update could not be installed" with "Download it from the releases page"
     And a package manager that fails says "The update could not be installed" and keeps running as it was
 
-  Scenario: updates-S21 Quitting never asks for the admin password
+  Scenario: updates-S29 Quitting never asks for the admin password
     Given a .deb or .rpm copy with a downloaded update and "Download updates automatically" on
     When the person quits Colima Desk
     Then nothing is installed and no prompt appears (a prompt at quit would surprise)
     And the package stays in the cache, and the next launch finds it (its saved list still verifies and is newer than the installed
       version) and shows it as ready: "Install Update" installs it
 
-  Scenario: updates-S22 The release key, and a test key for local feeds only
+  Scenario: updates-S30 The release key, and a test key for local feeds only
     Then the key every release copy carries is the owner's update key (feed::FEED_PUBLIC_KEY_BASE64, the Sparkle key of D-058)
     And COLIMA_DESK_UPDATE_TEST_KEY=<base64 public key> replaces it only when the feed is on this computer (a folder, http://127.0.0.1,
       http://localhost): an end-to-end run signs a local feed with a key it made
@@ -193,7 +193,7 @@ Feature: Updates
     And Scripts/sign-feed.py (--seed-file <file> <feed.json>..., --check --public <key>) writes and checks the .sig of releases.<os>-<channel>.json
       and linux-packages.<channel>.json in the format of feed::sign_feed; it never prints the key
 
-  Scenario: updates-S23 Velopack's start hook runs first
+  Scenario: updates-S31 Velopack's start hook runs first
     Then main calls Velopack's start hook before anything else, before the window toolkit starts: in a copy that Velopack installed it
       finishes an install or update step (a downloaded package waiting is applied and the app restarts as the new version) and the app
       relaunched by an update starts as usual
@@ -227,7 +227,7 @@ The Swift app's `SUFeedURL` is `https://colima-desk.github.io/updates/appcast.xm
 `desk_update::handover` writes this item (`SparkleItem::to_xml`) and checks an `appcast.xml` for it (`check_appcast`), so the release
 job and its test use one source. The bundle id of the Rust Mac app is the Swift app's, so Sparkle replaces the app in place.
 
-## The .deb and .rpm path, step by step (updates-S17 to S21)
+## The .deb and .rpm path, step by step (updates-S25 to S29)
 
 1. `velopack_factory` picks the engine: Velopack's own locator finds the install (the AppImage, the Mac `.app`); else `SystemInstall`
    reads `install-kind` and checks that the running program is `/usr/bin/colima-desk`; else `NotInstalled`.

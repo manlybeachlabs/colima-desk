@@ -33,7 +33,7 @@ fn text(out: &Output) -> String {
 }
 
 #[test]
-fn case_updr_27_the_sign_feed_script_and_the_app_agree() {
+fn case_updr_38_the_sign_feed_script_and_the_app_agree() {
     let mut engines = vec!["pure", "auto"];
     let probe = run(&[
         "--engine",
@@ -126,7 +126,7 @@ fn case_updr_27_the_sign_feed_script_and_the_app_agree() {
 }
 
 #[test]
-fn case_updr_27_a_64_byte_key_file_is_seed_then_public_key() {
+fn case_updr_38_a_64_byte_key_file_is_seed_then_public_key() {
     let dir = tempfile::tempdir().unwrap();
     let key = FeedKey::of_seed(&SEED);
     let public: [u8; 32] = STANDARD

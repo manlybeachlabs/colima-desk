@@ -1,4 +1,4 @@
-//! The engine of a `.deb` or `.rpm` copy (D-058, updates-S17 to S21): the same check, window and words as the Velopack copies, with the
+//! The engine of a `.deb` or `.rpm` copy (D-058, updates-S25 to S29): the same check, window and words as the Velopack copies, with the
 //! package manager as the applier.
 //!
 //! - check: read `linux-packages.<channel>.json` and its `.sig` (signed like the Velopack feed, updates-S12); a version newer than the
@@ -653,7 +653,7 @@ mod tests {
     }
 
     #[test]
-    fn case_updr_23_the_signed_package_list_is_checked() {
+    fn case_updr_34_the_signed_package_list_is_checked() {
         let rig = rig(InstallOutcome::Installed);
         // newer: available, with the notes
         let backend = rig.backend(PackageKind::Deb, "0.3.1");
@@ -727,7 +727,7 @@ mod tests {
     }
 
     #[test]
-    fn case_updr_23_a_list_entry_cannot_leave_the_folder() {
+    fn case_updr_34_a_list_entry_cannot_leave_the_folder() {
         let rig = rig(InstallOutcome::Installed);
         let mut list: PackageList = serde_json::from_slice(
             &fs::read(rig.feed().join("linux-packages.stable.json")).unwrap(),
@@ -760,7 +760,7 @@ mod tests {
     }
 
     #[test]
-    fn case_updr_24_the_package_download_is_checked_and_a_damaged_one_deleted() {
+    fn case_updr_35_the_package_download_is_checked_and_a_damaged_one_deleted() {
         let rig = rig(InstallOutcome::Installed);
         let backend = rig.backend(PackageKind::Deb, "0.3.1");
         let release = backend.check(Channel::Stable).unwrap().unwrap();
@@ -821,7 +821,7 @@ mod tests {
     }
 
     #[test]
-    fn case_updr_25_apply_installs_checks_again_and_relaunches() {
+    fn case_updr_36_apply_installs_checks_again_and_relaunches() {
         let rig = rig(InstallOutcome::Installed);
         let backend = rig.backend(PackageKind::Deb, "0.3.1");
         let release = backend.check(Channel::Stable).unwrap().unwrap();
@@ -847,7 +847,7 @@ mod tests {
     }
 
     #[test]
-    fn case_updr_25_a_cancelled_prompt_keeps_everything_and_can_be_tried_again() {
+    fn case_updr_36_a_cancelled_prompt_keeps_everything_and_can_be_tried_again() {
         let rig = rig(InstallOutcome::Declined);
         let backend = rig.backend(PackageKind::Rpm, "0.3.1");
         let release = backend.check(Channel::Stable).unwrap().unwrap();
@@ -886,7 +886,7 @@ mod tests {
     }
 
     #[test]
-    fn case_updr_25_a_package_swapped_in_the_cache_is_not_installed() {
+    fn case_updr_36_a_package_swapped_in_the_cache_is_not_installed() {
         let rig = rig(InstallOutcome::Installed);
         let backend = rig.backend(PackageKind::Deb, "0.3.1");
         let release = backend.check(Channel::Stable).unwrap().unwrap();
@@ -911,7 +911,7 @@ mod tests {
     }
 
     #[test]
-    fn case_updr_26_which_copy_is_a_system_package() {
+    fn case_updr_37_which_copy_is_a_system_package() {
         let dir = tempfile::tempdir().unwrap();
         let exe = dir.path().join("colima-desk");
         fs::write(&exe, "").unwrap();
