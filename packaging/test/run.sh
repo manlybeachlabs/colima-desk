@@ -9,10 +9,11 @@ cd "$(dirname "$0")/../.."
 DIST="$(cd "${1:-dist/linux}" && pwd)"
 OUT="${2:-tmp/package-test}"; mkdir -p "$OUT"; OUT="$(cd "$OUT" && pwd)"
 HERE="$PWD/packaging/test"
+# A container that has not ended in 20 minutes (a stalled package mirror) is stopped and the package fails.
 # Every container is a throw-away one (--rm), labelled so it is plain whose it is; it hands /out back to the user that started it.
 run() {
   echo "=== $1 in $2"
-  docker run --rm --label colima-desk-release=1 -v "$DIST:/pkgs:ro" -v "$HERE:/t:ro" -v "$OUT:/out" "$2" \
+  timeout 20m docker run --rm --label colima-desk-release=1 -v "$DIST:/pkgs:ro" -v "$HERE:/t:ro" -v "$OUT:/out" "$2" \
     bash -c 'bash /t/"$0"; rc=$?; chown -R "$1" /out 2>/dev/null; exit $rc' "$3" "$(id -u):$(id -g)" 2>&1 | tee "$OUT/$1.log" | tail -25
 }
 # The three containers run side by side (each spends most of its time downloading Xvfb and ImageMagick); each writes its own log and picture.
