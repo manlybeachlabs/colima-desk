@@ -41,12 +41,35 @@ impl Request {
     }
 }
 
+type Then = Box<dyn FnOnce(&mut Window, &mut App)>;
+
+/// How long `after_frame` waits for a frame before it runs `then` anyway.
+const FRAME_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
 /// Runs `then` after the next frame that draws (GPUI runs a next-frame callback just before that frame draws: the second one runs after).
-fn after_frame(w: &mut Window, then: impl FnOnce(&mut Window, &mut App) + 'static) {
+/// A window that draws no frame still answers, after `FRAME_WAIT`: on X11 without a compositor GPUI stops drawing a window that another
+/// window covers completely (VisibilityNotify FullyObscured), as the Connection Manager is when Return opens a larger connection window
+/// over it. Without the fallback the reply to that `key enter` never came.
+fn after_frame(w: &mut Window, cx: &mut App, then: impl FnOnce(&mut Window, &mut App) + 'static) {
+    let then: Rc<RefCell<Option<Then>>> = Rc::new(RefCell::new(Some(Box::new(then))));
+    let on_frame = then.clone();
     w.refresh();
     w.on_next_frame(move |w, _| {
-        w.on_next_frame(move |w, cx| then(w, cx));
+        w.on_next_frame(move |w, cx| {
+            if let Some(then) = on_frame.borrow_mut().take() {
+                then(w, cx);
+            }
+        });
     });
+    let handle = w.window_handle();
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(FRAME_WAIT).await;
+        let Some(then) = then.borrow_mut().take() else {
+            return;
+        };
+        let _ = handle.update(cx, |_, w, cx| then(w, cx));
+    })
+    .detach();
 }
 
 fn snapshot_json(window: u64, w: &Window) -> String {
@@ -147,14 +170,14 @@ fn type_char(w: &mut Window, cx: &mut App, c: char) {
 /// Types the characters one frame apart, as a person types: a field that follows its page state sees each key's result before the next.
 fn type_text(w: &mut Window, cx: &mut App, mut chars: Vec<char>, reply: mpsc::Sender<String>) {
     if chars.is_empty() {
-        after_frame(w, move |_, _| {
+        after_frame(w, cx, move |_, _| {
             let _ = reply.send("ok".into());
         });
         return;
     }
     let c = chars.remove(0);
     type_char(w, cx, c);
-    after_frame(w, move |w, cx| type_text(w, cx, chars, reply));
+    after_frame(w, cx, move |w, cx| type_text(w, cx, chars, reply));
 }
 
 /// The socket on one window (the demo's scenario panel).
@@ -183,12 +206,12 @@ pub fn start_following(target: &str, driven: Rc<RefCell<Option<AnyWindowHandle>>
                 Request::Snapshot(reply) => {
                     let id = w.window_handle().window_id().as_u64();
                     test_id::clear_window(id);
-                    after_frame(w, move |w, _| {
+                    after_frame(w, cx, move |w, _| {
                         let _ = reply.send(snapshot_json(id, w));
                     });
                 }
                 Request::Press(id, reply) => match press(w, cx, &id) {
-                    Ok(()) => after_frame(w, move |_, _| {
+                    Ok(()) => after_frame(w, cx, move |_, _| {
                         let _ = reply.send("ok".into());
                     }),
                     Err(e) => {
@@ -196,7 +219,7 @@ pub fn start_following(target: &str, driven: Rc<RefCell<Option<AnyWindowHandle>>
                     }
                 },
                 Request::Key(chord, reply) => match key(w, cx, &chord) {
-                    Ok(()) => after_frame(w, move |_, _| {
+                    Ok(()) => after_frame(w, cx, move |_, _| {
                         let _ = reply.send("ok".into());
                     }),
                     Err(e) => {
