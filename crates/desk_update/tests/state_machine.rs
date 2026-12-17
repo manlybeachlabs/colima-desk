@@ -139,7 +139,8 @@ fn case_updr_18_who_updates_itself() {
             dir.path(),
             Arc::new(Mutex::new(NOW)),
             true,
-            FeedKey::release(),
+            // the key before the release setup: 32 zero bytes (the real key is in `feed::FEED_PUBLIC_KEY_BASE64`)
+            FeedKey::from_base64("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=").unwrap(),
         ),
         factory(built.clone()),
     );

@@ -12,9 +12,14 @@ use serde::{Deserialize, Serialize};
 pub const DEFAULT_FEED_URL: &str =
     "https://github.com/manlybeachlabs/colima-desk/releases/latest/download";
 
-/// The public half of the feed key (base64 of 32 bytes). Until the owner's release setup makes the key it is 32 zero bytes, which no
-/// signature matches: a build that still carries it does not update itself (updates-S05).
-pub const FEED_PUBLIC_KEY_BASE64: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+/// The public half of the feed key (base64 of 32 bytes): the owner's existing update key, the one the Swift app's Sparkle trusts (D-058,
+/// "Colima Desk update key"). Its private half is in the release vault and never in this repository. A build that carried 32 zero bytes
+/// instead (the placeholder, [`FeedKey::is_placeholder`]) would not update itself (updates-S05).
+pub const FEED_PUBLIC_KEY_BASE64: &str = "GSB8J9es9X3QRr9OCa9BEwJtG26bDTz07N/aFFWQAJQ=";
+
+/// The environment variable of an end-to-end run: the base64 public key a local feed is signed with (updates-S12). It is honoured only
+/// for a feed on this computer ([`effective_key`]).
+pub const TEST_KEY_ENV: &str = "COLIMA_DESK_UPDATE_TEST_KEY";
 
 /// The update channel (updates-S10).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -47,6 +52,11 @@ impl Channel {
     /// `releases.stable.json`
     pub fn feed_file(self) -> String {
         format!("releases.{}.json", self.as_str())
+    }
+
+    /// `linux-packages.stable.json`: the list of the `.deb` and `.rpm` of the channel (`system_package`).
+    pub fn packages_file(self) -> String {
+        format!("linux-packages.{}.json", self.as_str())
     }
 
     pub fn parse(word: &str) -> Option<Channel> {
@@ -210,6 +220,22 @@ impl FeedKey {
     }
 }
 
+/// The key a feed is checked with. The release key, always, except that an end-to-end run may name a test key (`TEST_KEY_ENV`, the text
+/// of the variable) for a feed on this computer: a public feed is never checked with a test key, so setting the variable on a real
+/// install changes nothing there (updates-S12). A test key that is not 32 bytes of base64 is ignored.
+pub fn effective_key(
+    location: &FeedLocation,
+    release_key: Option<&FeedKey>,
+    test_key_text: Option<&str>,
+) -> Option<FeedKey> {
+    if location.is_local() {
+        if let Some(key) = test_key_text.and_then(|t| FeedKey::from_base64(t).ok()) {
+            return Some(key);
+        }
+    }
+    release_key.cloned()
+}
+
 /// Sign `feed_bytes` with the private seed (the release job; `examples/feed_sign.rs`). Returns the text of the `.sig` file.
 pub fn sign_feed(seed: &[u8; 32], feed_bytes: &[u8]) -> String {
     let signature = SigningKey::from_bytes(seed).sign(feed_bytes);
@@ -277,6 +303,8 @@ mod tests {
         assert_eq!(Channel::default(), Channel::Stable);
         assert_eq!(Channel::Stable.feed_file(), "releases.stable.json");
         assert_eq!(Channel::Beta.feed_file(), "releases.beta.json");
+        assert_eq!(Channel::Stable.packages_file(), "linux-packages.stable.json");
+        assert_eq!(Channel::Beta.packages_file(), "linux-packages.beta.json");
         assert_eq!(Channel::Beta.label(), "Beta");
         assert_eq!(Channel::parse(" Beta "), Some(Channel::Beta));
         assert_eq!(Channel::parse("nightly"), None);
@@ -309,10 +337,58 @@ mod tests {
         assert_eq!(key.verify(feed, "AAAA"), Err(SignatureError::Malformed));
         assert_eq!(key.verify(feed, ""), Err(SignatureError::Malformed));
         // the placeholder carried by a build before the release setup matches nothing
-        let placeholder = FeedKey::release();
+        let placeholder = FeedKey::from_base64("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=").unwrap();
         assert!(placeholder.is_placeholder());
         assert_ne!(placeholder.verify(feed, &good), Ok(()));
         assert!(FeedKey::from_base64("AAAA").is_err());
+        // the key this build carries is the owner's update key, a real one
+        assert!(!FeedKey::release().is_placeholder());
+        assert_eq!(
+            FEED_PUBLIC_KEY_BASE64,
+            "GSB8J9es9X3QRr9OCa9BEwJtG26bDTz07N/aFFWQAJQ="
+        );
+        assert_ne!(FeedKey::release().verify(feed, &good), Ok(()));
         assert_eq!(FeedKey::from_base64(&key.to_base64()), Ok(key));
+    }
+
+    #[test]
+    fn case_updr_22_test_key_only_for_a_local_feed() {
+        let release = FeedKey::release();
+        let test = FeedKey::of_seed(&[5u8; 32]);
+        let text = test.to_base64();
+        let local_dir = FeedLocation::parse("/tmp/feed").unwrap();
+        let local_http = FeedLocation::parse("http://127.0.0.1:8123").unwrap();
+        let localhost = FeedLocation::parse("http://localhost:8123/x").unwrap();
+        let public = FeedLocation::default_feed();
+        let other_https = FeedLocation::parse("https://example.org/feed").unwrap();
+        // a local feed takes the test key
+        for local in [&local_dir, &local_http, &localhost] {
+            assert!(local.is_local());
+            assert_eq!(effective_key(local, Some(&release), Some(&text)), Some(test.clone()));
+        }
+        // a public feed always takes the release key, whatever the variable says
+        for remote in [&public, &other_https] {
+            assert!(!remote.is_local());
+            assert_eq!(
+                effective_key(remote, Some(&release), Some(&text)),
+                Some(release.clone())
+            );
+        }
+        // no variable, or a variable that is not a key: the release key, also on a local feed
+        assert_eq!(effective_key(&local_dir, Some(&release), None), Some(release.clone()));
+        assert_eq!(
+            effective_key(&local_dir, Some(&release), Some("not a key")),
+            Some(release.clone())
+        );
+        assert_eq!(
+            effective_key(&local_dir, Some(&release), Some("AAAA")),
+            Some(release.clone())
+        );
+        // a feed signed with the test key verifies with it and not with the release key
+        let feed = br#"{"Assets":[]}"#;
+        let sig = sign_feed(&[5u8; 32], feed);
+        let used = effective_key(&local_dir, Some(&release), Some(&text)).unwrap();
+        assert_eq!(used.verify(feed, &sig), Ok(()));
+        assert_ne!(release.verify(feed, &sig), Ok(()));
     }
 }
