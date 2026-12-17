@@ -4,6 +4,14 @@
 use colima_desk::{args, root};
 
 fn main() {
+    // Velopack's start hook, before anything else (the window toolkit included): in a copy that Velopack installed it finishes an install
+    // or applies a downloaded update; in any other copy it does nothing and the app starts as usual.
+    desk_update::start_hook();
+    // `--update-selftest <step>`: the update path of this program driven from a shell, local feeds only (end-to-end proofs).
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(step) = colima_desk::update_selftest::requested(&argv) {
+        std::process::exit(colima_desk::update_selftest::run(&step));
+    }
     let args = match args::parse(std::env::args().skip(1)) {
         Ok(Some(a)) => a,
         Ok(None) => {

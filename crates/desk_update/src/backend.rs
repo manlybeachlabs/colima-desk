@@ -11,7 +11,7 @@ use velopack::{
     Error, UpdateCheck, UpdateInfo, UpdateManager, UpdateOptions, VelopackAsset, VelopackAssetFeed,
 };
 
-use crate::error::UpdateError;
+use crate::error::{UpdateError, UpdateErrorCode};
 use crate::feed::Channel;
 use crate::source::{
     SignedFeedSource, MARK_BAD_ENTRY, MARK_BAD_SIGNATURE, MARK_FEED_MISSING, MARK_UNSIGNED,
@@ -53,6 +53,10 @@ pub enum BackendFailure {
     Damaged,
     DiskFull,
     ApplyFailed(String),
+    /// The person cancelled the admin password prompt of a `.deb`/`.rpm` install: nothing was installed, the app keeps running.
+    Declined,
+    /// A `.deb`/`.rpm` install needs `pkexec` and this computer has none.
+    NoPkexec,
     Other(String),
 }
 
@@ -68,6 +72,18 @@ impl BackendFailure {
             BackendFailure::Damaged => UpdateError::damaged(),
             BackendFailure::DiskFull => UpdateError::disk_full(),
             BackendFailure::ApplyFailed(_) => UpdateError::apply_failed(),
+            BackendFailure::Declined => UpdateError::new(
+                UpdateErrorCode::CommandFailed,
+                "The update was not installed",
+            )
+            .with_recovery(
+                "Colima Desk keeps running as it was. Press Install Update to try again",
+            ),
+            BackendFailure::NoPkexec => UpdateError::new(
+                UpdateErrorCode::CommandFailed,
+                "The update could not be installed",
+            )
+            .with_recovery("Download it from the releases page"),
             BackendFailure::Other(detail) => UpdateError::other(&detail),
         }
     }
@@ -153,7 +169,7 @@ impl VelopackBackend {
         let options = UpdateOptions {
             // Never downgrade: a beta that is newer than the newest stable stays (updates-S10).
             AllowVersionDowngrade: false,
-            ExplicitChannel: Some(channel.as_str().to_string()),
+            ExplicitChannel: Some(channel.velopack_name()),
             ..Default::default()
         };
         UpdateManager::new_boxed(

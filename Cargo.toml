@@ -40,6 +40,7 @@ velopack = { version = "1.3.39-g8d2844f", features = ["public-utils"] }  # the u
 ureq = "3"                    # blocking http with rustls, the feed and package downloads of desk_update (MIT or Apache-2.0)
 ed25519-dalek = { version = "2", default-features = false, features = ["std"] }   # the feed signature (BSD-3-Clause)
 base64 = "0.22"               # the feed signature and key text (MIT or Apache-2.0)
+semver = "1"                  # version order of the .deb/.rpm update list in desk_update (MIT or Apache-2.0; already in the lock file through velopack)
 zip = { version = "2", default-features = false, features = ["deflate"] }   # the update tests pack real Velopack packages (MIT)
 tempfile = "3"                # temp folders for the update tests (MIT or Apache-2.0)
 ksni = { version = "0.3", default-features = false, features = ["async-io", "blocking"] }   # StatusNotifierItem tray over zbus (Unlicense)
