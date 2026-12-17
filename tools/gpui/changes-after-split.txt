@@ -6,3 +6,4 @@
 22 windows-first-frame-cloak-device-loss-retry-dpi-test-path f720b3e9
 23 windows-emoji-presentation-and-rtl-order 8c1a14f5,28531373
 24 x11-opaque-visual-without-compositor 3904bb3
+25 x11-raise-on-activate-without-window-manager 5b5a8041
