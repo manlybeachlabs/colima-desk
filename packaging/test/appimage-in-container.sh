@@ -2,7 +2,8 @@
 # Runs INSIDE a throw-away ubuntu:24.04 container: run the AppImage with extract-and-run (no FUSE), under Xvfb.
 set -eu
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq >/dev/null; apt-get install -y -qq xvfb x11-utils imagemagick dbus-x11 libxkbcommon-x11-0 libfontconfig1 >/dev/null 2>&1
+apt-get update -qq >/dev/null; apt-get install -y -qq xvfb x11-utils imagemagick dbus-x11 libxkbcommon-x11-0 libfontconfig1 libvulkan1 mesa-vulkan-drivers >/dev/null 2>&1
+# The AppImage uses the system's Vulkan driver (every desktop has Mesa's; the .deb and .rpm depend on it). Without it the window draws nothing.
 export XDG_CONFIG_HOME=/tmp/xc XDG_DATA_HOME=/tmp/xd XDG_RUNTIME_DIR=/tmp/xr HOME=/tmp/home; mkdir -p $XDG_CONFIG_HOME $XDG_DATA_HOME $XDG_RUNTIME_DIR $HOME; chmod 700 $XDG_RUNTIME_DIR
 cp /pkgs/Colima-Desk-*.AppImage /tmp/app.AppImage && chmod +x /tmp/app.AppImage   # a CI artifact loses the mode bits
 /tmp/app.AppImage --appimage-extract-and-run --help | head -3
