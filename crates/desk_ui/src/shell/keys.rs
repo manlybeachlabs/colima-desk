@@ -34,6 +34,11 @@ pub fn manager_chords() -> [KeyChord; 3] {
     ]
 }
 
+/// A chord as this system writes it for a tooltip ("Ctrl+B"; "⌘B" on the Mac).
+pub fn chord_text(chord: &KeyChord) -> String {
+    chord.display(Platform::current())
+}
+
 pub fn sidebar_chord(platform: Platform) -> KeyChord {
     if platform.is_mac() {
         KeyChord::new("s", Mods::CTRL_CMD)

@@ -72,7 +72,15 @@ impl UpdateBackend for Arc<ScriptedBackend> {
         inner.checks.pop_front().unwrap_or(Ok(None))
     }
 
-    fn download(&self, release: &Release, progress: &dyn Fn(u8)) -> Result<(), BackendFailure> {
+    fn download(
+        &self,
+        release: &Release,
+        progress: &dyn Fn(u8),
+        cancel: &crate::source::CancelFlag,
+    ) -> Result<(), BackendFailure> {
+        if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(BackendFailure::Cancelled);
+        }
         let result = {
             let mut inner = self.inner.lock().unwrap();
             inner.calls.push(format!("download {}", release.version));

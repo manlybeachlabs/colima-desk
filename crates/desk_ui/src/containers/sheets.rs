@@ -3,6 +3,7 @@
 
 use super::page::{ContainersView, NewUi, SheetKind};
 use castle_kit::symbols::Weight;
+use castle_kit::TipExt as _;
 use castle_kit::{
     forms::{FormCard, Picker, SheetRow, ToggleRow},
     icon,
@@ -859,6 +860,7 @@ fn remove_button(
                 cx.notify();
             });
         })
+        .tip("Remove")
         .test_id(id)
         .into_any_element()
 }

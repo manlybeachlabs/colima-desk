@@ -72,12 +72,14 @@ impl ToolbarItem {
                 id,
                 icon,
                 label,
+                chord,
                 enabled,
                 on_click,
             } => ToolbarItem::Icon {
                 id,
                 icon,
                 label,
+                chord,
                 on: false,
                 enabled,
                 on_click,
@@ -380,6 +382,7 @@ pub fn overflow_more(
         OverflowLook::Toolbar => toolbar_icon_button(
             SharedString::from(id.clone()),
             "ellipsis",
+            "More",
             is_open,
             1.0,
             &theme,
@@ -392,6 +395,7 @@ pub fn overflow_more(
         .into_any_element(),
         OverflowLook::Round => Button::new(id.clone(), ButtonRole::RoundIcon)
             .glyph("ellipsis")
+            .tip("More")
             .on(is_open)
             .on_click(toggle)
             .build(window, cx)

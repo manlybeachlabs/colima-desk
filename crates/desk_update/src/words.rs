@@ -6,8 +6,6 @@ use chrono::{Datelike, NaiveDateTime};
 pub const CHECK_FOR_UPDATES: &str = "Check for Updates…";
 pub const INSTALL_UPDATE: &str = "Install Update";
 pub const CANNOT_UPDATE: &str = "This copy of Colima Desk does not update itself";
-pub const CANNOT_UPDATE_PACKAGE_MANAGER: &str =
-    "This copy of Colima Desk was installed with your package manager; update it there";
 pub const NO_KEY: &str =
     "This version does not update itself yet: new versions are on github.com/manlybeachlabs/colima-desk/releases";
 pub const TEST_COPY: &str = "This test copy does not update itself";
@@ -90,12 +88,7 @@ mod tests {
         );
         assert_eq!(available("0.3.1"), "Colima Desk 0.3.1 is available");
         assert_eq!(version_line("0.3.0"), "Colima Desk 0.3.0");
-        for sentence in [
-            CANNOT_UPDATE,
-            CANNOT_UPDATE_PACKAGE_MANAGER,
-            NO_KEY,
-            TEST_COPY,
-        ] {
+        for sentence in [CANNOT_UPDATE, NO_KEY, TEST_COPY] {
             assert!(!sentence.ends_with('.'));
         }
     }

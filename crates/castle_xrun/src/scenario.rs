@@ -9,6 +9,7 @@ pub const STEPS: &[&str] = &[
     "launch",
     "waitFor",
     "press",
+    "hover",
     "key",
     "type",
     "tabTo",

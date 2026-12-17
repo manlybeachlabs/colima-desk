@@ -328,7 +328,12 @@ mod tests {
                 size: 0,
             }))
         }
-        fn download(&self, _r: &Release, _p: &dyn Fn(u8)) -> Result<(), BackendFailure> {
+        fn download(
+            &self,
+            _r: &Release,
+            _p: &dyn Fn(u8),
+            _cancel: &desk_update::source::CancelFlag,
+        ) -> Result<(), BackendFailure> {
             Ok(())
         }
         fn pending(&self) -> Option<Release> {
@@ -543,6 +548,59 @@ mod window_tests {
             futures_lite::future::block_on(r.fake.status()).state,
             desk_update::UpdateState::Applying(_)
         ));
+    }
+
+    /// The window's bounds after it drew the screen it shows now.
+    fn drawn_bounds(cx: &mut TestAppContext) -> gpui::Bounds<gpui::Pixels> {
+        let w = window(cx);
+        gpui::AppContext::update_window(cx, w.into(), |_, window, cx| {
+            window.draw(cx).clear(cx);
+            window.bounds()
+        })
+        .unwrap()
+    }
+
+    #[gpui::test]
+    fn case_updr_47_the_window_is_as_big_as_its_screen_and_keeps_its_corner(
+        cx: &mut TestAppContext,
+    ) {
+        let r = rig(
+            cx,
+            &[
+                ("COLIMA_DESK_FAKE_UPDATE", "0.3.2"),
+                ("COLIMA_DESK_FAKE_UPDATE_PACE_MS", "300"),
+            ],
+        );
+        let _ = futures_lite::future::block_on(r.fake.check_if_due());
+        cx.update(|cx| updates::show(Show::Announce, cx));
+        settle(cx, |cx| open_count(cx) == 1);
+        // update found: the tall window, with room for the notes
+        let found = drawn_bounds(cx);
+        assert_eq!(
+            (f32::from(found.size.width), f32::from(found.size.height)),
+            (560.0, 420.0)
+        );
+        // Install Update: downloading is a small window (420 wide, the height of its content), at the same place
+        act(cx, Act::Install);
+        settle(cx, |cx| matches!(screen(cx), Screen::Downloading { .. }));
+        let downloading = drawn_bounds(cx);
+        assert_eq!(f32::from(downloading.size.width), 420.0);
+        assert!(
+            f32::from(downloading.size.height) < 200.0,
+            "{downloading:?}"
+        );
+        assert_eq!(
+            downloading.origin, found.origin,
+            "the top-left corner stays"
+        );
+        // ready: the small window again, the height its own words need
+        settle(cx, |cx| matches!(screen(cx), Screen::Ready { .. }));
+        let ready = drawn_bounds(cx);
+        assert_eq!(f32::from(ready.size.width), 420.0);
+        assert!(f32::from(ready.size.height) < 200.0, "{ready:?}");
+        assert_eq!(ready.origin, found.origin);
+        // drawing again asks for nothing more
+        assert_eq!(drawn_bounds(cx).size, ready.size);
     }
 
     #[gpui::test]

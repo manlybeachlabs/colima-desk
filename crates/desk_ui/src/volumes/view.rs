@@ -554,6 +554,7 @@ impl VolumesView {
             let c = shared::send(me, Action::CopyMountpointTapped, d);
             Button::new("volumes-copy-mountpoint", ButtonRole::Icon)
                 .glyph("copy")
+                .tip("Copy mount point")
                 .on_click(move |e, w, a| c(e, w, a))
                 .test_id("volumes-copy-mountpoint")
         };

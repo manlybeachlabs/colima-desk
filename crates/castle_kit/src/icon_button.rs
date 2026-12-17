@@ -3,7 +3,7 @@
 //! the selected fill while pressed, and the pressed fill when hovered while on.
 //! Mac twin: `.buttonStyle(.kit(.icon, size: .small))` in `Kit/Components/Buttons`.
 
-use crate::{hover_fade, icon, Theme};
+use crate::{hover_fade, icon, Theme, Tip, TipExt as _};
 use castle_tokens::{color, icon as icon_size, size, Radius};
 use gpui::{div, prelude::*, px, App, ElementId, Stateful, Window};
 
@@ -13,6 +13,7 @@ use gpui::{div, prelude::*, px, App, ElementId, Stateful, Window};
 pub fn icon_button(
     id: impl Into<ElementId>,
     name: &'static str,
+    tip: impl Into<Tip>,
     small: bool,
     on: bool,
     speed: f32,
@@ -21,7 +22,18 @@ pub fn icon_button(
     cx: &mut App,
 ) -> Stateful<gpui::Div> {
     icon_button_glyph(
-        id, name, small, on, None, None, None, speed, theme, window, cx,
+        id,
+        name,
+        tip.into(),
+        small,
+        on,
+        None,
+        None,
+        None,
+        speed,
+        theme,
+        window,
+        cx,
     )
 }
 
@@ -31,6 +43,7 @@ pub fn icon_button(
 pub fn foot_glyph_button(
     id: impl Into<ElementId>,
     name: &'static str,
+    tip: impl Into<Tip>,
     fill: &'static str,
     on: bool,
     speed: f32,
@@ -42,6 +55,7 @@ pub fn foot_glyph_button(
     icon_button_glyph(
         id,
         name,
+        tip.into(),
         true,
         on,
         Some((icon_size::LIST_GLYPH, tint)),
@@ -60,6 +74,7 @@ pub fn foot_glyph_button(
 pub fn icon_button_sized(
     id: impl Into<ElementId>,
     name: &'static str,
+    tip: impl Into<Tip>,
     glyph: f32,
     speed: f32,
     theme: &Theme,
@@ -69,6 +84,7 @@ pub fn icon_button_sized(
     icon_button_glyph(
         id,
         name,
+        tip.into(),
         true,
         false,
         None,
@@ -87,6 +103,7 @@ pub fn icon_button_sized(
 pub fn list_glyph_button(
     id: impl Into<ElementId>,
     name: &'static str,
+    tip: impl Into<Tip>,
     speed: f32,
     theme: &Theme,
     window: &mut Window,
@@ -95,6 +112,7 @@ pub fn list_glyph_button(
     icon_button_glyph(
         id,
         name,
+        tip.into(),
         true,
         false,
         Some((icon_size::LIST_GLYPH, color::TEXT2)),
@@ -122,6 +140,7 @@ fn mix(from: gpui::Hsla, to: gpui::Hsla, t: f32) -> gpui::Hsla {
 fn icon_button_glyph(
     id: impl Into<ElementId>,
     name: &'static str,
+    tip: Tip,
     small: bool,
     on: bool,
     fixed: Option<(f32, color::ColorToken)>,
@@ -133,6 +152,7 @@ fn icon_button_glyph(
     cx: &mut App,
 ) -> Stateful<gpui::Div> {
     let id: ElementId = id.into();
+    crate::tooltip::note_icon_only(window, &id.to_string(), Some(&tip));
     let side = if small {
         size::CONTROL_SMALL
     } else {
@@ -221,4 +241,5 @@ fn icon_button_glyph(
             })),
     )
     .child(crate::tooltip::anchor())
+    .tip(tip)
 }

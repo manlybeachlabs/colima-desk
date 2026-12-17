@@ -29,8 +29,8 @@ result() {   # result <package> <image> <log> <marker>...: PASS when the log hol
   for marker in "$@"; do grep -q "$marker" "$log" || missing="$missing [$marker]"; done
   if [[ -z "$missing" ]]; then echo "RESULT $package $image: PASS"; else echo "RESULT $package $image: FAIL, missing$missing"; echo "FAIL: $package"; fail=1; fi
 }
-result deb "${DEB_IMAGE:-ubuntu:24.04}" "$OUT/deb.log" "UNINSTALL CLEAN" "APP STILL RUNNING" "WINDOW DRAWN"
-result rpm "${RPM_IMAGE:-fedora:40}" "$OUT/rpm.log" "UNINSTALL CLEAN" "APP STILL RUNNING" "WINDOW DRAWN"
+result deb "${DEB_IMAGE:-ubuntu:24.04}" "$OUT/deb.log" "UNINSTALL CLEAN" "NO FOLDER LEFT" "APP STILL RUNNING" "WINDOW DRAWN"
+result rpm "${RPM_IMAGE:-fedora:40}" "$OUT/rpm.log" "UNINSTALL CLEAN" "NO FOLDER LEFT" "APP STILL RUNNING" "WINDOW DRAWN"
 result appimage "${APPIMAGE_IMAGE:-ubuntu:24.04}" "$OUT/appimage.log" "APPIMAGE STILL RUNNING" "WINDOW DRAWN"
 [[ $fail == 0 ]] && echo "PACKAGE TESTS OK (pictures in $OUT)"
 exit $fail

@@ -62,6 +62,15 @@ assets = [
   { source = "kind-rpm/install-kind", dest = "/usr/share/colima-desk/install-kind", mode = "0644", doc = false, config = false },
 ]
 
+# An .rpm owns files, not folders (cargo-generate-rpm has no directory entries), so `rpm -e` left /usr/share/colima-desk (the install-kind
+# file's folder), /usr/share/doc/colima-desk and /usr/share/licenses/colima-desk behind. A full removal ($1 is 0; an upgrade is 1) takes them
+# away; rmdir only removes a folder that is empty. The .deb needs nothing: dpkg removes the folders it created.
+post_uninstall_script = """
+if [ "$1" -eq 0 ]; then
+  rmdir /usr/share/colima-desk /usr/share/doc/colima-desk /usr/share/licenses/colima-desk 2>/dev/null || true
+fi
+"""
+
 [package.metadata.generate-rpm.requires]
 freetype = "*"
 libxcb = "*"

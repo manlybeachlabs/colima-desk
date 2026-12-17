@@ -3,6 +3,7 @@
 //! [`FilesEvent`]s through one callback; [`FilesViewState`] keeps only what the screen itself remembers (scroll, hover, the open menu).
 
 use super::model::*;
+use crate::TipExt as _;
 use crate::{
     choice_menu_with, icon, test_id::TestIdExt as _, text_style, with_focus_ring, MenuEvent,
     MenuRow, MenuSpec, MenuView, ThemeExt as _,
@@ -239,6 +240,7 @@ impl RenderOnce for FilesView {
                         .hover(|d| d.bg(theme.color(&color::ROW_HOVER)))
                         .on_click(move |_, window, cx| (ev)(FilesEvent::Up, window, cx))
                 })
+                .tip("Enclosing folder")
                 .child(
                     icon("chevron-up", 12.0, theme.color(&color::TEXT2))
                         .point(13.0)

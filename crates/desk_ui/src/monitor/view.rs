@@ -7,6 +7,7 @@
 use crate::runtime::EffectRunner;
 use crate::settings::ui;
 use crate::PageEnv;
+use castle_kit::TipExt as _;
 use castle_kit::{
     charts::{format, Series, StatsCard},
     compact_menu, icon,
@@ -727,6 +728,7 @@ impl MonitorView {
                         cx.stop_propagation();
                         t.update(cx, |s, cx| s.dispatch(A::FoldToggled(target.clone()), cx))
                     })
+                    .tip(if folded { "Expand" } else { "Collapse" })
                     // Swift `FigureRow`: chevron.right / chevron.down at caption 11 semibold.
                     .child(
                         icon(

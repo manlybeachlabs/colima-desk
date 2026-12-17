@@ -38,6 +38,45 @@ pub fn text_width(window: &Window, text: &str, style: TextStyle) -> f32 {
     )
 }
 
+/// How many lines `text` takes when GPUI wraps it in `style` at `width` points (a hard line break counts; an empty text is one line).
+pub fn text_lines(window: &Window, text: &str, style: TextStyle, width: f32) -> usize {
+    if text.is_empty() {
+        return 1;
+    }
+    let font = gpui::Font {
+        family: SharedString::from(style.family().name()),
+        features: gpui::FontFeatures::default(),
+        fallbacks: None,
+        weight: weight_of(style.weight()),
+        style: FontStyle::Normal,
+    };
+    let run = TextRun {
+        len: text.len(),
+        font,
+        color: gpui::black(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    window
+        .text_system()
+        .shape_text(
+            SharedString::from(text.to_string()),
+            px(style.size()),
+            &[run],
+            Some(px(width)),
+            None,
+        )
+        .map(|lines| {
+            lines
+                .iter()
+                .map(|line| line.wrap_boundaries().len() + 1)
+                .sum::<usize>()
+        })
+        .unwrap_or(1)
+        .max(1)
+}
+
 /// `text` cut in the middle with an ellipsis until it is no wider than `max` points in `style`.
 pub fn fit_middle(window: &Window, text: &str, style: TextStyle, max: f32) -> String {
     cut_middle(text, max, |t| text_width(window, t, style))

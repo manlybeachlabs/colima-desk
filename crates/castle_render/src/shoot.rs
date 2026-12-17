@@ -4,6 +4,7 @@
 use crate::{check_state, Spec};
 use anyhow::{anyhow, Context as _, Result};
 use castle_kit::{register_fonts, Assets, Theme};
+use castle_tokens::Appearance;
 use desk_fakes::World;
 use desk_ui::menubar::PanelView;
 use desk_ui::{Shell, ShellEnv, WorldInfo};
@@ -28,6 +29,58 @@ pub fn save(img: &RgbaImage, path: &Path) -> Result<()> {
     }
     img.save(path)
         .map_err(|e| anyhow!("writing {}: {e}", path.display()))
+}
+
+/// A headless GPUI app with the bundled fonts, the kit and the theme of `appearance`.
+fn headless_context(appearance: Appearance) -> Result<HeadlessAppContext> {
+    // Two pictures of the same screen are the same bytes: nothing breathes or turns.
+    castle_kit::freeze_breath(Some(0.5));
+    let platform = gpui_platform::current_platform(true);
+    let mut cx = HeadlessAppContext::with_platform(
+        platform.text_system(),
+        Arc::new(Assets),
+        gpui_platform::current_headless_renderer,
+    );
+    cx.update(|app| -> Result<()> {
+        register_fonts(app).context("registering the bundled fonts")?;
+        // Pictures are drawn in Inter at the design's size, the same on every machine (the baselines); `COLIMA_DESK_FONT=<family>` and
+        // `COLIMA_DESK_TEXT_SCALE=<n>` draw them as the app draws on a desktop with that UI font ("Ubuntu Sans" and 1.128 for Ubuntu).
+        if let Some(family) = std::env::var("COLIMA_DESK_FONT")
+            .ok()
+            .filter(|f| !f.trim().is_empty())
+        {
+            castle_kit::use_text_family(app.text_system(), Some(&family));
+        }
+        castle_kit::gpui_base::init(app);
+        app.set_global(Theme::new(appearance));
+        Ok(())
+    })?;
+    Ok(cx)
+}
+
+/// The window the update picture of `state` needs, in points: measured, with the window's own text, as the app sizes its window
+/// (`desk_ui::updates::UpdateView::wanted_size`).
+pub fn measure_update_window(state: &str) -> Result<(u32, u32)> {
+    let mut cx = headless_context(Appearance::Light)?;
+    let first = size(
+        px(desk_ui::updates::WINDOW_SIZE.0),
+        px(desk_ui::updates::WINDOW_SIZE.1),
+    );
+    let name = state.to_string();
+    let handle = cx
+        .open_window(first, move |window, app| {
+            desk_ui::updates::picture_view(&name, window, app).expect("a state of the window")
+        })
+        .map_err(|e| anyhow!("{e:#}"))?;
+    cx.run_until_parked();
+    let any: AnyWindowHandle = handle.into();
+    let wanted = cx.update_window(any, |root, window, app| {
+        let view = root
+            .downcast::<desk_ui::updates::UpdateView>()
+            .expect("the update view");
+        view.read(app).wanted_size(window)
+    })?;
+    Ok((wanted.0.ceil() as u32, wanted.1.ceil() as u32))
 }
 
 /// Draws one picture of `spec`. Fails when the world or state is unknown, or when the picture is one flat colour.
@@ -61,29 +114,8 @@ pub fn picture(spec: &Spec) -> Result<RgbaImage> {
         target: spec.target.clone(),
         state: spec.state.clone(),
     };
-    // Two pictures of the same screen are the same bytes: nothing breathes or turns.
-    castle_kit::freeze_breath(Some(0.5));
-    let platform = gpui_platform::current_platform(true);
-    let mut cx = HeadlessAppContext::with_platform(
-        platform.text_system(),
-        Arc::new(Assets),
-        gpui_platform::current_headless_renderer,
-    );
     let appearance = spec.appearance;
-    cx.update(|app| -> Result<()> {
-        register_fonts(app).context("registering the bundled fonts")?;
-        // Pictures are drawn in Inter at the design's size, the same on every machine (the baselines); `COLIMA_DESK_FONT=<family>` and
-        // `COLIMA_DESK_TEXT_SCALE=<n>` draw them as the app draws on a desktop with that UI font ("Ubuntu Sans" and 1.128 for Ubuntu).
-        if let Some(family) = std::env::var("COLIMA_DESK_FONT")
-            .ok()
-            .filter(|f| !f.trim().is_empty())
-        {
-            castle_kit::use_text_family(app.text_system(), Some(&family));
-        }
-        castle_kit::gpui_base::init(app);
-        app.set_global(Theme::new(appearance));
-        Ok(())
-    })?;
+    let mut cx = headless_context(appearance)?;
     let page = spec.page;
     let window_size = size(px(spec.size.0 as f32), px(spec.size.1 as f32));
     let any: AnyWindowHandle = if spec.update {

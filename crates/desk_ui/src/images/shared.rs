@@ -3,6 +3,7 @@
 //! and note, the search-and-sort bar, the Files tab and the confirm dialog. (A small set of widgets only these three pages need, so
 //! they live here, in the folder the three pages' job owns.)
 
+use castle_kit::TipExt as _;
 use castle_kit::{
     compact_menu, icon,
     pill::Tone,
@@ -499,7 +500,8 @@ pub fn note_line(text: &str, id: &str, dismiss: Click, theme: &Theme) -> AnyElem
                 .id(SharedString::from(id.to_string()))
                 .cursor_pointer()
                 .on_click(move |e, w, c| dismiss(e, w, c))
-                // Swift draws a "Dismiss" text button here, no symbol.
+                // Swift draws a "Dismiss" text button here; the symbol says so in its tooltip.
+                .tip("Dismiss")
                 .child(icon("x", 12.0, theme.color(&color::GREEN_INK)).lucide())
                 .test_id(id.to_string()),
         )
@@ -529,7 +531,8 @@ pub fn error_note(error: &DeskError, id: &str, dismiss: Click, theme: &Theme) ->
                 .id(SharedString::from(id.to_string()))
                 .cursor_pointer()
                 .on_click(move |e, w, c| dismiss(e, w, c))
-                // Swift draws no symbol here (its error banner has a text button).
+                // Swift draws a text button here; the symbol says so in its tooltip.
+                .tip("Dismiss")
                 .child(icon("x", 12.0, theme.color(&color::RED_INK)).lucide())
                 .test_id(id.to_string()),
         )

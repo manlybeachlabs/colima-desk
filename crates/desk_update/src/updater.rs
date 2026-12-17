@@ -71,8 +71,8 @@ pub struct UpdateStatus {
     /// The release in `state` is one an automatic check must not announce (skipped, or reminded later and not yet due), worked out when the
     /// status was made. A manual check ignores it.
     pub quiet: bool,
-    /// Installing needs the system's admin password (a `.deb` or `.rpm` copy: pkexec runs the package manager). The window says so.
-    /// Always `false` until the package engine of job u2 sets it.
+    /// Installing needs the system's admin password (a `.deb` or `.rpm` copy that is not root: pkexec runs the package manager). The
+    /// window says so on "Ready to Install" (updates-S19).
     pub needs_admin: bool,
 }
 
@@ -231,7 +231,7 @@ impl Updater {
                 .is_some_and(|r| self.settings.is_quiet(&r.version, now)),
             skipped_version: self.settings.skipped_version.clone(),
             remind_after: self.settings.remind_after,
-            needs_admin: false,
+            needs_admin: self.backend.as_ref().is_some_and(|b| b.needs_admin()),
             can_update: self.backend.is_some(),
             reason: self.off_reason.clone(),
             automatic_checks: self.settings.automatic_checks && self.backend.is_some(),
@@ -356,13 +356,22 @@ impl Updater {
                 listener(&snapshot);
             }
         };
-        let result = self
-            .backend
-            .as_ref()
-            .expect("checked above")
-            .download(&release, &report);
-        // Cancel (updates-S19): whatever the engine ended with, the person gave up on it; the update is offered again.
-        if self.cancel.swap(false, Ordering::SeqCst) {
+        let result =
+            self.backend
+                .as_ref()
+                .expect("checked above")
+                .download(&release, &report, &self.cancel);
+        // Cancel (updates-S19): the engine stopped the transfer and deleted its partial file (or finished just before it was asked);
+        // either way the person gave up on it and the update is offered again.
+        let asked = self.cancel.swap(false, Ordering::SeqCst);
+        if asked || result == Err(BackendFailure::Cancelled) {
+            if result.is_ok() {
+                // it finished in the same moment: it does not wait for a later start
+                self.backend
+                    .as_ref()
+                    .expect("checked above")
+                    .discard(&release);
+            }
             self.set_state(UpdateState::Available(release));
             return Ok(self.status());
         }

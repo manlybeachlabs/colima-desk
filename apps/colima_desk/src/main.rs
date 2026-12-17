@@ -6,7 +6,11 @@ use colima_desk::{args, root};
 fn main() {
     // Velopack's start hook, before anything else (the window toolkit included): in a copy that Velopack installed it finishes an install
     // or applies a downloaded update; in any other copy it does nothing and the app starts as usual.
-    desk_update::start_hook();
+    // It reads "Download updates automatically" from updates.json: a waiting update is applied at the start only when that is on.
+    let config_dir = colima_desk::env::AppEnv::from_process()
+        .ok()
+        .map(|env| env.config_dir);
+    desk_update::start_hook(config_dir.as_deref());
     // `--update-selftest <step>`: the update path of this program driven from a shell, local feeds only (end-to-end proofs).
     let argv: Vec<String> = std::env::args().skip(1).collect();
     if let Some(step) = colima_desk::update_selftest::requested(&argv) {

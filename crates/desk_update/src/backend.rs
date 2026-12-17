@@ -14,7 +14,8 @@ use velopack::{
 use crate::error::{UpdateError, UpdateErrorCode};
 use crate::feed::Channel;
 use crate::source::{
-    SignedFeedSource, MARK_BAD_ENTRY, MARK_BAD_SIGNATURE, MARK_FEED_MISSING, MARK_UNSIGNED,
+    CancelFlag, SignedFeedSource, MARK_BAD_ENTRY, MARK_BAD_SIGNATURE, MARK_CANCELLED,
+    MARK_FEED_MISSING, MARK_UNSIGNED,
 };
 
 /// A release in the feed that is newer than the installed one.
@@ -53,6 +54,8 @@ pub enum BackendFailure {
     Damaged,
     DiskFull,
     ApplyFailed(String),
+    /// The person pressed Cancel while the package downloaded: the transfer stopped and the partial file was deleted (updates-S19).
+    Cancelled,
     /// The person cancelled the admin password prompt of a `.deb`/`.rpm` install: nothing was installed, the app keeps running.
     Declined,
     /// A `.deb`/`.rpm` install needs `pkexec` and this computer has none.
@@ -72,6 +75,7 @@ impl BackendFailure {
             BackendFailure::Damaged => UpdateError::damaged(),
             BackendFailure::DiskFull => UpdateError::disk_full(),
             BackendFailure::ApplyFailed(_) => UpdateError::apply_failed(),
+            BackendFailure::Cancelled => UpdateError::other("the download was cancelled"),
             BackendFailure::Declined => UpdateError::new(
                 UpdateErrorCode::CommandFailed,
                 "The update was not installed",
@@ -95,10 +99,24 @@ pub trait UpdateBackend: Send + Sync {
     fn current_version(&self) -> String;
     /// Read the feed of `channel`. `Ok(None)`: nothing newer.
     fn check(&self, channel: Channel) -> Result<Option<Release>, BackendFailure>;
-    /// Download `release` (a no-op when it is on disk), telling `progress` 0 to 100.
-    fn download(&self, release: &Release, progress: &dyn Fn(u8)) -> Result<(), BackendFailure>;
+    /// Download `release` (a no-op when it is on disk), telling `progress` 0 to 100. When `cancel` is set the transfer stops, its partial
+    /// file is deleted and the answer is [`BackendFailure::Cancelled`] (updates-S19).
+    fn download(
+        &self,
+        release: &Release,
+        progress: &dyn Fn(u8),
+        cancel: &CancelFlag,
+    ) -> Result<(), BackendFailure>;
     /// A downloaded release that is not installed yet.
     fn pending(&self) -> Option<Release>;
+    /// Delete a download that finished at the moment the person pressed Cancel (updates-S19): a cancelled update is not left waiting
+    /// for a later start to apply. A no-op when nothing is on disk.
+    fn discard(&self, _release: &Release) {}
+    /// Installing asks for the system's admin password (a `.deb` or `.rpm` copy that is not root: `pkexec` runs the package manager).
+    /// The window says so on its "Ready to Install" screen (updates-S19).
+    fn needs_admin(&self) -> bool {
+        false
+    }
     /// Start the applier for the downloaded `release`. It waits for this process to exit, replaces the app, and relaunches it when
     /// `restart` is set. Returns once the applier runs: the caller quits the app right after.
     fn apply(&self, release: &Release, restart: bool) -> Result<(), BackendFailure>;
@@ -210,6 +228,7 @@ pub(crate) fn failure_of(error: Error) -> BackendFailure {
         Error::Json(_) | Error::Semver(_) => {
             BackendFailure::Other("the update list could not be read".to_string())
         }
+        Error::Other(text) if text.starts_with(MARK_CANCELLED) => BackendFailure::Cancelled,
         Error::Other(text) if text.starts_with(MARK_FEED_MISSING) => BackendFailure::FeedMissing,
         Error::Other(text)
             if text.starts_with(MARK_UNSIGNED) || text.starts_with(MARK_BAD_SIGNATURE) =>
@@ -241,7 +260,12 @@ impl UpdateBackend for VelopackBackend {
         }
     }
 
-    fn download(&self, release: &Release, progress: &dyn Fn(u8)) -> Result<(), BackendFailure> {
+    fn download(
+        &self,
+        release: &Release,
+        progress: &dyn Fn(u8),
+        cancel: &CancelFlag,
+    ) -> Result<(), BackendFailure> {
         let info = self
             .last_check
             .lock()
@@ -252,6 +276,7 @@ impl UpdateBackend for VelopackBackend {
                 BackendFailure::Other("this update was not found by the last check".to_string())
             })?;
         let manager = self.manager(Channel::Stable)?;
+        self.source.arm(cancel);
         let (tx, rx) = mpsc::channel::<i16>();
         let result = std::thread::scope(|scope| {
             let manager = &manager;
@@ -269,7 +294,7 @@ impl UpdateBackend for VelopackBackend {
             }
             Ok(Err(e)) => {
                 let failure = failure_of(e);
-                if failure == BackendFailure::Damaged {
+                if matches!(failure, BackendFailure::Damaged | BackendFailure::Cancelled) {
                     self.clean_partials();
                 }
                 Err(failure)
@@ -277,6 +302,18 @@ impl UpdateBackend for VelopackBackend {
             Err(_) => Err(BackendFailure::Other(
                 "the download stopped unexpectedly".to_string(),
             )),
+        }
+    }
+
+    fn discard(&self, release: &Release) {
+        self.clean_partials();
+        if let Some(asset) = self
+            .manager(Channel::Stable)
+            .ok()
+            .and_then(|m| m.get_update_pending_restart())
+            .filter(|a| a.Version == release.version)
+        {
+            let _ = std::fs::remove_file(self.locator.get_packages_dir().join(&asset.FileName));
         }
     }
 

@@ -134,7 +134,7 @@ cargo run -p castle_xrun -- run Scripts/ui/rs-flows/<flow>.json     # needs `car
 ```
 
 State pictures go to `tmp/snaps/<page>.<state>/…`, the name of the Swift surface (`containers.delete-confirm`) so the sheet pairs them.
-A flow for your page is `Scripts/ui/rs-flows/<page>-*.json`; steps: launch, waitFor, press, key, expectText, expectAbsent, expectPage,
+A flow for your page is `Scripts/ui/rs-flows/<page>-*.json`; steps: launch, waitFor, press, hover (rests the pointer on an element, real input only: a tooltip then shows), key, expectText, expectAbsent, expectPage,
 expectCount, pause, note, pictures, quit. Press with `{"press": "<id>"}`; `{"press": {"id": "...", "timeout": 1}}` waits up to a second.
 
 Run `Scripts/gate.sh --rust` before you say done.

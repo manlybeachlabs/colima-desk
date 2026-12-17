@@ -292,6 +292,22 @@ fn do_step(sess: &mut Session, o: &Options, step: &Step) -> Result<(), String> {
             })?;
             sess.driver.press(&sess.client, id)
         }
+        // The pointer rests on the element (a tooltip comes after its delay: `waitFor` the tooltip next).
+        "hover" => {
+            let id = need_id()?;
+            poll(step.timeout(5.0), || {
+                let snap = sess.client.snapshot()?;
+                if snap.find(id).is_some() {
+                    Ok(())
+                } else {
+                    Err(format!(
+                        "there is no element with the id {id} ({})",
+                        context(&snap)
+                    ))
+                }
+            })?;
+            sess.driver.hover(&sess.client, id)
+        }
         // One chord, or a list of them pressed one after the other (`["tab", "tab", "enter"]`).
         "key" => {
             let chords: Vec<&str> = match &step.arg {

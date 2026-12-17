@@ -26,8 +26,13 @@ use std::sync::Arc;
 
 /// The window's name.
 pub const TITLE: &str = "Software Update";
-/// The window's size in points: fixed.
-pub const WINDOW_SIZE: (f32, f32) = (560.0, 420.0);
+/// The tall window of "update found", in points; every other screen is a small window sized to its content ([`Screen::window_size`]).
+pub const WINDOW_SIZE: (f32, f32) = model::FOUND_SIZE;
+
+/// A line of a style in points as drawn (a whole number of device pixels).
+pub(crate) fn line_height(style: castle_tokens::TextStyle) -> f32 {
+    castle_kit::text::line_px(style.line_height())
+}
 
 /// A release the updater found.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -198,7 +203,14 @@ pub fn show(how: Show, cx: &mut App) -> Option<AnyWindowHandle> {
         (hub.0.on_open)(handle.into(), focus, cx);
         return Some(handle.into());
     }
-    let (w, h) = WINDOW_SIZE;
+    // The screen the window opens on decides its size; the view measures its text and corrects it at the first frame.
+    let first = {
+        let snap = futures_lite::future::block_on(hub.port().status());
+        let settled = matches!(snap.stage, Stage::Idle | Stage::UpToDate | Stage::Failed(_));
+        let checking = how == Show::Check && snap.can_update && settled;
+        Screen::of(&snap, checking, None)
+    };
+    let (w, h) = first.window_size(&model::estimated_lines);
     let bounds = Bounds::centered(None, size(px(w), px(h)), cx);
     let options = WindowOptions {
         window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),

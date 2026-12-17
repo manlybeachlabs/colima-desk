@@ -1021,6 +1021,11 @@ impl ConnectionsView {
                 let button = castle_kit::icon_button(
                     SharedString::from(id.clone()),
                     if fav { "star-fill" } else { "star" },
+                    if fav {
+                        "Remove from favourites"
+                    } else {
+                        "Add to favourites"
+                    },
                     true,
                     false,
                     1.0,

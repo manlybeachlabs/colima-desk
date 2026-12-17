@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 #[cfg(feature = "pictures")]
 mod shoot;
 #[cfg(feature = "pictures")]
-pub use shoot::{looks_drawn, picture, save};
+pub use shoot::{looks_drawn, measure_update_window as update_size_for, picture, save};
 
 /// One picture to make.
 #[derive(Clone, Debug, PartialEq)]
@@ -45,7 +45,7 @@ pub struct Spec {
 /// The name `--page` takes for the Software Update window.
 pub const UPDATE_PAGE: &str = "update";
 
-/// The window of an update picture, in points.
+/// The tall window of the found screen, in points. The other screens are small windows sized to their content (`update_size_for`).
 pub fn update_size() -> (u32, u32) {
     (
         desk_ui::updates::WINDOW_SIZE.0 as u32,

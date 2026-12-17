@@ -4,7 +4,7 @@
 //! fill over it. Mac twin: `.buttonStyle(.kit(.toolbar))` and `.kit(.toolbarLabel))` in `Kit/Components/Buttons.swift:24-29,
 //! 143-182`.
 
-use crate::{hover_fade, icon, text_style, Theme};
+use crate::{hover_fade, icon, text_style, Theme, Tip, TipExt as _};
 use castle_tokens::{color, size, TextStyle};
 use gpui::{
     black, div, linear_color_stop, linear_gradient, point, prelude::*, px, App, BoxShadow,
@@ -149,16 +149,18 @@ fn body(
 }
 
 /// An icon alone in a 36 pt raised circle (the sheet header's "…").
+#[allow(clippy::too_many_arguments)]
 pub fn toolbar_icon_button(
     id: impl Into<ElementId>,
     name: &'static str,
+    tip: impl Into<Tip>,
     on: bool,
     speed: f32,
     theme: &Theme,
     window: &mut Window,
     cx: &mut App,
 ) -> Stateful<gpui::Div> {
-    toolbar_icon_button_over(id, name, on, speed, &color::PAGE, theme, window, cx)
+    toolbar_icon_button_over(id, name, tip, on, speed, &color::PAGE, theme, window, cx)
 }
 
 /// [`toolbar_icon_button`] over another flat fill than the page's (the sidebar's), which the Mac's glass takes as its backdrop.
@@ -166,6 +168,7 @@ pub fn toolbar_icon_button(
 pub fn toolbar_icon_button_over(
     id: impl Into<ElementId>,
     name: &'static str,
+    tip: impl Into<Tip>,
     on: bool,
     speed: f32,
     backdrop: &castle_tokens::ColorToken,
@@ -173,8 +176,11 @@ pub fn toolbar_icon_button_over(
     window: &mut Window,
     cx: &mut App,
 ) -> Stateful<gpui::Div> {
+    let id: ElementId = id.into();
+    let tip = tip.into();
+    crate::tooltip::note_icon_only(window, &id.to_string(), Some(&tip));
     body(
-        id.into(),
+        id,
         on,
         speed,
         theme,
@@ -191,6 +197,7 @@ pub fn toolbar_icon_button_over(
         div().size(px(size::TOOLBAR_ROUND)),
         backdrop,
     )
+    .tip(tip)
 }
 
 /// A raised capsule 36 pt tall that hugs a small icon and a label (the sheet header's branch pill). `label` is already cut to fit.

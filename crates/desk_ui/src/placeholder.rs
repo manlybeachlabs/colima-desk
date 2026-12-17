@@ -27,7 +27,16 @@ struct PlusButton;
 impl Render for PlusButton {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
-        castle_kit::toolbar_icon_button("placeholder-plus", "plus", false, 1.0, &theme, window, cx)
+        castle_kit::toolbar_icon_button(
+            "placeholder-plus",
+            "plus",
+            "New",
+            false,
+            1.0,
+            &theme,
+            window,
+            cx,
+        )
     }
 }
 

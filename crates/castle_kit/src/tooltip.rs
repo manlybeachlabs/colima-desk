@@ -15,6 +15,110 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// The words of a tooltip: what the control does in plain words, and its shortcut when it has one ("Delete container…", "Ctrl+Backspace").
+/// Every control that shows only an icon has one (the rule of docs/spec-design-forms.md, "Icon-only controls"): the kit's icon buttons
+/// take it as an argument, and a button built without one is listed by [`icon_only_without_tip`], which a test of every page checks.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Tip {
+    pub text: SharedString,
+    pub chord: Option<SharedString>,
+}
+
+impl Tip {
+    pub fn new(text: impl Into<SharedString>) -> Self {
+        Self {
+            text: text.into(),
+            chord: None,
+        }
+    }
+
+    /// The shortcut, shown after the words in a quieter white.
+    pub fn chord(mut self, chord: impl Into<SharedString>) -> Self {
+        self.chord = Some(chord.into());
+        self
+    }
+
+    /// A tip with no words is no tip.
+    pub fn is_empty(&self) -> bool {
+        self.text.trim().is_empty()
+    }
+
+    /// The words and the shortcut as one line (what the bubble's test id says).
+    pub fn said(&self) -> String {
+        match &self.chord {
+            Some(c) => format!("{} {c}", self.text),
+            None => self.text.to_string(),
+        }
+    }
+}
+
+impl From<&str> for Tip {
+    fn from(text: &str) -> Self {
+        Tip::new(text.to_string())
+    }
+}
+impl From<String> for Tip {
+    fn from(text: String) -> Self {
+        Tip::new(text)
+    }
+}
+impl From<SharedString> for Tip {
+    fn from(text: SharedString) -> Self {
+        Tip::new(text)
+    }
+}
+
+/// `.tip(..)` on any control GPUI can hover: the kit's tooltip with its anchor, after the usual delay.
+pub trait TipExt: gpui::StatefulInteractiveElement + Sized {
+    fn tip(self, tip: impl Into<Tip>) -> Self {
+        let tip = tip.into();
+        match tip.chord {
+            Some(chord) => self.tooltip(Tooltip::with_chord(tip.text, chord)),
+            None => self.tooltip(Tooltip::text(tip.text)),
+        }
+    }
+}
+
+impl<T: gpui::StatefulInteractiveElement> TipExt for T {}
+
+thread_local! {
+    /// Per window: the ids of the icon-only controls drawn without tooltip words, while the audit is on. One table per thread, as the ids
+    /// table's (each `#[gpui::test]` runs its windows on its own thread).
+    static AUDIT: std::cell::RefCell<(bool, std::collections::BTreeMap<u64, Vec<String>>)> =
+        const { std::cell::RefCell::new((false, std::collections::BTreeMap::new())) };
+}
+
+/// Turns the audit of icon-only controls on or off for this thread (a test of the pages turns it on).
+pub fn audit_icon_only(on: bool) {
+    AUDIT.with_borrow_mut(|a| a.0 = on);
+}
+
+/// A kit control that shows only an icon says so, with the words it has for its tooltip (`None`: none). A no-op unless the audit is on.
+pub(crate) fn note_icon_only(window: &Window, id: &str, tip: Option<&Tip>) {
+    AUDIT.with_borrow_mut(|(on, missing)| {
+        if !*on || tip.is_some_and(|t| !t.is_empty()) {
+            return;
+        }
+        let list = missing
+            .entry(window.window_handle().window_id().as_u64())
+            .or_default();
+        if !list.iter().any(|i| i == id) {
+            list.push(id.to_string());
+        }
+    });
+}
+
+/// The icon-only controls of this window drawn since the last [`clear_icon_only_audit`] that have no tooltip words.
+pub fn icon_only_without_tip(window: u64) -> Vec<String> {
+    AUDIT.with_borrow(|(_, missing)| missing.get(&window).cloned().unwrap_or_default())
+}
+
+pub fn clear_icon_only_audit(window: u64) {
+    AUDIT.with_borrow_mut(|(_, missing)| {
+        missing.remove(&window);
+    });
+}
+
 /// The bubble's fill, #3D4146 in both appearances.
 pub const FILL: u32 = 0x3D4146;
 pub const RADIUS: f32 = 6.0;
@@ -972,5 +1076,46 @@ mod tests {
             .find(|e| e.id == "linux.tooltip")
             .expect("the bubble is named");
         assert_eq!(tip.text, "Settings Ctrl+,");
+    }
+
+    struct IconOnly {
+        tip: Option<&'static str>,
+    }
+    impl Render for IconOnly {
+        fn render(
+            &mut self,
+            window: &mut Window,
+            cx: &mut gpui::Context<Self>,
+        ) -> impl IntoElement {
+            let b = crate::Button::new("probe-copy", crate::ButtonRole::Icon).glyph("copy");
+            let b = match self.tip {
+                Some(t) => b.tip(t),
+                None => b,
+            };
+            b.build(window, cx)
+        }
+    }
+
+    /// An icon-only kit button with no tooltip words is found by the audit; one with words, or with a label, is not.
+    #[gpui::test]
+    fn case_tip_03_the_audit_finds_an_icon_only_button_with_no_tip(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_global(crate::Theme::new(Appearance::Light)));
+        audit_icon_only(true);
+        for (tip, found) in [(None, true), (Some("Copy"), false)] {
+            let (_, vcx) = cx.add_window_view(move |_, _| IconOnly { tip });
+            vcx.simulate_resize(size(px(200.0), px(100.0)));
+            vcx.run_until_parked();
+            let window = vcx.update(|w, _| w.window_handle().window_id().as_u64());
+            assert_eq!(
+                icon_only_without_tip(window),
+                if found {
+                    vec!["probe-copy".to_string()]
+                } else {
+                    vec![]
+                },
+                "tip {tip:?}"
+            );
+        }
+        audit_icon_only(false);
     }
 }

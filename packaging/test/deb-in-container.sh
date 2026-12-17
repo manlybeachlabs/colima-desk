@@ -20,3 +20,7 @@ dpkg -L colima-desk | while read -r f; do [ -f "$f" -o -L "$f" ] && echo "$f"; d
 dpkg -r colima-desk
 left=0; while read -r f; do [ -e "$f" ] && { echo "LEFT: $f"; left=1; }; done < /tmp/files.txt
 [ $left = 0 ] && echo "UNINSTALL CLEAN: every package file is gone"
+
+# No folder or file of ours is left anywhere a package puts things (the install-kind file's folder included).
+left_paths=$(find /usr /etc /opt /var/lib -name '*colima-desk*' 2>/dev/null)
+if [ -z "$left_paths" ]; then echo "NO FOLDER LEFT: nothing named colima-desk is under /usr, /etc, /opt or /var/lib"; else echo "FOLDER LEFT:"; echo "$left_paths"; fi

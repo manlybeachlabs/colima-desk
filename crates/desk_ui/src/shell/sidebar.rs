@@ -96,6 +96,14 @@ pub fn toggle_button(shell: &Shell, window: &mut Window, cx: &mut Context<Shell>
         toolbar_icon_button_over(
             "shell-toggle",
             "panel-left",
+            castle_kit::Tip::new(if shell.root.shell.sidebar_open {
+                "Hide sidebar"
+            } else {
+                "Show sidebar"
+            })
+            .chord(super::keys::chord_text(&super::keys::sidebar_chord(
+                castle_kit::key_chord::Platform::current(),
+            ))),
             // Folded, the toggle reads as "on" with a grey fill; the Mac's (like the Swift app's) stays plain glass.
             !shell.root.shell.sidebar_open && !castle_kit::key_chord::Platform::current().is_mac(),
             1.0,

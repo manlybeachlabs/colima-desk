@@ -12,7 +12,7 @@ use crate::{
     interaction::{Interaction, PreviewState},
     reduce_motion::motion,
     status_mark::{breath, frozen_phase, phase_now},
-    text_style, Theme, ThemeExt as _,
+    text_style, Theme, ThemeExt as _, Tip, TipExt as _,
 };
 use castle_tokens::{color, icon as icon_size, size, ColorToken, TextStyle, Timing};
 use gpui::{
@@ -333,6 +333,7 @@ pub struct Button {
     centre_label: bool,
     autofocus: bool,
     on_click: Option<ClickHandler>,
+    tip: Option<Tip>,
 }
 
 impl Button {
@@ -351,7 +352,16 @@ impl Button {
             centre_label: false,
             autofocus: false,
             on_click: None,
+            tip: None,
         }
+    }
+
+    /// The tooltip of a button that shows only an icon: what it does in plain words ("Follow new lines: on"), and its shortcut. A button
+    /// with its words in view shows no tooltip; one with no label and a glyph (or an icon role) must have these words, or it is listed
+    /// by [`crate::tooltip::icon_only_without_tip`], which the test of every page fails on. An icon role with a `label` falls back to it.
+    pub fn tip(mut self, tip: impl Into<Tip>) -> Self {
+        self.tip = Some(tip.into());
+        self
     }
 
     pub fn size(mut self, size: ButtonSize) -> Self {
@@ -452,7 +462,17 @@ impl Button {
             centre_label,
             autofocus,
             on_click,
+            tip,
         } = self;
+        // A button that shows only its icon says what it does on hover; one with no words for it is listed for the audit.
+        let icon_only = glyph.is_some() && (label.is_none() || role.is_icon_only());
+        let tip = if icon_only {
+            let tip = tip.or_else(|| label.clone().map(Tip::new));
+            crate::tooltip::note_icon_only(window, &id.to_string(), tip.as_ref());
+            tip.filter(|t| !t.is_empty())
+        } else {
+            None
+        };
         let m = metrics(role, size);
         // A disabled primary swaps its colours and stays at full opacity; every other disabled button is at 0.45 (`Components.swift:106`).
         let own_disabled_look = role == ButtonRole::Primary && state.disabled && !state.loading;
@@ -664,7 +684,11 @@ impl Button {
         if let (Some(handler), false) = (on_click, state.is_disabled()) {
             root = root.on_click(move |e, w, cx| handler(e, w, cx));
         }
-        root.child(ring).child(crate::tooltip::anchor())
+        let root = root.child(ring).child(crate::tooltip::anchor());
+        match tip {
+            Some(tip) => root.tip(tip),
+            None => root,
+        }
     }
 }
 
