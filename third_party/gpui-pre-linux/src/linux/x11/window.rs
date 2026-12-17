@@ -491,8 +491,17 @@ impl X11WindowState {
 
         let visual_set = find_visuals(xcb, x_screen_index);
 
+        // Colima Desk patch: an ARGB (depth 32) visual only when a compositor runs. Without one
+        // the alpha channel shows nothing (no transparency, server-side decorations), and Mesa
+        // before 24.1 cannot present to such a window from software rendering on an X server
+        // without DRI3 (llvmpipe on Xvfb, Xvnc, xrdp: Ubuntu 22.04): its put-image path is
+        // hard-coded to depth 24, the X server refuses every frame and the window stays blank.
         let visual = match visual_set.transparent {
-            Some(visual) => visual,
+            Some(visual) if super::check_compositor_present(xcb, visual_set.root) => visual,
+            Some(_) => {
+                log::info!("x11: no compositor present, using the opaque root visual");
+                visual_set.inherit
+            }
             None => {
                 log::warn!("Unable to find a transparent visual",);
                 visual_set.inherit

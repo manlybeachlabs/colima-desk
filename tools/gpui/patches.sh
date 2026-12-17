@@ -11,12 +11,12 @@
 #                                           re-export with `git diff`, and continue. The result is written to <dir>.patched/.
 #   tools/gpui/patches.sh export            regenerate the series from git history (tools/gpui/export_patches.py)
 #
-# Pristine packages: crates.io gpui-pre, gpui-pre-wgpu, gpui-pre-windows 0.3.14 from the cargo registry (gpui-pre also with examples/
+# Pristine packages: crates.io gpui-pre, gpui-pre-wgpu, gpui-pre-windows, gpui-pre-linux 0.3.14 from the cargo registry (gpui-pre also with examples/
 # removed, patch 00). gpui-pre-apple has no crates.io twin of that name: its baseline is git commit 6955038 ("vendored unmodified").
 set -euo pipefail
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$here"
-CRATES="gpui-pre gpui-pre-wgpu gpui-pre-windows gpui-pre-apple"
+CRATES="gpui-pre gpui-pre-wgpu gpui-pre-windows gpui-pre-apple gpui-pre-linux"
 VERSION=0.3.14
 
 baseline() { # crate dest
