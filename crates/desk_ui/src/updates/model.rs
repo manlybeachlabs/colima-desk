@@ -2,6 +2,34 @@
 //! What the Software Update window shows for a status: the screen, its words, its buttons. Pure, so a test states every screen.
 
 use super::{Problem, Release, Snapshot, Stage};
+use castle_tokens::{metrics, TextStyle};
+
+/// The window's padding, the icon's side and the gap between the icon and the words (the view draws with the same numbers).
+pub const PAD: f32 = 24.0;
+pub const ICON: f32 = 64.0;
+pub const ICON_GAP: f32 = 16.0;
+/// The gap between the lines of the words column, and between the body and the buttons.
+pub const COLUMN_GAP: f32 = 8.0;
+pub const FOOT_GAP: f32 = 16.0;
+/// The tall window of "update found" (its release notes need the room), in points.
+pub const FOUND_SIZE: (f32, f32) = (560.0, 420.0);
+/// The width of every other screen: Sparkle's small window (updates-S17).
+pub const SMALL_WIDTH: f32 = 420.0;
+/// The spinner and the progress bar with the space above them.
+const SPINNER_BLOCK: f32 = 6.0 + 18.0;
+const BAR_BLOCK: f32 = 8.0 + 6.0;
+
+/// How many lines a text takes in a style at a width: GPUI's measure in the window, [`estimated_lines`] in a test of the numbers.
+pub type Lines<'a> = &'a dyn Fn(&str, TextStyle, f32) -> usize;
+
+/// A guess of [`Lines`] that errs on the long side: an average character is about 0.55 of the font size wide.
+pub fn estimated_lines(text: &str, style: TextStyle, width: f32) -> usize {
+    let per_line = (width / (style.size() * 0.55)).floor().max(1.0) as usize;
+    text.split('\n')
+        .map(|line| line.chars().count().div_ceil(per_line).max(1))
+        .sum::<usize>()
+        .max(1)
+}
 
 pub const TITLE_FOUND: &str = "A new version of Colima Desk is available!";
 pub const NOTES_HEADING: &str = "Release Notes:";
@@ -136,6 +164,34 @@ impl Screen {
                 vec![b(Act::Ok, "OK", "update.ok", true)]
             }
         }
+    }
+
+    /// The window this screen needs, in points: "update found" is the tall window (its notes grow into it); every other screen is a
+    /// small window as wide as [`SMALL_WIDTH`] and as tall as its own content (icon at the left, the words, a spinner or a bar when
+    /// there is one, the buttons at the foot), as Sparkle's are (updates-S17). Nothing is cut and nothing scrolls.
+    pub fn window_size(&self, lines: Lines) -> (f32, f32) {
+        if matches!(self, Screen::Found { .. }) {
+            return FOUND_SIZE;
+        }
+        let words_width = SMALL_WIDTH - 2.0 * PAD - ICON - ICON_GAP;
+        let line = |style: TextStyle| crate::updates::line_height(style);
+        let title = self.title();
+        let mut column = lines(&title, TextStyle::CalloutSemibold, words_width) as f32
+            * line(TextStyle::CalloutSemibold);
+        if let Some(message) = self.message() {
+            column += COLUMN_GAP
+                + lines(&message, TextStyle::Body, words_width) as f32 * line(TextStyle::Body);
+        }
+        match self {
+            Screen::Checking | Screen::Installing { .. } => column += COLUMN_GAP + SPINNER_BLOCK,
+            Screen::Downloading { .. } => column += COLUMN_GAP + BAR_BLOCK,
+            _ => {}
+        }
+        let mut height = 2.0 * PAD + column.max(ICON);
+        if !self.buttons().is_empty() {
+            height += FOOT_GAP + metrics::size::CONTROL_SMALL;
+        }
+        (SMALL_WIDTH, height.ceil())
     }
 
     /// What Return does.
@@ -454,5 +510,67 @@ mod tests {
         sorted.sort_unstable();
         sorted.dedup();
         assert_eq!(sorted.len(), ids.len());
+    }
+
+    #[test]
+    fn case_updr_47_every_short_screen_is_a_small_window_as_tall_as_its_content() {
+        let r = release();
+        let lines: Lines = &estimated_lines;
+        let size = |s: &Screen| s.window_size(lines);
+        let found = Screen::Found {
+            release: r.clone(),
+            current: "0.3.1".into(),
+            auto_download: false,
+        };
+        // only "update found" is the tall window; its notes need the room
+        assert_eq!(size(&found), (560.0, 420.0));
+        let short = [
+            Screen::Checking,
+            Screen::Downloading {
+                release: r.clone(),
+                percent: 22,
+            },
+            Screen::Ready {
+                release: r.clone(),
+                needs_admin: false,
+            },
+            Screen::Ready {
+                release: r.clone(),
+                needs_admin: true,
+            },
+            Screen::Installing { release: r.clone() },
+            Screen::UpToDate {
+                current: "0.3.1".into(),
+            },
+            Screen::Error(problem()),
+            Screen::Off {
+                reason: "This copy of Colima Desk does not update itself".into(),
+            },
+        ];
+        for screen in &short {
+            let (w, h) = size(screen);
+            assert_eq!(w, 420.0, "{screen:?}");
+            // the icon, the padding and, when there are buttons, their row: never taller than the found window, never cut
+            assert!(h >= 2.0 * PAD + ICON, "{screen:?}: {h}");
+            assert!(h <= 240.0, "{screen:?}: {h}");
+        }
+        // a screen with no buttons is shorter than the same words with them
+        let (_, installing) = size(&Screen::Installing { release: r.clone() });
+        let (_, ready) = size(&Screen::Ready {
+            release: r.clone(),
+            needs_admin: false,
+        });
+        assert!(installing < ready);
+        // the admin line adds a line to Ready; a longer error sentence grows its window
+        let admin = size(&Screen::Ready {
+            release: r.clone(),
+            needs_admin: true,
+        });
+        assert!(admin.1 > ready);
+        let long = Problem {
+            message: "The update could not be installed because the disk is full and nothing could be written".into(),
+            hint: Some("Free some space and try again; the downloaded file was deleted so nothing is left behind".into()),
+        };
+        assert!(size(&Screen::Error(long)).1 > size(&Screen::Error(problem())).1);
     }
 }

@@ -1,7 +1,7 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
 //! The Software Update window's view.
 
-use super::model::{self, Act, Screen};
+use super::model::{self, Act, Screen, COLUMN_GAP, FOOT_GAP, ICON, ICON_GAP, PAD};
 use super::notes::{self, Block, Span};
 use super::{Problem, Release, Snapshot, Stage, UpdatesPort};
 use castle_kit::status_mark::{status_shape, StatusShape};
@@ -18,8 +18,6 @@ use gpui::{
 use std::rc::Rc;
 use std::sync::Arc;
 
-const PAD: f32 = 24.0;
-const ICON: f32 = 64.0;
 const NOTES_MIN_HEIGHT: f32 = 96.0;
 
 pub struct UpdateView {
@@ -32,6 +30,8 @@ pub struct UpdateView {
     problem: Option<Problem>,
     scroll: ScrollHandle,
     focus: FocusHandle,
+    /// The window size last asked of the platform for the screen showing (updates-S17: the window sizes to its screen).
+    asked_size: Option<(f32, f32)>,
 }
 
 impl UpdateView {
@@ -77,6 +77,7 @@ impl UpdateView {
             problem: None,
             scroll: ScrollHandle::new(),
             focus,
+            asked_size: None,
         };
         if check {
             view.start_check(cx);
@@ -96,6 +97,28 @@ impl UpdateView {
 
     pub fn screen(&self) -> Screen {
         Screen::of(&self.snap, self.checking, self.problem.as_ref())
+    }
+
+    /// The window this screen needs, measured with the window's own text (updates-S17).
+    pub fn wanted_size(&self, window: &Window) -> (f32, f32) {
+        self.screen().window_size(&|text, style, width| {
+            castle_kit::text_fit::text_lines(window, text, style, width)
+        })
+    }
+
+    /// Makes the window the size of the screen it shows. The platform keeps the window's top-left corner when it changes size.
+    fn fit_window(&mut self, window: &mut Window) {
+        let want = self.wanted_size(window);
+        if self.asked_size == Some(want) {
+            return;
+        }
+        self.asked_size = Some(want);
+        let now = window.viewport_size();
+        if (f32::from(now.width) - want.0).abs() > 0.5
+            || (f32::from(now.height) - want.1).abs() > 0.5
+        {
+            window.resize(gpui::size(px(want.0), px(want.1)));
+        }
     }
 
     /// Check for Updates…: asks the updater unless an update is already found or on its way (then that is what the window shows).
@@ -389,6 +412,7 @@ fn bar(percent: u8, theme: &Theme) -> gpui::Div {
 
 impl Render for UpdateView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.fit_window(window);
         let theme = cx.theme();
         let me = cx.entity().downgrade();
         let screen = self.screen();
@@ -402,7 +426,7 @@ impl Render for UpdateView {
             .flex_col()
             .flex_1()
             .min_w_0()
-            .gap(px(8.0))
+            .gap(px(COLUMN_GAP))
             .child(title);
         if let Some(message) = screen.message() {
             column = column.child(
@@ -506,21 +530,14 @@ impl Render for UpdateView {
             }
         }
         let icon = crate::settings::ui::app_icon(ICON);
-        // The found screen is full height (its notes grow); the short ones sit in the middle with the icon beside their words.
-        let centred = !matches!(screen, Screen::Found { .. });
+        // The icon stands at the left, at the top, with the words beside it (Sparkle's layout); the notes of the found screen grow.
         let body = div()
             .flex()
             .flex_row()
             .flex_1()
             .min_h_0()
-            .gap(px(16.0))
-            .when(centred, |d| d.items_center())
-            .child(
-                div()
-                    .flex_none()
-                    .when(!centred, |d| d.self_start())
-                    .child(icon),
-            )
+            .gap(px(ICON_GAP))
+            .child(div().flex_none().self_start().child(icon))
             .child(column);
         let focus = self.focus.clone();
         let screen_id = screen.id();
@@ -532,7 +549,7 @@ impl Render for UpdateView {
             .size_full()
             .flex()
             .flex_col()
-            .gap(px(16.0))
+            .gap(px(FOOT_GAP))
             .p(px(PAD))
             .bg(theme.color(&color::PAGE))
             .text_color(theme.color(&color::TEXT))

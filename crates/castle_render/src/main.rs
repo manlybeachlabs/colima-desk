@@ -126,7 +126,16 @@ fn main() {
                     world: world.clone(),
                     appearance: *appearance,
                     size: if args.update {
-                        castle_render::update_size()
+                        // every screen has the window of its own content (Sparkle's small windows), measured like the app does
+                        let state = args.state.as_deref().unwrap_or("found");
+                        match castle_render::update_size_for(state) {
+                            Ok(size) => size,
+                            Err(e) => {
+                                failed += 1;
+                                eprintln!("castle_render: update {state}: {e:#}");
+                                continue;
+                            }
+                        }
                     } else if *panel {
                         castle_render::panel_size()
                     } else {
