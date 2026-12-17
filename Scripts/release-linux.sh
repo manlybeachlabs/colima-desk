@@ -81,9 +81,13 @@ mkdir -p /tools/apt/archives/partial /tools/apt/lists/partial
 APT=(-o Dir::Cache::archives=/tools/apt/archives -o Dir::State::lists=/tools/apt/lists -o APT::Install-Recommends=false -qq)
 if [[ -z "$(find /tools/apt/lists -maxdepth 1 -name '*Packages*' -mtime -1 2>/dev/null | head -1)" ]]; then apt-get "${APT[@]}" update; fi
 apt-get "${APT[@]}" install -y --no-install-recommends \
-  build-essential ca-certificates curl rsync file git python3 binutils xz-utils dpkg-dev \
+  build-essential ca-certificates curl rsync file git python3 binutils xz-utils dpkg-dev squashfs-tools \
   libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev libfontconfig-dev libvulkan-dev pkg-config \
   clang mold desktop-file-utils appstream rpm >/dev/null
+# A fresh container has fresh directory times after the apt install, and the build script of yeslogic-fontconfig-sys says
+# rerun-if-changed=/usr/lib/x86_64-linux-gnu: every run would rebuild fontconfig, GPUI and the app (4 minutes). The packages are the same
+# each time, so the directories get one fixed old time.
+touch -d 2020-01-01 /usr/lib/x86_64-linux-gnu /usr/lib /usr/include /usr/share/pkgconfig /usr/lib/x86_64-linux-gnu/pkgconfig 2>/dev/null || true
 
 stamp "source: the committed files of the checkout, synced into /work/src (unchanged files keep their time, so cargo rebuilds only what changed)"
 mkdir -p /work/src /work/target /tools/bin
@@ -106,7 +110,7 @@ fi
 
 stamp "cargo-deb, cargo-generate-rpm"
 for tool in cargo-deb cargo-generate-rpm; do
-  command -v "$tool" >/dev/null || ( cd /work/src && nice -n 10 cargo install --locked "$tool" -j "${JOBS:-4}" )
+  command -v "$tool" >/dev/null || CARGO_TARGET_DIR=/tmp/install-target nice -n 10 cargo install --locked "$tool" -j "${JOBS:-4}"
 done
 
 stamp "appimagetool $APPIMAGETOOL_VERSION (pinned, sha256 checked)"
