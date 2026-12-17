@@ -23,24 +23,41 @@ Scripts/package-linux.sh --only deb,rpm
 ```
 
 Tools: `cargo-deb`, `cargo-generate-rpm` (`cargo install --locked`), `appimagetool` (a release from
-github.com/AppImage/appimagetool; the workflow pins 1.9.1; `APPIMAGETOOL=path` if it is not on `PATH`), `desktop-file-validate`
+github.com/AppImage/appimagetool; `Scripts/release-linux.sh` pins 1.9.1; `APPIMAGETOOL=path` if it is not on `PATH`), `desktop-file-validate`
 (desktop-file-utils), `appstreamcli` (appstream), ImageMagick only for `packaging/make-icons.sh`. The script stops and names a missing tool.
 
 Pre-release versions (`0.3.0-beta.1`): the deb version is `0.3.0~beta.1`, the rpm version `0.3.0` with release `0.beta.1`, so a
 pre-release sorts before the release in both.
 
-## The release job
+## The release job (local)
 
-`.github/workflows/release.yml` runs on a tag `v<version>`:
+There is no GitHub Actions (D-058). `Scripts/release-linux.sh [--version X] [--out DIR] [--skip-tests] [--no-vpk]` is the release job; it runs on
+the Linux build machine (qnix1) from a clean checkout:
 
-1. The tag must equal `v` plus the content of `VERSION`; otherwise it stops.
-2. It builds on Ubuntu 22.04 (older glibc: the packages install on Ubuntu 22.04 and later, Debian 12 and later, Fedora 38 and later).
-3. It runs `Scripts/package-linux.sh`, creates a **draft** release `v<version>` (or reuses the existing draft) and uploads the files.
-   If the release is already published it stops: a published release is never changed (make a newer version).
+1. It refuses a dirty tree (uncommitted or untracked files) and takes the version from `VERSION` (or `--version`, any semver, for example
+   `0.3.1-local.1`).
+2. In one throw-away `ubuntu:22.04` container (`docker run --rm`; older glibc: the packages install on Ubuntu 22.04 and later, Debian 12
+   and later, Fedora 38 and later) it installs the build tools (the GPUI `-dev` packages, clang, mold, desktop-file-utils, appstream, rpm,
+   squashfs-tools, rustup with the toolchain of `rust-toolchain.toml`, `cargo-deb`, `cargo-generate-rpm`, the pinned appimagetool 1.9.1 whose
+   sha256 is checked, .NET 8 and `vpk` of the `velopack` crate's version), copies the committed files into the build volume and runs
+   `Scripts/package-linux.sh --version X`. The cargo registry, the tools, rustup and the build output live in the named volumes
+   `colima-desk-release-cargo`, `-target` and `-tools` (label `colima-desk-release=1`), so the next run is incremental.
+3. It checks that the binary inside the `.deb` needs glibc 2.35 or less and prints the highest version (`GLIBC MAX NEEDED`).
+4. It copies `dist/linux/*` to `--out` (default `dist/release/<version>/linux`).
+5. Unless `--skip-tests`, `packaging/test/run.sh` installs, starts under Xvfb and removes each package in throw-away containers: the `.deb`
+   and the AppImage on `ubuntu:22.04` then `ubuntu:24.04`, the `.rpm` on `fedora:42` then `fedora:latest`. One `RESULT` line per package
+   and image; the pictures and logs are in `<out>.package-test`. The script exits non-zero when one fails.
 
-It never publishes. The owner publishes the draft in GitHub when he decides.
+It never publishes anything. To publish, the owner creates the GitHub release `v<version>` and uploads the files of `--out` by hand.
+To release: set `VERSION` (and the workspace version), merge, check out the commit, `Scripts/release-linux.sh`.
 
-To release: set `VERSION`, merge, then `git tag v<version> && git push origin v<version>`.
+### Timings
+
+qnix1 (8 cores, shared with other jobs, so these vary): cold, with empty volumes, about 30 minutes (apt, rustup, cargo-deb, cargo-generate-rpm,
+.NET and vpk about 8 minutes, then the release build of GPUI and the app about 20 minutes); warm, about 6 minutes of build (the app and the
+crates that read the version and the commit are rebuilt and linked; with the fixed file times the fontconfig, GPUI and platform crates are
+not rebuilt, which should bring it to about 3 minutes). The install tests, three containers side by side, add about 10 minutes (a package
+mirror that stalls fails the package after 20 minutes).
 
 ## How each package updates (spec-updates.md, updates-S25 to S31)
 

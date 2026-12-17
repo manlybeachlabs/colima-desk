@@ -257,8 +257,8 @@ Ids (test ids of the panel): `menubar.panel`, `menubar.header`, `menubar.open`, 
 ## Part 3: packages and the release job (REL-004, REL-005, `linux-S60` to `linux-S71`)
 
 Colima Desk for Linux ships as three packages built from one release build of `apps/colima_desk`: a `.deb`, an `.rpm` and an
-AppImage. `Scripts/package-linux.sh` builds them; `.github/workflows/release.yml` runs it for a tag and attaches the files to a
-**draft** release. Facts and commands: [release-linux.md](release-linux.md). Ids `linux-S60` to `linux-S71`.
+AppImage. `Scripts/package-linux.sh` builds them; `Scripts/release-linux.sh` runs it on the build machine in an Ubuntu 22.04
+container and install-tests the files in containers (there is no GitHub Actions, D-058); it publishes nothing. Facts and commands: [release-linux.md](release-linux.md). Ids `linux-S60` to `linux-S71`.
 
 | fact | value |
 |---|---|
@@ -315,11 +315,12 @@ Feature: Linux packages
     And the AppImage is the Velopack update path (job desk_update): it carries the same app id, version and icon, and `vpk pack` is
       run on the same release folder when `vpk` is installed
 
-  Scenario: linux-S69 The release job needs a tag and never publishes
-    Given a tag v<version> that equals VERSION
-    When the release workflow runs
-    Then it builds the Linux packages and uploads them to a draft release named v<version>
-    And it never creates a published release, never edits a published one, and refuses a tag that differs from VERSION
+  Scenario: linux-S69 The release job runs locally, builds from a clean checkout and never publishes
+    Given a clean checkout (a dirty tree is refused)
+    When Scripts/release-linux.sh runs
+    Then it builds the Linux packages in a throw-away Ubuntu 22.04 container, checks that the binary needs glibc 2.35 or less, and copies them to the output folder
+    And it installs each package in throw-away containers of other distributions and exits non-zero when one fails
+    And it uploads and publishes nothing
 
   Scenario: linux-S70 No GPL code is shipped
     Then cargo deny check licenses bans passes for the workspace and the package files carry the MIT licence
