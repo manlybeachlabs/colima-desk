@@ -76,7 +76,9 @@ impl BackendFailure {
                 UpdateErrorCode::CommandFailed,
                 "The update was not installed",
             )
-            .with_recovery("Colima Desk keeps running as it was. Press Install Update to try again"),
+            .with_recovery(
+                "Colima Desk keeps running as it was. Press Install Update to try again",
+            ),
             BackendFailure::NoPkexec => UpdateError::new(
                 UpdateErrorCode::CommandFailed,
                 "The update could not be installed",
@@ -167,7 +169,7 @@ impl VelopackBackend {
         let options = UpdateOptions {
             // Never downgrade: a beta that is newer than the newest stable stays (updates-S10).
             AllowVersionDowngrade: false,
-            ExplicitChannel: Some(channel.as_str().to_string()),
+            ExplicitChannel: Some(channel.velopack_name()),
             ..Default::default()
         };
         UpdateManager::new_boxed(

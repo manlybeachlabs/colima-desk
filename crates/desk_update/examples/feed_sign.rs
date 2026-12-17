@@ -1,5 +1,5 @@
-//! Sign a feed file for the release job (REL-005): `cargo run -p desk_update --example feed_sign -- <seed-file> <releases.stable.json>`
-//! writes `<releases.stable.json>.sig`. The seed file holds the 32-byte Ed25519 seed as base64 (one line). `--public <seed-file>` prints
+//! Sign a feed file for the release job (REL-005): `cargo run -p desk_update --example feed_sign -- <seed-file> <releases.linux-stable.json>`
+//! writes `<releases.linux-stable.json>.sig`. The seed file holds the 32-byte Ed25519 seed as base64 (one line). `--public <seed-file>` prints
 //! the public key for `FEED_PUBLIC_KEY_BASE64`.
 
 use base64::{engine::general_purpose::STANDARD, Engine};

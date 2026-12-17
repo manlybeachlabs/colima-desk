@@ -179,6 +179,7 @@ impl UpdateSource for SignedFeedSource {
         _app: &Manifest,
         _staged_user_id: &str,
     ) -> Result<VelopackAssetFeed, Error> {
+        // `channel` is the Velopack channel the manager was given: `<os>-<channel>` (Channel::velopack_name)
         let file = format!("releases.{channel}.json");
         let (bytes, _) = self.fetch_signed(&file)?;
         let feed: VelopackAssetFeed = serde_json::from_slice(&bytes)?;

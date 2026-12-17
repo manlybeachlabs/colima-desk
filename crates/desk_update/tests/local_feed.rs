@@ -115,7 +115,11 @@ impl Install {
         let app = base.join("install/ColimaDesk.app");
         let macos = app.join("Contents/MacOS");
         fs::create_dir_all(&macos).unwrap();
-        fs::write(macos.join("sq.version"), nuspec(version, "stable", "")).unwrap();
+        fs::write(
+            macos.join("sq.version"),
+            nuspec(version, &Channel::Stable.velopack_name(), ""),
+        )
+        .unwrap();
         fs::write(macos.join("UpdateMac"), STAND_IN).unwrap();
         fs::set_permissions(macos.join("UpdateMac"), fs::Permissions::from_mode(0o755)).unwrap();
         let config = VelopackLocatorConfig {
@@ -260,7 +264,11 @@ fn case_updr_13_local_folder_update() {
     let base = tempfile::tempdir().unwrap();
     let feed = base.path().join("feed");
     fs::create_dir_all(&feed).unwrap();
-    publish(&feed, "stable", &["0.3.0-a", "0.3.0-b"]);
+    publish(
+        &feed,
+        &Channel::Stable.velopack_name(),
+        &["0.3.0-a", "0.3.0-b"],
+    );
     let install = Install::new(base.path(), "0.3.0-a");
     let mut updater = updater(
         &install,
@@ -320,7 +328,7 @@ fn case_updr_14_local_http_update() {
     let base = tempfile::tempdir().unwrap();
     let feed = base.path().join("feed");
     fs::create_dir_all(&feed).unwrap();
-    publish(&feed, "stable", &["0.3.0-b"]);
+    publish(&feed, &Channel::Stable.velopack_name(), &["0.3.0-b"]);
     let server = Server::start(feed.clone());
     let install = Install::new(base.path(), "0.3.0-a");
     let mut updater = updater(
@@ -343,11 +351,13 @@ fn case_updr_14_local_http_update() {
     // the requests: the signed list, its signature, the package; each with only the user agent, no query
     let requests = server.requests.lock().unwrap().clone();
     let paths: Vec<&str> = requests.iter().map(|(p, _)| p.as_str()).collect();
+    let list = format!("/{}", Channel::Stable.feed_file());
+    let signature = format!("{list}.sig");
     assert_eq!(
         paths,
         [
-            "/releases.stable.json",
-            "/releases.stable.json.sig",
+            list.as_str(),
+            signature.as_str(),
             "/ColimaDesk-0.3.0-b-full.nupkg"
         ]
     );
@@ -364,7 +374,7 @@ fn case_updr_11_feed_signature_on_the_wire() {
     let base = tempfile::tempdir().unwrap();
     let feed = base.path().join("feed");
     fs::create_dir_all(&feed).unwrap();
-    publish(&feed, "stable", &["0.3.0-b"]);
+    publish(&feed, &Channel::Stable.velopack_name(), &["0.3.0-b"]);
     let check = |feed: &Path, name: &str| {
         // a fresh install each time: a package left in the packages folder by an earlier check would be Ready already
         let install = Install::new(&base.path().join(name), "0.3.0-a");
@@ -377,7 +387,7 @@ fn case_updr_11_feed_signature_on_the_wire() {
     };
     assert!(check(&feed, "s1").is_ok());
     // the list changed after it was signed
-    let list = feed.join("releases.stable.json");
+    let list = feed.join(Channel::Stable.feed_file());
     let text = fs::read_to_string(&list).unwrap();
     fs::write(&list, text.replace("Notes for", "Evil for")).unwrap();
     let error = check(&feed, "s2").unwrap_err();
@@ -385,7 +395,7 @@ fn case_updr_11_feed_signature_on_the_wire() {
     // signed with another key
     fs::write(&list, &text).unwrap();
     fs::write(
-        feed.join("releases.stable.json.sig"),
+        feed.join(format!("{}.sig", Channel::Stable.feed_file())),
         sign_feed(&[1; 32], text.as_bytes()),
     )
     .unwrap();
@@ -394,7 +404,7 @@ fn case_updr_11_feed_signature_on_the_wire() {
         "The update could not be verified"
     );
     // no signature at all
-    fs::remove_file(feed.join("releases.stable.json.sig")).unwrap();
+    fs::remove_file(feed.join(format!("{}.sig", Channel::Stable.feed_file()))).unwrap();
     assert_eq!(
         check(&feed, "s4").unwrap_err().message,
         "The update could not be verified"
@@ -409,7 +419,7 @@ fn case_updr_11_feed_signature_on_the_wire() {
     let evil = text.replace("ColimaDesk-0.3.0-b-full.nupkg", "../../etc/passwd.nupkg");
     fs::write(&list, &evil).unwrap();
     fs::write(
-        feed.join("releases.stable.json.sig"),
+        feed.join(format!("{}.sig", Channel::Stable.feed_file())),
         sign_feed(&SEED, evil.as_bytes()),
     )
     .unwrap();
@@ -420,7 +430,7 @@ fn case_updr_11_feed_signature_on_the_wire() {
     // the signature file may carry a trailing newline
     fs::write(&list, &text).unwrap();
     fs::write(
-        feed.join("releases.stable.json.sig"),
+        feed.join(format!("{}.sig", Channel::Stable.feed_file())),
         format!("{}\n", sign_feed(&SEED, text.as_bytes())),
     )
     .unwrap();
@@ -433,7 +443,7 @@ fn case_updr_12_damaged_package() {
     let base = tempfile::tempdir().unwrap();
     let feed = base.path().join("feed");
     fs::create_dir_all(&feed).unwrap();
-    publish(&feed, "stable", &["0.3.0-b"]);
+    publish(&feed, &Channel::Stable.velopack_name(), &["0.3.0-b"]);
     // one byte of the package changes after the list was written (the size stays the same)
     let package = feed.join("ColimaDesk-0.3.0-b-full.nupkg");
     let mut bytes = fs::read(&package).unwrap();
@@ -470,7 +480,7 @@ fn case_updr_19_no_downgrade() {
     let base = tempfile::tempdir().unwrap();
     let feed = base.path().join("feed");
     fs::create_dir_all(&feed).unwrap();
-    publish(&feed, "stable", &["0.3.0-a"]);
+    publish(&feed, &Channel::Stable.velopack_name(), &["0.3.0-a"]);
     let install = Install::new(base.path(), "0.3.0-b");
     let mut updater = updater(
         &install,

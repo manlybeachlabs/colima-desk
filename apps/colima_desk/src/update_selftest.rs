@@ -122,6 +122,9 @@ mod tests {
             requested(&args(&["--update-selftest", "check"])).as_deref(),
             Some("check")
         );
-        assert_eq!(requested(&args(&["--update-selftest"])).as_deref(), Some(""));
+        assert_eq!(
+            requested(&args(&["--update-selftest"])).as_deref(),
+            Some("")
+        );
     }
 }

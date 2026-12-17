@@ -15,7 +15,7 @@ home: every path is a temp folder.
 | CASE-UPDR-01 | updates-S03 | updates.json: defaults, round trip, a write only on a change, a damaged file falls back to the defaults | P1 | `case_updr_01_settings_file` |
 | CASE-UPDR-02 | updates-S03 | "Last checked": Never, Today at, Yesterday at, a date | P2 | `case_updr_02_last_checked_words` |
 | CASE-UPDR-03 | updates-S11 | The feed address: https, loopback http and a folder are accepted; other http, empty hosts and junk are refused | P0 | `case_updr_03_feed_address` |
-| CASE-UPDR-04 | updates-S10 | The feed file of a channel and the channel words | P1 | `case_updr_04_channels` |
+| CASE-UPDR-04 | updates-S10 | The feed file of a channel (`releases.<os>-<channel>.json`, `linux-stable` and `osx-stable`) and the channel words | P1 | `case_updr_04_channels` |
 | CASE-UPDR-05 | updates-S04 | When a check is due: never, a day, less than a day, switched off, cannot update | P1 | `case_updr_05_due_schedule` |
 | CASE-UPDR-06 | updates-S05, S08 | A copy that cannot update: no request, nothing written, the reason in the status; the test binary is not an installed app | P0 | `case_updr_06_a_copy_that_cannot_update`, `case_updr_06_the_test_binary_is_not_an_installed_app` |
 | CASE-UPDR-07 | updates-S01 | A check ends up to date, available (with notes) or failed, and keeps the state | P0 | `case_updr_07_check_states` |
@@ -33,9 +33,20 @@ home: every path is a temp folder.
 | CASE-UPDR-19 | updates-S10 | A beta installed is never replaced by an older stable (no downgrade) | P1 | `case_updr_19_no_downgrade` |
 | CASE-UPDR-20 | updates-S16 | The fake client for the pages: scripted states, deterministic, no I/O | P2 | `case_updr_20_fake_client` |
 | CASE-UPDR-21 | updates-S15 | The app reads the Swift app's two Sparkle switches from its preferences file on the Mac (`plutil`, read only); `true`/`false`/`1`/`0` are booleans, anything else is unknown | P2 | `case_updr_21_the_swift_apps_sparkle_switches_read_as_booleans` |
+| CASE-UPDR-22 | updates-S22, S12 | The release key is the owner's update key; the test key replaces it for a folder, 127.0.0.1 and localhost feeds only, never for a public feed; a junk variable is ignored | P0 | `case_updr_22_test_key_only_for_a_local_feed`, `case_updr_11_feed_signature` |
+| CASE-UPDR-23 | updates-S18, S12, S07 | The signed package list: newer is available with notes (deb and rpm entries, pre-releases in order), same or older is up to date; a changed list, another key's signature and a missing signature are refused; an entry that leaves the folder is refused | P0 | `case_updr_23_the_signed_package_list_is_checked`, `case_updr_23_a_list_entry_cannot_leave_the_folder` |
+| CASE-UPDR-24 | updates-S19, S07 | The package download: size and SHA-256 of the signed list; a changed byte or a short file is refused and nothing is left in the cache | P0 | `case_updr_24_the_package_download_is_checked_and_a_damaged_one_deleted` |
+| CASE-UPDR-25 | updates-S20, S21 | Install Update hands the cached file to `apt-get`/`dnf` and relaunches; quitting installs nothing; a cancelled prompt, no pkexec and a failing package manager are plain errors that keep the package; a file swapped in the cache or a forged saved list is not installed | P0 | `case_updr_25_apply_installs_checks_again_and_relaunches`, `case_updr_25_a_cancelled_prompt_keeps_everything_and_can_be_tried_again`, `case_updr_25_a_package_swapped_in_the_cache_is_not_installed` |
+| CASE-UPDR-26 | updates-S17 | Which copy is a system package: the `install-kind` word and the program the package installed; a build-folder program, no file and another word are not | P0 | `case_updr_26_which_copy_is_a_system_package` |
+| CASE-UPDR-27 | updates-S22, S12 | `Scripts/sign-feed.py` and the app agree, both ways, with both engines (`cryptography` and pure python); a 64-byte key file is seed then public key; the seed is never printed | P0 | `case_updr_27_the_sign_feed_script_and_the_app_agree`, `case_updr_27_a_64_byte_key_file_is_seed_then_public_key` |
+| CASE-UPDR-28 | updates-S06, S07, S12, S23 | AppImage 0.3.1-test.1 finds, downloads and installs 0.3.1-test.2 from a local signed feed and the relaunched process is test.2; a damaged package and a feed signed with another key are refused and test.1 keeps running | P0 | `packaging/test/update-appimage.sh` (needs vpk, appimagetool, Xvfb; never part of the gate) |
+| CASE-UPDR-29 | updates-S17 to S20 | A .deb 0.3.1-test.1 in a throw-away ubuntu:24.04 container (root) updates to test.2 from a local signed list: `dpkg -s colima-desk` reads test.2; a damaged .deb and a wrong signature are refused | P0 | `packaging/test/update-deb.sh` (needs docker; never part of the gate) |
+| CASE-UPDR-30 | updates-S17 to S20 | The same for the .rpm in a throw-away fedora container (`rpm -q colima-desk`) | P1 | `packaging/test/update-rpm.sh` (needs docker; never part of the gate) |
 
-Spike S6 (REL-001): the 0.3.0-a to 0.3.0-b proof on this Mac is UPDR-13 and UPDR-14; the Linux AppImage proof runs in phase M with the
-same tests and the real `Update` binary.
+Spike S6 (REL-001): the 0.3.0-a to 0.3.0-b proof on this Mac is UPDR-13 and UPDR-14. The Linux proofs with the real `Update` binary
+(`UpdateNix`) and the real package managers are UPDR-28 to UPDR-30: `packaging/test/update-appimage.sh`,
+`update-deb.sh`, `update-rpm.sh` (each builds the two test versions with `Scripts/package-linux.sh` when they are not built yet, then drives `colima_desk --update-selftest check|install`, which runs Settings' Check for Updates… and the window's Install Update
+through `desk_update::Updates` against a local feed; it refuses any feed that is not on this computer).
 
 ## Swift app: Sparkle 2 (frozen)
 

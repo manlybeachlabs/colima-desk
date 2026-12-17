@@ -8,7 +8,7 @@ use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 
 /// Where every release copy looks for a newer version. Moving the feed means changing this one line. The feed file of a channel is
-/// `<feed>/releases.<channel>.json`; packages are `<feed>/<FileName>`.
+/// `<feed>/releases.<os>-<channel>.json`; packages are `<feed>/<FileName>`.
 pub const DEFAULT_FEED_URL: &str =
     "https://github.com/manlybeachlabs/colima-desk/releases/latest/download";
 
@@ -20,6 +20,14 @@ pub const FEED_PUBLIC_KEY_BASE64: &str = "GSB8J9es9X3QRr9OCa9BEwJtG26bDTz07N/aFF
 /// The environment variable of an end-to-end run: the base64 public key a local feed is signed with (updates-S12). It is honoured only
 /// for a feed on this computer ([`effective_key`]).
 pub const TEST_KEY_ENV: &str = "COLIMA_DESK_UPDATE_TEST_KEY";
+
+/// The system part of a Velopack channel name: the Mac and Linux builds each publish their own feed (`releases.osx-stable.json`,
+/// `releases.linux-stable.json`), so both can be attached to one GitHub release without colliding.
+pub const PLATFORM: &str = if cfg!(target_os = "macos") {
+    "osx"
+} else {
+    "linux"
+};
 
 /// The update channel (updates-S10).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -49,9 +57,14 @@ impl Channel {
         }
     }
 
-    /// `releases.stable.json`
+    /// The Velopack channel this system reads: `linux-stable`, `osx-beta`, ... (what `vpk pack --channel` gets).
+    pub fn velopack_name(self) -> String {
+        format!("{PLATFORM}-{}", self.as_str())
+    }
+
+    /// `releases.linux-stable.json` (Linux), `releases.osx-stable.json` (Mac).
     pub fn feed_file(self) -> String {
-        format!("releases.{}.json", self.as_str())
+        format!("releases.{}.json", self.velopack_name())
     }
 
     /// `linux-packages.stable.json`: the list of the `.deb` and `.rpm` of the channel (`system_package`).
@@ -301,9 +314,26 @@ mod tests {
     #[test]
     fn case_updr_04_channels() {
         assert_eq!(Channel::default(), Channel::Stable);
-        assert_eq!(Channel::Stable.feed_file(), "releases.stable.json");
-        assert_eq!(Channel::Beta.feed_file(), "releases.beta.json");
-        assert_eq!(Channel::Stable.packages_file(), "linux-packages.stable.json");
+        let os = if cfg!(target_os = "macos") {
+            "osx"
+        } else {
+            "linux"
+        };
+        assert_eq!(PLATFORM, os);
+        assert_eq!(Channel::Stable.velopack_name(), format!("{os}-stable"));
+        assert_eq!(Channel::Beta.velopack_name(), format!("{os}-beta"));
+        assert_eq!(
+            Channel::Stable.feed_file(),
+            format!("releases.{os}-stable.json")
+        );
+        assert_eq!(
+            Channel::Beta.feed_file(),
+            format!("releases.{os}-beta.json")
+        );
+        assert_eq!(
+            Channel::Stable.packages_file(),
+            "linux-packages.stable.json"
+        );
         assert_eq!(Channel::Beta.packages_file(), "linux-packages.beta.json");
         assert_eq!(Channel::Beta.label(), "Beta");
         assert_eq!(Channel::parse(" Beta "), Some(Channel::Beta));
@@ -337,7 +367,8 @@ mod tests {
         assert_eq!(key.verify(feed, "AAAA"), Err(SignatureError::Malformed));
         assert_eq!(key.verify(feed, ""), Err(SignatureError::Malformed));
         // the placeholder carried by a build before the release setup matches nothing
-        let placeholder = FeedKey::from_base64("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=").unwrap();
+        let placeholder =
+            FeedKey::from_base64("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=").unwrap();
         assert!(placeholder.is_placeholder());
         assert_ne!(placeholder.verify(feed, &good), Ok(()));
         assert!(FeedKey::from_base64("AAAA").is_err());
@@ -364,7 +395,10 @@ mod tests {
         // a local feed takes the test key
         for local in [&local_dir, &local_http, &localhost] {
             assert!(local.is_local());
-            assert_eq!(effective_key(local, Some(&release), Some(&text)), Some(test.clone()));
+            assert_eq!(
+                effective_key(local, Some(&release), Some(&text)),
+                Some(test.clone())
+            );
         }
         // a public feed always takes the release key, whatever the variable says
         for remote in [&public, &other_https] {
@@ -375,7 +409,10 @@ mod tests {
             );
         }
         // no variable, or a variable that is not a key: the release key, also on a local feed
-        assert_eq!(effective_key(&local_dir, Some(&release), None), Some(release.clone()));
+        assert_eq!(
+            effective_key(&local_dir, Some(&release), None),
+            Some(release.clone())
+        );
         assert_eq!(
             effective_key(&local_dir, Some(&release), Some("not a key")),
             Some(release.clone())

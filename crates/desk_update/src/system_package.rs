@@ -345,7 +345,8 @@ impl SystemPackageBackend {
     }
 
     fn is_newer(&self, version: &str) -> Result<bool, BackendFailure> {
-        let new = parse_version(version).ok_or_else(|| other("the update list could not be read"))?;
+        let new =
+            parse_version(version).ok_or_else(|| other("the update list could not be read"))?;
         let old = parse_version(&self.installed)
             .ok_or_else(|| other("the installed version could not be read"))?;
         Ok(new > old)
@@ -566,7 +567,10 @@ mod tests {
 
     impl Installer for Recorder {
         fn install(&self, kind: PackageKind, file: &Path) -> InstallOutcome {
-            self.installed.lock().unwrap().push((kind, file.to_path_buf()));
+            self.installed
+                .lock()
+                .unwrap()
+                .push((kind, file.to_path_buf()));
             self.outcome.lock().unwrap().clone()
         }
         fn relaunch(&self) {
@@ -588,11 +592,8 @@ mod tests {
         }
         fn backend(&self, kind: PackageKind, installed: &str) -> SystemPackageBackend {
             let key = FeedKey::of_seed(&SEED);
-            let source = SignedFeedSource::new(
-                FeedLocation::Dir(self.feed()),
-                Some(key.clone()),
-                installed,
-            );
+            let source =
+                SignedFeedSource::new(FeedLocation::Dir(self.feed()), Some(key.clone()), installed);
             SystemPackageBackend::new(
                 source,
                 Some(key),
@@ -670,11 +671,13 @@ mod tests {
         assert_eq!(found.size, 25);
         // the same or a newer version installed: nothing
         assert_eq!(
-            rig.backend(PackageKind::Deb, "0.3.2").check(Channel::Stable),
+            rig.backend(PackageKind::Deb, "0.3.2")
+                .check(Channel::Stable),
             Ok(None)
         );
         assert_eq!(
-            rig.backend(PackageKind::Deb, "0.4.0").check(Channel::Stable),
+            rig.backend(PackageKind::Deb, "0.4.0")
+                .check(Channel::Stable),
             Ok(None)
         );
         // a pre-release sorts before its release, and test.2 after test.1
@@ -684,7 +687,8 @@ mod tests {
             .unwrap()
             .is_some());
         assert_eq!(
-            rig.backend(PackageKind::Deb, "0.3.3-test.1").check(Channel::Stable),
+            rig.backend(PackageKind::Deb, "0.3.3-test.1")
+                .check(Channel::Stable),
             Ok(None)
         );
         // no list for the channel
@@ -699,7 +703,8 @@ mod tests {
         altered[good.len() / 2] ^= 1;
         fs::write(&list, &altered).unwrap();
         assert_eq!(
-            rig.backend(PackageKind::Deb, "0.3.1").check(Channel::Stable),
+            rig.backend(PackageKind::Deb, "0.3.1")
+                .check(Channel::Stable),
             Err(BackendFailure::Unverified)
         );
         fs::write(&list, &good).unwrap();
@@ -709,12 +714,14 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            rig.backend(PackageKind::Deb, "0.3.1").check(Channel::Stable),
+            rig.backend(PackageKind::Deb, "0.3.1")
+                .check(Channel::Stable),
             Err(BackendFailure::Unverified)
         );
         fs::remove_file(rig.feed().join("linux-packages.stable.json.sig")).unwrap();
         assert_eq!(
-            rig.backend(PackageKind::Deb, "0.3.1").check(Channel::Stable),
+            rig.backend(PackageKind::Deb, "0.3.1")
+                .check(Channel::Stable),
             Err(BackendFailure::Unverified)
         );
     }
@@ -726,11 +733,18 @@ mod tests {
             &fs::read(rig.feed().join("linux-packages.stable.json")).unwrap(),
         )
         .unwrap();
-        for bad in ["../colima-desk.deb", "/etc/passwd.deb", "a/b.deb", "x.deb?y", "colima.rpm"] {
+        for bad in [
+            "../colima-desk.deb",
+            "/etc/passwd.deb",
+            "a/b.deb",
+            "x.deb?y",
+            "colima.rpm",
+        ] {
             list.deb.as_mut().unwrap().file = bad.into();
             write_list(&rig.feed(), &list);
             assert_eq!(
-                rig.backend(PackageKind::Deb, "0.3.1").check(Channel::Stable),
+                rig.backend(PackageKind::Deb, "0.3.1")
+                    .check(Channel::Stable),
                 Err(BackendFailure::Unverified),
                 "{bad}"
             );
@@ -739,7 +753,8 @@ mod tests {
         list.deb = None;
         write_list(&rig.feed(), &list);
         assert!(matches!(
-            rig.backend(PackageKind::Deb, "0.3.1").check(Channel::Stable),
+            rig.backend(PackageKind::Deb, "0.3.1")
+                .check(Channel::Stable),
             Err(BackendFailure::Other(_))
         ));
     }
@@ -751,7 +766,13 @@ mod tests {
         let release = backend.check(Channel::Stable).unwrap().unwrap();
         // not found by a check: refused
         assert!(backend
-            .download(&Release { version: "9.9.9".into(), ..release.clone() }, &|_| {})
+            .download(
+                &Release {
+                    version: "9.9.9".into(),
+                    ..release.clone()
+                },
+                &|_| {}
+            )
             .is_err());
         let seen = Mutex::new(vec![]);
         backend
@@ -762,7 +783,10 @@ mod tests {
             fs::read(rig.cache().join("colima-desk_0.3.2_amd64.deb")).unwrap(),
             b"pretend deb bytes"
         );
-        assert!(!rig.cache().join("colima-desk_0.3.2_amd64.deb.partial").exists());
+        assert!(!rig
+            .cache()
+            .join("colima-desk_0.3.2_amd64.deb.partial")
+            .exists());
         assert_eq!(backend.pending().unwrap().version, "0.3.2");
         // downloading again is a no-op that keeps the file
         backend.download(&release, &|_| {}).unwrap();
@@ -812,7 +836,10 @@ mod tests {
         let installed = rig.recorder.installed.lock().unwrap().clone();
         assert_eq!(
             installed,
-            vec![(PackageKind::Deb, rig.cache().join("colima-desk_0.3.2_amd64.deb"))]
+            vec![(
+                PackageKind::Deb,
+                rig.cache().join("colima-desk_0.3.2_amd64.deb")
+            )]
         );
         assert_eq!(*rig.recorder.relaunched.lock().unwrap(), 1);
         assert!(!rig.cache().join("colima-desk_0.3.2_amd64.deb").exists());

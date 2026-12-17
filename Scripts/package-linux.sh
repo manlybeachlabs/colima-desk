@@ -7,6 +7,10 @@
 #                                                            # it was built with: build it with COLIMA_DESK_VERSION=<the same version>)
 #   Scripts/package-linux.sh --only deb,rpm        # a subset of: deb rpm appimage
 #   Scripts/package-linux.sh --out DIR             # default dist/linux
+#   Scripts/package-linux.sh --channel beta        # the update channel of the feeds (default stable)
+#   Scripts/package-linux.sh --notes "text"        # the release notes of the .deb/.rpm update list (default: "Colima Desk <version>")
+# Also written: linux-packages.<channel>.json (the .deb/.rpm update list, unsigned: Scripts/sign-feed.py signs it) and, with vpk on PATH,
+# velopack/ (the AppImage's Velopack feed releases.linux-<channel>.json and packages; VPK_PACK_ID overrides the pack id, for tests).
 # Environment: CARGO_TARGET_DIR (where the build goes), APPIMAGETOOL (path of appimagetool; default: on PATH),
 #   APPIMAGETOOL_RUNTIME (a local AppImage runtime file, so appimagetool does not download one).
 # Nothing here installs anything on this machine or touches the owner's desktop: it only writes under --out and a temporary stage folder.
@@ -17,6 +21,8 @@ export PATH="$HOME/.cargo/bin:$PATH"
 APP_ID="cx.castle.colima-desk"
 VERSION="$(tr -d '[:space:]' < VERSION)"
 OUT="$ROOT/dist/linux"
+CHANNEL="stable"
+NOTES=""
 BINARY=""
 ONLY="deb,rpm,appimage"
 die() { echo "package-linux: $*" >&2; exit 1; }
@@ -26,11 +32,16 @@ while [[ $# -gt 0 ]]; do
     --binary) BINARY="${2:?--binary needs a path}"; shift 2 ;;
     --only) ONLY="${2:?--only needs deb,rpm,appimage}"; shift 2 ;;
     --out) OUT="${2:?--out needs a folder}"; shift 2 ;;
-    *) die "usage: Scripts/package-linux.sh [--version X] [--binary PATH] [--only deb,rpm,appimage] [--out DIR]" ;;
+    --channel) CHANNEL="${2:?--channel needs stable or beta}"; shift 2 ;;
+    --notes) NOTES="${2:?--notes needs a text}"; shift 2 ;;
+    *) die "usage: Scripts/package-linux.sh [--version X] [--binary PATH] [--only deb,rpm,appimage] [--out DIR] [--channel stable|beta] [--notes TEXT]" ;;
   esac
 done
 [[ "$(uname -s)" == "Linux" ]] || die "this script runs on Linux"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || die "the version is not semver (1.2.3 or 1.2.3-beta.1): $VERSION"
+mkdir -p "$OUT" && OUT="$(cd "$OUT" && pwd)"   # absolute: cargo deb and generate-rpm run in another folder
+[[ "$CHANNEL" == stable || "$CHANNEL" == beta ]] || die "--channel is stable or beta, not $CHANNEL"
+[[ -n "$NOTES" ]] || NOTES="Colima Desk $VERSION"
 want() { [[ ",$ONLY," == *",$1,"* ]]; }
 for part in ${ONLY//,/ }; do [[ "$part" == deb || "$part" == rpm || "$part" == appimage ]] || die "--only knows deb, rpm and appimage, not $part"; done
 # The window's app id (WM_CLASS, Wayland app_id) in code is the desktop file's StartupWMClass: the dock joins them to the icon and the name.
@@ -90,6 +101,11 @@ install -m 644 THIRD-PARTY-NOTICES.md "$R/usr/share/doc/colima-desk/THIRD-PARTY-
   echo "Comment: the third-party software in the binary (Rust crates, the Inter and JetBrains Mono fonts, Lucide icons) and their"
   echo " licence texts are listed in /usr/share/doc/colima-desk/THIRD-PARTY-NOTICES.md."
 } > "$R/usr/share/doc/colima-desk/copyright"
+# The mark that makes a .deb or .rpm copy update itself through its package manager (desk_update::system_package): the text is the kind.
+# One folder per kind, outside root/, so the AppImage (which carries root/usr) has no such file and updates through Velopack instead.
+mkdir -p "$STAGE/pkg/kind-deb" "$STAGE/pkg/kind-rpm"
+echo deb > "$STAGE/pkg/kind-deb/install-kind"
+echo rpm > "$STAGE/pkg/kind-rpm/install-kind"
 sed -e "s/@VERSION@/$VERSION/" -e "s/@RPM_RELEASE@/$RPM_RELEASE/" packaging/pkg/Cargo.toml > "$STAGE/pkg/Cargo.toml"
 : > "$STAGE/pkg/src/lib.rs"
 
@@ -104,7 +120,8 @@ else
 fi
 
 mkdir -p "$OUT"
-rm -f "$OUT"/colima-desk_* "$OUT"/colima-desk-*.rpm "$OUT"/Colima-Desk-*.AppImage "$OUT"/SHA256SUMS "$OUT"/*.sha256
+rm -f "$OUT"/colima-desk_* "$OUT"/colima-desk-*.rpm "$OUT"/Colima-Desk-*.AppImage "$OUT"/SHA256SUMS "$OUT"/*.sha256 "$OUT"/linux-packages.*.json "$OUT"/linux-packages.*.json.sig
+rm -rf "$OUT/velopack"
 
 if want deb; then
   echo "== .deb (cargo-deb)"
@@ -129,11 +146,40 @@ if want appimage; then
   ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$APPIMAGETOOL" --no-appstream "${runtime[@]}" "$APPDIR" "$OUT/Colima-Desk-${VERSION}-x86_64.AppImage"
   # The Velopack form of the same AppImage (job desk_update): same id, icon and version, built from the same stage folder.
   if command -v vpk >/dev/null; then
-    echo "== vpk pack (Velopack feed for the AppImage)"
-    vpk pack --packId "$APP_ID" --packVersion "$VERSION" --packDir "$APPDIR/usr/bin" --mainExe colima-desk --icon "$APPDIR/$APP_ID.png" --outputDir "$OUT/velopack"
+    echo "== vpk pack (Velopack feed for the AppImage, channel linux-$CHANNEL)"
+    # --channel linux-<channel>: the app reads releases.linux-<channel>.json (desk_update::feed::Channel::feed_file). The Mac build publishes
+    # osx-<channel>, so both feeds sit in one GitHub release without colliding.
+    NOTES_FILE="$STAGE/release-notes.md"; printf '%s\n' "$NOTES" > "$NOTES_FILE"
+    vpk pack --packId "${VPK_PACK_ID:-$APP_ID}" --packVersion "$VERSION" --packDir "$APPDIR/usr/bin" --mainExe colima-desk --icon "$APPDIR/$APP_ID.png" \
+      --channel "linux-$CHANNEL" --releaseNotes "$NOTES_FILE" --outputDir "$OUT/velopack"
   else
     echo "(vpk is not installed: no Velopack feed; the plain AppImage is built)"
   fi
+fi
+
+# The update list of the .deb and .rpm copies (D-058, updates-S17): the version, the notes, and each package with its size and SHA-256.
+# Unsigned here; the release job signs it with Scripts/sign-feed.py (linux-packages.<channel>.json.sig).
+if want deb || want rpm; then
+  DEB_FILE=""; RPM_FILE=""
+  want deb && DEB_FILE="colima-desk_${DEB_VERSION}_amd64.deb"
+  want rpm && RPM_FILE="colima-desk-${RPM_VERSION}-${RPM_RELEASE}.x86_64.rpm"
+  python3 -I - "$OUT" "$CHANNEL" "$VERSION" "$NOTES" "$DEB_FILE" "$RPM_FILE" <<'PY'
+import hashlib, json, os, sys
+out, channel, version, notes, deb, rpm = sys.argv[1:7]
+def entry(name):
+    path = os.path.join(out, name)
+    digest = hashlib.sha256(open(path, "rb").read()).hexdigest()
+    return {"file": name, "size": os.path.getsize(path), "sha256": digest}
+doc = {"version": version, "notes": notes}
+if deb:
+    doc["deb"] = entry(deb)
+if rpm:
+    doc["rpm"] = entry(rpm)
+with open(os.path.join(out, f"linux-packages.{channel}.json"), "w") as f:
+    json.dump(doc, f, indent=2)
+    f.write("\n")
+PY
+  echo "== linux-packages.$CHANNEL.json (unsigned; Scripts/sign-feed.py signs it)"
 fi
 
 ( cd "$OUT" && for f in colima-desk_* colima-desk-*.rpm Colima-Desk-*.AppImage; do [[ -f "$f" ]] && sha256sum "$f" > "$f.sha256"; done; cat ./*.sha256 > SHA256SUMS )
