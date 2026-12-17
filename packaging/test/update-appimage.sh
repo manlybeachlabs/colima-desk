@@ -39,9 +39,9 @@ cp "$V1/$APPIMAGE_NAME" "$APP"; chmod +x "$APP"
 STARTED=()
 cleanup() {
   for pid in "${STARTED[@]}"; do kill "$pid" 2>/dev/null || true; done
-  # the relaunched app: a process that carries our private APPIMAGE path in its environment (it was started by the update we ran)
+  # the window of step 6: a process that carries our private APPIMAGE path in its environment (we started it)
   for p in /proc/[0-9]*; do
-    if tr '\0' '\n' < "$p/environ" 2>/dev/null | grep -qx "APPIMAGE=$APP"; then kill "${p#/proc/}" 2>/dev/null || true; fi
+    if { tr '\0' '\n' < "$p/environ" | grep -qx "APPIMAGE=$APP"; } 2>/dev/null; then kill "${p#/proc/}" 2>/dev/null || true; fi
   done
   rm -rf "/var/tmp/velopack/$TEST_PACK_ID" "$RUN"
 }
@@ -83,39 +83,61 @@ OUT3="$(app "$FEEDS/good" --update-selftest check)"; CODE3=$?; echo "$OUT3 (exit
 upd_assert "check: exit 0, test.2 available and downloaded (ready), with its notes" test $CODE3 -eq 0 -a "$(echo "$OUT3" | field available)" = "0.3.1-test.2" -a "$(echo "$OUT3" | field state)" = "ready" -a "$(echo "$OUT3" | field notes | grep -c 'Test build 2')" -ge 1
 upd_assert "check: the package is in /var/tmp/velopack/$TEST_PACK_ID/packages" test "$(ls "/var/tmp/velopack/$TEST_PACK_ID/packages" | grep -c 'test.2.*full.nupkg')" -ge 1
 
-echo; echo "=== 4. Install Update: the app quits, the applier replaces the AppImage and starts the new version"
-T0="$(date +%s)"
-OUT4="$(app "$FEEDS/good" --update-selftest install)"; CODE4=$?; echo "$OUT4 (exit $CODE4)"
-upd_assert "install: exit 0, handed over to the applier" test $CODE4 -eq 0
+echo; echo "=== 4. the start hook: a downloaded package that waits is applied when the app starts (updates-S23)"
+# Velopack's start hook (desk_update::start_hook, the first thing main does) finds the package of step 3, quits, applies it and starts the new
+# version again with the same arguments: so this `status` run is replaced by a `status` run of test.2, which inherits stdout.
+OUT4="$(app "$FEEDS/good" --update-selftest status)"; CODE4=$?; echo "$OUT4 (exit $CODE4)"
+upd_assert "start hook: the AppImage was replaced by the hook" test "$(sha "$APP")" != "$BEFORE"
+upd_assert "start hook: the relaunched process (started by the applier) reports 0.3.1-test.2" test "$(echo "$OUT4" | grep -c '"step":"status","version":"0.3.1-test.2"')" -ge 1
+upd_assert "start hook: nothing of test.1's own status line (the hook ran before the app)" test "$(echo "$OUT4" | grep -c '"version":"0.3.1-test.1"')" -eq 0
+
+echo; echo "=== 5. Install Update through the app: back to test.1, then check, download and Install Update in one process"
+cp "$V1/$APPIMAGE_NAME" "$APP"; chmod +x "$APP"; rm -rf "/var/tmp/velopack/$TEST_PACK_ID"
+BEFORE="$(sha "$APP")"
+# the relaunched app is the window (Install Update restarts it with no arguments), so its stdout must not be a pipe this script waits on
+app "$FEEDS/good" --update-selftest install > "$WORK/install.out" 2>&1 < /dev/null &
+wait $!; CODE5=$?
+OUT5="$(cat "$WORK/install.out")"; echo "$OUT5 (exit $CODE5)"
+upd_assert "install: the test.1 process found test.2 and downloaded it (ready)" test "$(echo "$OUT5" | grep -c '"step":"check","version":"0.3.1-test.1".*"state":"ready","available":"0.3.1-test.2"')" -ge 1
+upd_assert "install: install_and_restart returned Ok in the test.1 process (step install, no error), exit 0" test $CODE5 -eq 0 -a "$(echo "$OUT5" | grep -c '"step":"install","version":"0.3.1-test.1".*"error":null')" -ge 1
 for _ in $(seq 120); do [[ "$(sha "$APP")" != "$BEFORE" ]] && break; sleep 0.5; done
 upd_assert "install: the AppImage file was replaced" test "$(sha "$APP")" != "$BEFORE"
-# the relaunched process: it carries our APPIMAGE path in its environment and was started after the install call
+# the relaunched process: the window of the new version (exe .../usr/bin/colima-desk, our private APPIMAGE, no --update-selftest)
 NEWPID=""
 for _ in $(seq 60); do
   for p in /proc/[0-9]*; do
-    if readlink "$p/exe" 2>/dev/null | grep -q '/usr/bin/colima-desk$' && tr '\0' '\n' < "$p/environ" 2>/dev/null | grep -qx "APPIMAGE=$APP" \
+    if readlink "$p/exe" 2>/dev/null | grep -q '/usr/bin/colima-desk$' && { tr '\0' '\n' < "$p/environ" | grep -qx "APPIMAGE=$APP"; } 2>/dev/null \
        && ! tr '\0' ' ' < "$p/cmdline" 2>/dev/null | grep -q -- "--update-selftest"; then NEWPID="${p#/proc/}"; fi
   done
   [[ -n "$NEWPID" ]] && break; sleep 0.5
 done
+upd_assert "install: the app was started again by the applier (pid ${NEWPID:-none})" test -n "$NEWPID"
 if [[ -n "$NEWPID" ]]; then
-  echo "relaunched process: pid $NEWPID, started $(( $(date +%s) - T0 ))s after the install call: $(tr '\0' ' ' < /proc/$NEWPID/cmdline) (exe $(readlink /proc/$NEWPID/exe))"
+  echo "relaunched process: $(readlink /proc/$NEWPID/exe), arguments: [$(tr '\0' ' ' < /proc/$NEWPID/cmdline)]"
+  RUNDIR="$(dirname "$(readlink /proc/$NEWPID/exe)")"
+  echo "its image says: $(grep -o '<version>[^<]*' "$RUNDIR/sq.version" 2>/dev/null)"
+  upd_assert "install: the relaunched process runs from the test.2 image (its sq.version)" test "$(grep -c '0.3.1-test.2' "$RUNDIR/sq.version" 2>/dev/null)" -ge 1
+  sleep 4
+  import -display "$DISPLAY" -window root "$WORK/relaunched.png" 2>/dev/null && echo "picture of the relaunched app: $WORK/relaunched.png"
+  upd_assert "install: the relaunched app still runs 4 s later" test -d "/proc/$NEWPID"
+  kill "$NEWPID" 2>/dev/null
 fi
-upd_assert "install: a relaunched Colima Desk process is running" test -n "$NEWPID" -a -d "/proc/${NEWPID:-none}"
-sleep 3
-if [[ -n "$NEWPID" ]]; then import -display "$DISPLAY" -window root "$WORK/relaunched.png" 2>/dev/null && echo "picture of the relaunched app: $WORK/relaunched.png"; fi
-upd_assert "install: the relaunched app still runs 3 s later" test -d "/proc/${NEWPID:-none}"
-OUT5="$(app "$FEEDS/good" --update-selftest status)"; echo "$OUT5"
-upd_assert "the replaced AppImage reports 0.3.1-test.2" test "$(echo "$OUT5" | field version)" = "0.3.1-test.2"
-if [[ -n "$NEWPID" ]]; then
-  # the running process is the new one: its mapped executable is the extracted/mounted test.2 (its sq.version names the version)
-  RUNVER="$(tr '\0' '\n' < /proc/$NEWPID/environ | grep '^APPDIR=' | cut -d= -f2-)"
-  echo "relaunched APPDIR: $RUNVER"; [[ -n "$RUNVER" && -f "$RUNVER/usr/bin/sq.version" ]] && grep -o '<version>[^<]*' "$RUNVER/usr/bin/sq.version"
-  upd_assert "the relaunched process runs from a test.2 image (its sq.version)" test "$(grep -c '0.3.1-test.2' "$RUNVER/usr/bin/sq.version" 2>/dev/null)" -ge 1
-fi
-echo; echo "=== 5. after the update the same feed has nothing newer"
+OUT5B="$(app "$FEEDS/good" --update-selftest status)"; echo "$OUT5B"
+upd_assert "the replaced AppImage reports 0.3.1-test.2" test "$(echo "$OUT5B" | field version)" = "0.3.1-test.2"
+
+echo; echo "=== 6. after the update the same feed has nothing newer"
 OUT6="$(app "$FEEDS/good" --update-selftest check)"; echo "$OUT6"
 upd_assert "test.2 checks against the same feed: up to date" test "$(echo "$OUT6" | field state)" = "up-to-date"
 
+echo; echo "=== 7. the updated AppImage starts as a window (the start hook leaves a normal start alone)"
+app "$FEEDS/good" --backend fake --world busy-20 > "$WORK/gui.log" 2>&1 &
+sleep 8
+GUIPID=""
+for p in /proc/[0-9]*; do
+  if readlink "$p/exe" 2>/dev/null | grep -q '/usr/bin/colima-desk$' && tr '\0' '\n' < "$p/environ" 2>/dev/null | grep -qx "APPIMAGE=$APP"; then GUIPID="${p#/proc/}"; fi
+done
+upd_assert "the updated AppImage runs its window (pid ${GUIPID:-none})" test -n "$GUIPID"
+import -display "$DISPLAY" -window root "$WORK/updated-appimage.png" 2>/dev/null && echo "picture: $WORK/updated-appimage.png"
+[[ -n "$GUIPID" ]] && kill "$GUIPID" 2>/dev/null
 echo
 if [[ $UPD_FAILS -eq 0 ]]; then echo "APPIMAGE UPDATE OK (log: $LOG)"; else echo "APPIMAGE UPDATE FAILED: $UPD_FAILS check(s) (log: $LOG)"; exit 1; fi
