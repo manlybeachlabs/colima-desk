@@ -16,7 +16,7 @@
 use std::ffi::OsString;
 use std::fs;
 use std::io::Read;
-use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
@@ -27,6 +27,7 @@ use sha2::{Digest, Sha256};
 
 use crate::backend::{failure_of, BackendFailure, Release, UpdateBackend};
 use crate::feed::{Channel, FeedKey};
+use crate::private_dir;
 use crate::source::{is_plain_name, CancelFlag, SignedFeedSource};
 
 /// Written by the package at build time: `deb` or `rpm`.
@@ -219,26 +220,20 @@ pub struct SystemInstall {
     pub kind_file: PathBuf,
     pub binary: PathBuf,
     pub current_exe: Option<PathBuf>,
-    pub cache_dir: PathBuf,
+    /// Where packages are kept; `None`: this computer has no cache folder, so there is no safe place (updates-S33).
+    pub cache_dir: Option<PathBuf>,
 }
 
 impl SystemInstall {
-    /// This computer: the package's `install-kind`, the running program, and `~/.cache/colima-desk/updates`.
+    /// This computer: the package's `install-kind`, the running program, and `~/.cache/colima-desk/updates`. With neither
+    /// `XDG_CACHE_HOME` nor `HOME` there is no cache folder (`None`): a folder in `/tmp` would be every user's, so updates are off.
     pub fn real() -> Self {
-        let cache_root = std::env::var_os("XDG_CACHE_HOME")
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| {
-                std::env::var_os("HOME")
-                    .filter(|v| !v.is_empty())
-                    .map(|h| PathBuf::from(h).join(".cache"))
-            })
-            .unwrap_or_else(|| std::env::temp_dir().join("colima-desk-cache"));
         Self {
             kind_file: INSTALL_KIND_FILE.into(),
             binary: INSTALLED_BINARY.into(),
             current_exe: std::env::current_exe().ok(),
-            cache_dir: cache_root.join("colima-desk").join("updates"),
+            cache_dir: private_dir::cache_base()
+                .map(|base| base.join("colima-desk").join("updates")),
         }
     }
 
@@ -312,12 +307,15 @@ impl SystemPackageBackend {
         let kind = install.kind().ok_or_else(|| {
             BackendFailure::NotInstalled("not a .deb or .rpm package install".into())
         })?;
+        let cache_dir = install.cache_dir.clone().ok_or_else(|| {
+            BackendFailure::NoSafeFolder("neither XDG_CACHE_HOME nor HOME is set".into())
+        })?;
         Ok(Self::new(
             source,
             key,
             kind,
             installed_version,
-            install.cache_dir.clone(),
+            cache_dir,
             Arc::new(AdminInstaller),
         ))
     }
@@ -358,12 +356,13 @@ impl SystemPackageBackend {
         Ok(new > old)
     }
 
+    /// The cache folder, made `0700` when it is missing and refused when it is not the user's own: owned by somebody else, open to
+    /// group or others, or a link (updates-S33). The part of the path that exists (`~/.cache`) must belong to the user and not be
+    /// writable by others; every folder below it is made and checked one by one.
     fn ensure_cache_dir(&self) -> Result<(), BackendFailure> {
-        fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(&self.cache_dir)
-            .map_err(|e| failure_of(e.into()))
+        private_dir::ensure_private_path(&self.cache_dir, private_dir::current_uid())
+            .map(|_| ())
+            .map_err(BackendFailure::NoSafeFolder)
     }
 
     /// Remove the package files and the saved list from the cache folder.
@@ -392,6 +391,8 @@ impl SystemPackageBackend {
 
     /// The list saved by the last download, checked again.
     fn load_pending(&self) -> Option<PackageList> {
+        // a saved list in a folder that is not the user's own is not read
+        private_dir::check_folder(&self.cache_dir, private_dir::current_uid(), true).ok()?;
         let bytes = fs::read(self.cache_dir.join(PENDING_LIST)).ok()?;
         let signature =
             fs::read_to_string(self.cache_dir.join(PENDING_SIGNATURE)).unwrap_or_default();
@@ -439,11 +440,12 @@ impl UpdateBackend for SystemPackageBackend {
             .map_err(failure_of)?;
         let list: PackageList = serde_json::from_slice(&bytes)
             .map_err(|_| other("the update list could not be read"))?;
-        let entry = self.entry_of(&list)?;
+        // Up to date comes first: a list with nothing newer is no error, even when it has no package for this system (updates-S26).
         if !self.is_newer(&list.version)? {
             *self.last_check.lock().unwrap() = None;
             return Ok(None);
         }
+        let entry = self.entry_of(&list)?;
         let release = Self::release_of(&list, entry);
         *self.last_check.lock().unwrap() = Some(Checked {
             list,
@@ -939,6 +941,117 @@ mod tests {
     }
 
     #[test]
+    fn case_updr_54_up_to_date_is_decided_before_this_systems_entry_is_looked_for() {
+        let rig = rig(InstallOutcome::Installed);
+        let mut list: PackageList = serde_json::from_slice(
+            &fs::read(rig.feed().join("linux-packages.stable.json")).unwrap(),
+        )
+        .unwrap();
+        // a list of the version that runs, with no package for this system and a bad file name for the other: nothing is newer, so
+        // there is nothing to look for and nothing to complain about
+        list.version = "0.3.1".into();
+        list.deb = None;
+        list.rpm.as_mut().unwrap().file = "../x.rpm".into();
+        write_list(&rig.feed(), &list);
+        assert_eq!(
+            rig.backend(PackageKind::Deb, "0.3.1")
+                .check(Channel::Stable),
+            Ok(None)
+        );
+        assert_eq!(
+            rig.backend(PackageKind::Rpm, "0.3.1")
+                .check(Channel::Stable),
+            Ok(None)
+        );
+        // a newer list with no package for this system is still an error
+        list.version = "0.3.2".into();
+        write_list(&rig.feed(), &list);
+        assert!(matches!(
+            rig.backend(PackageKind::Deb, "0.3.1")
+                .check(Channel::Stable),
+            Err(BackendFailure::Other(_))
+        ));
+    }
+
+    fn downloaded_to(rig: &Rig) -> Result<(), BackendFailure> {
+        let backend = rig.backend(PackageKind::Deb, "0.3.1");
+        let release = backend.check(Channel::Stable).unwrap().unwrap();
+        backend.download(&release, &|_| {}, &CancelFlag::default())
+    }
+
+    #[test]
+    fn case_updr_54_the_cache_folder_is_made_0700() {
+        use std::os::unix::fs::PermissionsExt;
+        let rig = rig(InstallOutcome::Installed);
+        downloaded_to(&rig).unwrap();
+        let mode = fs::metadata(rig.cache()).unwrap().permissions().mode() & 0o7777;
+        assert_eq!(mode, 0o700);
+    }
+
+    #[test]
+    fn case_updr_54_a_cache_folder_open_to_others_is_refused_and_nothing_is_written_in_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let rig = rig(InstallOutcome::Installed);
+        // somebody else made it first and left it open
+        fs::create_dir(rig.cache()).unwrap();
+        fs::set_permissions(rig.cache(), fs::Permissions::from_mode(0o777)).unwrap();
+        assert!(matches!(
+            downloaded_to(&rig),
+            Err(BackendFailure::NoSafeFolder(_))
+        ));
+        assert_eq!(fs::read_dir(rig.cache()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn case_updr_54_a_cache_folder_that_is_a_link_is_refused() {
+        let rig = rig(InstallOutcome::Installed);
+        let elsewhere = rig.dir.path().join("elsewhere");
+        fs::create_dir(&elsewhere).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, rig.cache()).unwrap();
+        assert!(matches!(
+            downloaded_to(&rig),
+            Err(BackendFailure::NoSafeFolder(_))
+        ));
+        assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn case_updr_54_a_saved_list_in_a_folder_open_to_others_is_not_read() {
+        use std::os::unix::fs::PermissionsExt;
+        let rig = rig(InstallOutcome::Installed);
+        downloaded_to(&rig).unwrap();
+        let backend = rig.backend(PackageKind::Deb, "0.3.1");
+        assert!(backend.pending().is_some());
+        fs::set_permissions(rig.cache(), fs::Permissions::from_mode(0o777)).unwrap();
+        assert!(backend.pending().is_none());
+    }
+
+    #[test]
+    fn case_updr_54_no_home_and_no_cache_variable_means_updates_are_off_with_a_reason() {
+        let dir = tempfile::tempdir().unwrap();
+        let kind_file = dir.path().join("install-kind");
+        fs::write(&kind_file, "deb\n").unwrap();
+        let exe = dir.path().join("colima-desk");
+        fs::write(&exe, "x").unwrap();
+        let install = SystemInstall {
+            kind_file,
+            binary: exe.clone(),
+            current_exe: Some(exe),
+            cache_dir: None,
+        };
+        let source = SignedFeedSource::new(FeedLocation::Dir(dir.path().into()), None, "0.3.1");
+        let failure = SystemPackageBackend::detect(source, None, "0.3.1", &install)
+            .err()
+            .expect("no folder, no updates");
+        assert!(matches!(failure, BackendFailure::NoSafeFolder(_)));
+        // and it is never /tmp
+        let real = SystemInstall::real();
+        if let Some(cache) = real.cache_dir {
+            assert!(!cache.starts_with("/tmp"), "{}", cache.display());
+        }
+    }
+
+    #[test]
     fn case_updr_37_which_copy_is_a_system_package() {
         let dir = tempfile::tempdir().unwrap();
         let exe = dir.path().join("colima-desk");
@@ -950,7 +1063,7 @@ mod tests {
             kind_file: kind_file.clone(),
             binary: exe.clone(),
             current_exe: current.map(Path::to_path_buf),
-            cache_dir: dir.path().join("cache"),
+            cache_dir: Some(dir.path().join("cache")),
         };
         // no file: not a package copy
         assert_eq!(install(Some(&exe)).kind(), None);

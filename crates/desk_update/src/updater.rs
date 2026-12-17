@@ -97,6 +97,9 @@ pub struct UpdaterConfig {
     pub sparkle_seed: Option<(Option<bool>, Option<bool>)>,
     /// Now, in seconds since 1970 (UTC).
     pub clock: Arc<dyn Fn() -> i64 + Send + Sync>,
+    /// Is there a beta feed to read? `false` for 0.3.1: the feed address (`releases/latest/download`) is never a pre-release, so a
+    /// stored `beta` channel is read as stable (updates-S10). The code path stays for a later release that hosts a beta feed.
+    pub beta_channel: bool,
 }
 
 impl UpdaterConfig {
@@ -125,6 +128,9 @@ pub struct Updater {
     listener: Option<Listener>,
     /// Set from outside while a download runs (Cancel in the window): the download's result is then dropped.
     cancel: Arc<AtomicBool>,
+    /// The feed named for this run only (`COLIMA_DESK_UPDATE_FEED`): used instead of the saved one and never written to `updates.json`
+    /// (updates-S11).
+    feed_override: Option<FeedLocation>,
 }
 
 impl Updater {
@@ -140,6 +146,7 @@ impl Updater {
             candidate: None,
             listener: None,
             cancel: Arc::new(AtomicBool::new(false)),
+            feed_override: None,
             config,
         };
         updater.rebuild_backend();
@@ -176,8 +183,21 @@ impl Updater {
         self.notify();
     }
 
-    /// The feed the settings name; a hand-edited bad address falls back to the default feed.
+    /// The channel that is read: the saved one, except that a stored `beta` is stable while there is no beta feed.
+    fn channel(&self) -> Channel {
+        if self.config.beta_channel {
+            self.settings.channel
+        } else {
+            Channel::Stable
+        }
+    }
+
+    /// The feed of this run: the one named for this run only, else the one the settings name; a hand-edited bad address falls back to
+    /// the default feed.
     fn location(&self) -> FeedLocation {
+        if let Some(location) = &self.feed_override {
+            return location.clone();
+        }
         self.settings
             .feed_url
             .as_deref()
@@ -208,6 +228,9 @@ impl Updater {
         };
         match (self.factory)(&location, key_for_source.as_ref()) {
             Ok(backend) => self.backend = Some(backend),
+            Err(BackendFailure::NoSafeFolder(_)) => {
+                self.off_reason = Some(words::NO_SAFE_FOLDER.to_string())
+            }
             Err(_) => self.off_reason = Some(words::CANNOT_UPDATE.to_string()),
         }
     }
@@ -236,8 +259,8 @@ impl Updater {
             reason: self.off_reason.clone(),
             automatic_checks: self.settings.automatic_checks && self.backend.is_some(),
             automatic_downloads: self.settings.automatic_downloads && self.backend.is_some(),
-            channel: self.settings.channel,
-            feed_url: self.settings.feed_url.clone().unwrap_or_default(),
+            channel: self.channel(),
+            feed_url: self.feed_text(),
             last_checked: self.settings.last_checked,
             current_version: self
                 .backend
@@ -245,6 +268,14 @@ impl Updater {
                 .map(|b| b.current_version())
                 .unwrap_or_else(|| self.config.app_version.clone()),
             state: self.state.clone(),
+        }
+    }
+
+    /// The feed address as shown: the one of this run, else the saved one; empty is the default feed.
+    fn feed_text(&self) -> String {
+        match &self.feed_override {
+            Some(location) => location.display(),
+            None => self.settings.feed_url.clone().unwrap_or_default(),
         }
     }
 
@@ -292,20 +323,34 @@ impl Updater {
         }
         if matches!(
             self.state,
-            UpdateState::Downloading { .. } | UpdateState::Applying(_) | UpdateState::Ready(_)
+            UpdateState::Downloading { .. } | UpdateState::Applying(_)
         ) {
-            // Already past the check: a ready update stays offered.
+            // Already past the check: it runs or is about to apply.
             return Ok(self.status());
         }
-        self.set_state(UpdateState::Checking);
-        let channel = self.settings.channel;
+        // A ready update stays offered while the feed is read again: a newer release replaces it (updates-S09).
+        let ready = match &self.state {
+            UpdateState::Ready(release) => Some(release.clone()),
+            _ => None,
+        };
+        if ready.is_none() {
+            self.set_state(UpdateState::Checking);
+        }
+        let channel = self.channel();
         let result = self.backend.as_ref().expect("checked above").check(channel);
         match result {
             Ok(found) => {
                 self.settings.last_checked = Some((self.config.clock)());
                 self.save();
-                match found {
-                    Some(release) => {
+                match (found, ready) {
+                    // nothing newer than the ready one (the same release, or the feed has none): it stays ready
+                    (Some(release), Some(ready)) if release.version == ready.version => {}
+                    (None, Some(_)) => {}
+                    (Some(release), ready) => {
+                        if let Some(old) = ready {
+                            // the waiting package is dropped: a newer release is offered in its place
+                            self.backend.as_ref().expect("checked above").discard(&old);
+                        }
                         let quiet = automatic
                             && self
                                 .settings
@@ -315,10 +360,12 @@ impl Updater {
                             self.download()?;
                         }
                     }
-                    None => self.set_state(UpdateState::UpToDate),
+                    (None, None) => self.set_state(UpdateState::UpToDate),
                 }
                 Ok(self.status())
             }
+            // a ready update stays ready when the feed cannot be read just now
+            Err(_) if ready.is_some() => Ok(self.status()),
             Err(failure) => Err(self.fail(failure)),
         }
     }
@@ -451,7 +498,7 @@ impl Updater {
 
     /// Switch the channel (updates-S10). The next check reads the new channel's feed; a found update of the old one is dropped.
     pub fn set_channel(&mut self, channel: Channel) -> UpdateResult<UpdateStatus> {
-        let changed = self.settings.channel != channel;
+        let changed = self.channel() != channel;
         let status = self.change(|s| s.channel = channel)?;
         if changed && !self.state.is_busy() && !matches!(self.state, UpdateState::Ready(_)) {
             self.candidate = None;
@@ -473,15 +520,17 @@ impl Updater {
                     .display(),
             )
         };
-        if self.settings.feed_url == new {
+        if self.settings.feed_url == new && self.feed_override.is_none() {
             return Ok(self.status());
         }
         let was = self.settings.clone();
+        let was_override = self.feed_override.take();
         self.settings.feed_url = new;
         self.rebuild_backend();
         if self.backend.is_none() {
             // the new feed makes this copy unable to update (a test copy on the public feed): keep the old one
             self.settings = was;
+            self.feed_override = was_override;
             let error = self.off_error();
             self.rebuild_backend();
             return Err(error);
@@ -489,6 +538,31 @@ impl Updater {
         self.candidate = None;
         self.state = UpdateState::Idle;
         self.save();
+        self.notify();
+        Ok(self.status())
+    }
+
+    /// Use this feed for this run only (`COLIMA_DESK_UPDATE_FEED`, updates-S11): the address is checked as in
+    /// [`Updater::set_feed_address`], but it is never written to `updates.json`, so the saved address and the next start are what they
+    /// were. A refused address changes nothing.
+    pub fn set_run_feed(&mut self, text: &str) -> UpdateResult<UpdateStatus> {
+        let trimmed = text.trim();
+        if trimmed.is_empty() {
+            return Ok(self.status());
+        }
+        let location =
+            FeedLocation::parse(trimmed).map_err(|why| UpdateError::bad_feed_address(&why))?;
+        let was = self.feed_override.replace(location);
+        self.rebuild_backend();
+        if self.backend.is_none() {
+            self.feed_override = was;
+            let error = self.off_error();
+            self.rebuild_backend();
+            return Err(error);
+        }
+        self.candidate = None;
+        self.state = UpdateState::Idle;
+        self.refresh_pending();
         self.notify();
         Ok(self.status())
     }

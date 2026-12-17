@@ -37,7 +37,7 @@ second half (updates-S09 and later) is new. The Swift app keeps the Sparkle fact
 | fact | value |
 |---|---|
 | default feed | `https://github.com/manlybeachlabs/colima-desk/releases/latest/download` (`feed::DEFAULT_FEED_URL`, the one place it is written); the feed file is `<feed>/releases.<os>-<channel>.json`, packages are `<feed>/<FileName>` |
-| channel | `stable` (default) or `beta` (`Channel`, what Settings shows); the Velopack channel a copy reads is `<os>-<channel>` with os `osx` on the Mac and `linux` on Linux (`Channel::velopack_name`: `osx-stable`, `osx-beta`, `linux-stable`, `linux-beta`), so the Mac and Linux feeds sit in one GitHub release without colliding (`releases.osx-stable.json`, `releases.linux-stable.json`, each with its `.sig`; `vpk pack --channel linux-stable`); the feed file of the channel is read, so a beta never reaches a stable person |
+| channel | `stable` (default) or `beta` (`Channel`; Settings shows neither: 0.3.1 has no beta feed and a stored `beta` reads as stable, updates-S10); the Velopack channel a copy reads is `<os>-<channel>` with os `osx` on the Mac and `linux` on Linux (`Channel::velopack_name`: `osx-stable`, `osx-beta`, `linux-stable`, `linux-beta`), so the Mac and Linux feeds sit in one GitHub release without colliding (`releases.osx-stable.json`, `releases.linux-stable.json`, each with its `.sig`; `vpk pack --channel linux-stable`); the feed file of the channel is read, so a beta never reaches a stable person |
 | settings file | `updates.json` in the app's config folder (the caller of `desk_update` gives the folder; the file is written atomically): `automatic_checks` (true), `automatic_downloads` (true), `channel`, `feed_url` (none: the default), `last_checked`, `skipped_version` (none), `remind_after` (none; seconds since 1970) |
 | check interval | 86400 seconds (once a day); also once at launch when the last check is older than that |
 | signature | Ed25519 over the bytes of `releases.<os>-<channel>.json` (and of `linux-packages.<channel>.json`), in the same name plus `.sig` (base64 of the 64 raw bytes); the public key is `feed::FEED_PUBLIC_KEY_BASE64`: the owner's update key, the one the Swift app's Sparkle trusts (D-058, `GSB8J9es9X3QRr9OCa9BEwJtG26bDTz07N/aFFWQAJQ=`); `Scripts/sign-feed.py` signs and checks (updates-S30) |
@@ -60,7 +60,7 @@ Feature: Updates
 
   Scenario: updates-S03 Settings > General > Updates
     Then the General pane has an "Updates" group: "Check for updates automatically" (Once a day), "Download updates automatically"
-      (Installed when Colima Desk quits), "Update channel" (Stable, Beta), and "Colima Desk <version>" with "Last checked: Today at 09:12"
+      (Installed when Colima Desk quits), and "Colima Desk <version>" with "Last checked: Today at 09:12"
       (or Never) and a Check for Updates… button
     And the switches and the channel are the app's own settings: a change is written to updates.json, and only when it is a change
     And "Download updates automatically" is dimmed while automatic checks are off
@@ -102,16 +102,32 @@ Feature: Updates
     And when "Download updates automatically" is on and the person does not press it, the downloaded update is applied when Colima Desk
       quits, without relaunching; with it off nothing is installed until the person presses Install and Relaunch (S32)
 
-  Scenario: updates-S10 Channels
+    And a check while an update is ready still reads the feed (Check for Updates… and the daily check): the same release leaves it ready;
+      a newer release than the ready one is offered in its place and the waiting package is deleted (with "Download updates automatically"
+      on the newer one is downloaded, otherwise it is "available"); a feed that cannot be read just now leaves the ready one ready
+
+  Scenario: updates-S10 Channels, and the Betas that are not there yet
     Given the Update channel is Stable (the default)
-    When the person chooses Beta and checks
-    Then the feed file releases.<os>-beta.json is read; a version of the beta channel that is newer than the installed one is offered
-    And choosing Stable again never downgrades the installed version: it waits for the next stable version that is newer
+    Then the feed file releases.<os>-stable.json is read; a version newer than the installed one is offered
+    And choosing Stable after a Beta never downgrades the installed version: it waits for the next stable version that is newer
+    And for 0.3.1 there is no beta feed: Settings does not offer Beta (`UpdaterConfig::beta_channel` is false in the app), and a
+      `"channel": "beta"` already stored in updates.json is read as stable (the status says stable, the stable feed file is read); the code
+      path stays (`beta_channel: true` reads releases.<os>-beta.json) for a later release
+    And a version with a "-" part (0.3.1-beta.1, 0.3.1-test.2) is never published on the stable channel: Scripts/package-linux.sh,
+      Scripts/release-linux.sh and Scripts/package-mac.sh --velopack refuse it (Scripts/check-release-version.sh) unless the build is
+      marked a test build (--test-version, or --test-id on the Mac); the reason is the feed address, releases/latest/download, which
+      GitHub resolves to the newest release that is not a pre-release, so a pre-release published as a "stable" feed would be missing
+      or would replace the real one; release-linux.sh passes --channel through
+    And Betas, later: how a beta feed will be hosted is open (another fixed address next to latest/download, or a feed in a branch or
+      on a site); nothing of that is decided or built in 0.3.1
 
   Scenario: updates-S11 The feed address
     Given Settings > General > Updates > Advanced > Feed address (an empty field means the default)
     Then an https address, a loopback address (http://127.0.0.1:<port>, http://localhost) or a folder on this computer is accepted
     And any other http address is refused with "The update feed must use https" and nothing is written
+    And COLIMA_DESK_UPDATE_FEED=<address> names a feed for that run only (an end-to-end run, a person trying a local feed): it is checked
+      by the same rules, shown as the feed address while it is in use, and never written to updates.json; the next start is on the saved
+      feed again; an address typed in Settings is the person's own, is saved, and replaces the run's feed
 
   Scenario: updates-S12 The feed is signed
     Given a feed file and its .sig
@@ -225,7 +241,7 @@ Feature: Updates
     And pictures of every screen are `castle_render --page update --state <name>` (`desk_ui::updates::STATES`)
 
     Then the updater writes only updates.json, Velopack's package folder (~/Library/Caches/velopack/<id>/packages on the Mac,
-      /var/tmp/velopack/<id>/packages on Linux), the .deb/.rpm cache folder (~/.cache/colima-desk/updates, mode 0700) and the app itself (through
+      $XDG_CACHE_HOME/colima-desk/velopack/packages on Linux, mode 0700: updates-S33), the .deb/.rpm cache folder (~/.cache/colima-desk/updates, mode 0700) and the app itself (through
       Velopack, or through the package manager for a .deb or .rpm); it never reads Docker, Kubernetes or Colima state
 
   Scenario: updates-S25 A .deb or .rpm copy is a system-package copy
@@ -242,12 +258,14 @@ Feature: Updates
     Then the list is read only if its signature verifies with the key (updates-S12); a missing .sig, a changed list or another key is
       refused with "The update could not be verified" (updates-S07)
     And a version newer than the installed one (version order, a pre-release before its release, 0.3.2-test.2 after 0.3.2-test.1) is
-      "available" with the notes of the list; the same or an older version is "up to date"
+      "available" with the notes of the list; the same or an older version is "up to date", decided first: a list with nothing newer is
+      no error even when it has no package for this system
     And the entry for this system (deb or rpm) must be a plain file name ending .deb or .rpm: a name with a folder, a drive or a
       query is refused
 
   Scenario: updates-S27 The package download is checked, and a damaged one deleted
-    When the package of the new version downloads (with progress, 0 to 100) into ~/.cache/colima-desk/updates
+    When the package of the new version downloads (with progress, 0 to 100) into ~/.cache/colima-desk/updates (a folder of the user's
+      own: updates-S33; with neither XDG_CACHE_HOME nor HOME there is no such folder and updates are off, never a folder in /tmp)
     Then its size and SHA-256 are the ones of the signed list, or the file is deleted and the update is refused with "The downloaded
       update is damaged" (updates-S07)
     And the signed list is kept beside the file, so a later step can check both again
@@ -302,6 +320,38 @@ Feature: Updates
     And the reason is the person's choice: Remind Me Later and Later must mean "not now", and an update the person put off must not
       come back as a surprise new version at the next start (Velopack applies any waiting package at the start by itself, so the hook
       turns that off, `set_auto_apply_on_startup(false)`, when the switch is off; its own `Update` steps of an install still run)
+
+  Scenario: updates-S33 Packages wait in a folder of the user's own, and are checked again before they are applied
+    Given an AppImage or a Mac .app that downloaded an update (the package waits for Install, quitting or the next start)
+    Then on Linux the packages go to $XDG_CACHE_HOME/colima-desk/velopack/packages (else ~/.cache/colima-desk/velopack/packages), not to
+      Velopack's default /var/tmp/velopack/<id>/packages, which every user of the computer can write in (`UpdateNix` and the start hook are
+      given this folder; the Mac keeps Velopack's ~/Library/Caches/velopack/<id>/packages, which is the user's own)
+    And every folder this app makes on the way is mode 0700, and each is checked with symlink_metadata (a link is never followed): it must
+      be a real folder, owned by the user that runs the app, and closed to group and others (the Mac's folder: not writable by group or
+      others); the cache base itself (~/.cache) must be the user's and not writable by others
+    And a folder that is not (somebody else made it first, mode 0777 or 0770, a link, another owner) is refused: updates are off with
+      "Updates are off because Colima Desk has no folder of its own to keep them in…", nothing is written to it and nothing in it is
+      applied; in the same way a .deb/.rpm cache folder (~/.cache/colima-desk/updates) that is not the user's own is refused, and with
+      neither XDG_CACHE_HOME nor HOME there is no folder at all (updates off, never /tmp)
+    And when a package has downloaded, the signed feed file it came from is saved beside it (colima-desk-pin.json: the feed bytes, their
+      signature, the version); before the package is applied (Install and Relaunch, quitting, the start hook) the feed is verified again
+      (the release key, or the test key of a local feed) and the package must be a regular file, not a link, with the size and SHA-256
+      of that feed's full entry for the pinned version; only the file that entry names is applied, never "the newest file in the folder"
+    And a package that does not match (swapped after the download, planted by someone else, no pin, a pin that does not verify), a
+      partial file and any other package in the folder are deleted and never applied; the person sees "The downloaded update is damaged"
+      on Install, and at the start the app simply starts as the version it is
+    And a download writes its file as a new file that does not follow a link: a link planted at the .partial or the package name is
+      removed and replaced, never written through
+    And if no safe folder exists for an AppImage the start hook does nothing at all (it never falls back to Velopack's shared folder)
+
+  Scenario: updates-S34 Where the AppImage that is published comes from
+    Then the AppImage a release publishes, Colima-Desk-<version>-x86_64.AppImage, is the one `vpk pack` makes (it carries
+      usr/bin/UpdateNix and usr/bin/sq.version, so it updates itself); there is no second AppImage made by appimagetool, which could not
+      update itself, and Scripts/package-linux.sh stops when vpk is missing
+    And its Velopack feed and packages are in <out>/velopack (releases.linux-<channel>.json, the full .nupkg), the AppImage is beside the
+      .deb and .rpm
+    And packaging/test/run.sh runs that file with --appimage-extract-and-run (the vpk runtime has it, no FUSE needed) and requires
+      "APPIMAGE UPDATES ITSELF" besides the window drawn, and packaging/test/update-appimage.sh installs that same file
 ```
 
 ## The check, step by step
@@ -312,6 +362,7 @@ Feature: Updates
 3. If "Download updates automatically" is on, download straight away (`Downloading`, then `Ready`); the progress is 0 to 100.
 4. `Ready` shows "Install Update". Pressing it applies and relaunches (`updates-S09`); quitting applies without relaunching when the
    download switch is on.
+   `check` while an update is `Ready` reads the feed too: a newer release replaces the ready one (the package is deleted).
 5. Every step reports through `UpdateStatus` (the state, the current version, the available version and its notes, the last check),
    which the pages show; a failure is a `DeskError` and leaves the state at `Failed` with the sentence.
 

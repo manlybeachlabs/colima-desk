@@ -3,9 +3,11 @@
 # a private HOME, point it at a feed folder that has test.2 (signed with a key made here), and drive Check for Updates… and Install Update
 # through the program itself (`colima_desk --update-selftest check|install`); the relaunched process reports 0.3.1-test.2. A feed signed with
 # another key and a package changed by one byte are refused, and test.1 keeps running.
-#   packaging/test/update-appimage.sh [WORKDIR]      default tmp/update-appimage (everything is written there, and /var/tmp/velopack/<test id>)
-# Needs: vpk (dotnet tool, the version of the velopack crate: 1.3.39-g8d2844f; DOTNET_ROOT/PATH as in docs/release-linux.md), appimagetool
-# (APPIMAGETOOL=path), cargo-deb, cargo-generate-rpm, Xvfb, dbus-launch. Takes about 10 minutes the first time (two release builds).
+#   packaging/test/update-appimage.sh [WORKDIR]      default tmp/update-appimage (everything is written there: the app's packages go to its private
+#                                                     $XDG_CACHE_HOME/colima-desk/velopack/packages, never to /var/tmp/velopack)
+# The AppImage under test is the file the release publishes, Colima-Desk-<version>-x86_64.AppImage (made by vpk, Scripts/package-linux.sh).
+# Needs: vpk (dotnet tool, the version of the velopack crate: 1.3.39-g8d2844f; DOTNET_ROOT/PATH as in docs/release-linux.md),
+# cargo-deb, cargo-generate-rpm, Xvfb, dbus-launch. Takes about 10 minutes the first time (two release builds).
 # Prints "APPIMAGE UPDATE OK" and exits 0 when every check passed. Stops only the processes it started.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
@@ -19,8 +21,10 @@ LOG="$WORK/update-appimage.log"; exec > >(tee "$LOG") 2>&1
 
 V1="$WORK/pkg/test1/velopack"; V2="$WORK/pkg/test2/velopack"
 ls "$V1" "$V2"
-APPIMAGE_NAME="$(cd "$V1" && ls *.AppImage | head -1)"
-[[ -n "$APPIMAGE_NAME" ]] || upd_die "vpk made no AppImage in $V1"
+# the published file: Colima-Desk-<version>-x86_64.AppImage next to the velopack/ folder (not an AppImage inside velopack/)
+PUBLISHED="$WORK/pkg/test1/Colima-Desk-0.3.1-test.1-x86_64.AppImage"
+[[ -f "$PUBLISHED" ]] || upd_die "the build made no $PUBLISHED"
+[[ -z "$(ls "$V1"/*.AppImage 2>/dev/null)" ]] || upd_die "an AppImage is left inside $V1: the published one is $PUBLISHED"
 
 # --- the feeds: good (test.2 signed with the test key), a wrong signature, a damaged package ---------------------------------------------
 FEEDS="$WORK/feeds"; rm -rf "$FEEDS"; mkdir -p "$FEEDS/good" "$FEEDS/wrong-signature" "$FEEDS/damaged"
@@ -35,7 +39,8 @@ echo "== feeds:"; ls -l "$FEEDS"/*/
 H="$WORK/home"; rm -rf "$H"; mkdir -p "$H/apps" "$H/config" "$H/data" "$H/cache"
 RUN="$(mktemp -d /tmp/ucd.XXXXXX)"; chmod 700 "$RUN"          # a short XDG_RUNTIME_DIR (socket paths are short)
 APP="$H/apps/Colima-Desk.AppImage"
-cp "$V1/$APPIMAGE_NAME" "$APP"; chmod +x "$APP"
+cp "$PUBLISHED" "$APP"; chmod +x "$APP"
+PK="$H/cache/colima-desk/velopack/packages"   # where the app keeps packages (updates-S33)
 STARTED=()
 cleanup() {
   for pid in "${STARTED[@]}"; do kill "$pid" 2>/dev/null || true; done
@@ -43,7 +48,7 @@ cleanup() {
   for p in /proc/[0-9]*; do
     if { tr '\0' '\n' < "$p/environ" | grep -qx "APPIMAGE=$APP"; } 2>/dev/null; then kill "${p#/proc/}" 2>/dev/null || true; fi
   done
-  rm -rf "/var/tmp/velopack/$TEST_PACK_ID" "$RUN"
+  rm -rf "$RUN"
 }
 trap cleanup EXIT
 Xvfb -screen 0 1280x800x24 -displayfd 3 3> "$WORK/display" >"$WORK/xvfb.log" 2>&1 &
@@ -75,13 +80,16 @@ upd_assert "wrong signature: the AppImage is unchanged" test "$(sha "$APP")" = "
 echo; echo "=== 2. a package changed by one byte is refused (checksum) and deleted"
 OUT2="$(app "$FEEDS/damaged" --update-selftest check)"; CODE2=$?; echo "$OUT2 (exit $CODE2)"
 upd_assert "damaged package: exit 1, 'The downloaded update is damaged'" test $CODE2 -eq 1 -a "$(echo "$OUT2" | grep -c 'is damaged')" -ge 1
-upd_assert "damaged package: no package file is left in /var/tmp/velopack/$TEST_PACK_ID/packages" test "$(find "/var/tmp/velopack/$TEST_PACK_ID/packages" -name '*.nupkg' -o -name '*.partial' 2>/dev/null | wc -l)" -eq 0
+upd_assert "damaged package: no package file is left in $PK" test "$(find "$PK" -name '*.nupkg' -o -name '*.partial' 2>/dev/null | wc -l)" -eq 0
 upd_assert "damaged package: the AppImage is unchanged and still test.1" test "$(sha "$APP")" = "$BEFORE" -a "$(app "$FEEDS/good" --update-selftest status | field version)" = "0.3.1-test.1"
 
 echo; echo "=== 3. Check for Updates… finds test.2 and downloads it"
 OUT3="$(app "$FEEDS/good" --update-selftest check)"; CODE3=$?; echo "$OUT3 (exit $CODE3)"
 upd_assert "check: exit 0, test.2 available and downloaded (ready), with its notes" test $CODE3 -eq 0 -a "$(echo "$OUT3" | field available)" = "0.3.1-test.2" -a "$(echo "$OUT3" | field state)" = "ready" -a "$(echo "$OUT3" | field notes | grep -c 'Test build 2')" -ge 1
-upd_assert "check: the package is in /var/tmp/velopack/$TEST_PACK_ID/packages" test "$(ls "/var/tmp/velopack/$TEST_PACK_ID/packages" | grep -c 'test.2.*full.nupkg')" -ge 1
+upd_assert "check: the package is in $PK" test "$(ls "$PK" | grep -c 'test.2.*full.nupkg')" -ge 1
+upd_assert "check: the packages folder and every folder above it that the app made are mode 700 and ours" test "$(stat -c '%a %U' "$PK" "$H/cache/colima-desk/velopack" "$H/cache/colima-desk" | sort -u)" = "700 $(id -un)"
+upd_assert "check: the saved signed feed (pin) is beside the package" test -s "$PK/colima-desk-pin.json"
+upd_assert "check: nothing was written to Velopack's shared /var/tmp folder for this app" test ! -e "/var/tmp/velopack/$TEST_PACK_ID"
 
 echo; echo "=== 4. the start hook: a downloaded package that waits is applied when the app starts (updates-S31)"
 # Velopack's start hook (desk_update::start_hook, the first thing main does) finds the package of step 3, quits, applies it and starts the new
@@ -92,7 +100,7 @@ upd_assert "start hook: the relaunched process (started by the applier) reports 
 upd_assert "start hook: nothing of test.1's own status line (the hook ran before the app)" test "$(echo "$OUT4" | grep -c '"version":"0.3.1-test.1"')" -eq 0
 
 echo; echo "=== 5. Install Update through the app: back to test.1, then check, download and Install Update in one process"
-cp "$V1/$APPIMAGE_NAME" "$APP"; chmod +x "$APP"; rm -rf "/var/tmp/velopack/$TEST_PACK_ID"
+cp "$PUBLISHED" "$APP"; chmod +x "$APP"; rm -rf "$PK"
 BEFORE="$(sha "$APP")"
 # the relaunched app is the window (Install Update restarts it with no arguments), so its stdout must not be a pipe this script waits on
 app "$FEEDS/good" --update-selftest install > "$WORK/install.out" 2>&1 < /dev/null &

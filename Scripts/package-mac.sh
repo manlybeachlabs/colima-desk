@@ -9,6 +9,8 @@
 #   Scripts/package-mac.sh --out DIR                # default dist/mac
 #   Scripts/package-mac.sh --test-id                # bundle id cx.castle.colima-desk.test, for a throw-away copy that must not touch the real app's
 #                                                   # preferences (a check or a picture run)
+#   Scripts/package-mac.sh --test-version           # a test build: with --velopack a pre-release version (0.3.1-test.1) is allowed on the stable channel
+#                                                   # (--test-id means the same); without it a version with a "-" part is refused there
 #   Scripts/package-mac.sh --velopack               # after the .app, run Velopack's `vpk pack` (osx) on it: the app gets Contents/MacOS/UpdateMac
 #                                                   # and sq.version (it can then update itself), and <out>/velopack holds the disk image
 #                                                   # Colima-Desk-<version>.dmg (made from that app), the full .nupkg, releases.<channel>.json (the
@@ -36,6 +38,7 @@ APP_ID="cx.castle.colima-desk.app"
 VERSION="$(tr -d '[:space:]' < VERSION)"
 OUT="$ROOT/dist/mac"
 BINARY=""
+TEST_BUILD=0
 VELOPACK=0; CHANNEL="osx-stable"; PREVIOUS=""; SIGN_IDENTITY=""; INSTALL_IDENTITY=""; NOTARY_PROFILE=""; KEYCHAIN=""; MAKE_PKG=1; NOTES=""
 die() { echo "package-mac: $*" >&2; exit 1; }
 while [[ $# -gt 0 ]]; do
@@ -43,7 +46,8 @@ while [[ $# -gt 0 ]]; do
     --version) VERSION="${2:?--version needs a value}"; shift 2 ;;
     --binary) BINARY="${2:?--binary needs a path}"; shift 2 ;;
     --out) OUT="${2:?--out needs a folder}"; shift 2 ;;
-    --test-id) APP_ID="cx.castle.colima-desk.test"; shift ;;
+    --test-id) APP_ID="cx.castle.colima-desk.test"; TEST_BUILD=1; shift ;;
+    --test-version) TEST_BUILD=1; shift ;;
     --velopack) VELOPACK=1; shift ;;
     --channel) CHANNEL="${2:?--channel needs a name}"; shift 2 ;;
     --previous) PREVIOUS="${2:?--previous needs a folder}"; shift 2 ;;
@@ -53,13 +57,15 @@ while [[ $# -gt 0 ]]; do
     --keychain) KEYCHAIN="${2:?--keychain needs a path}"; shift 2 ;;
     --no-pkg) MAKE_PKG=0; shift ;;
     --notes) NOTES="${2:?--notes needs a text}"; shift 2 ;;
-    *) die "usage: Scripts/package-mac.sh [--version X] [--binary PATH] [--out DIR] [--test-id] [--velopack [--channel NAME] [--previous DIR] [--sign-identity NAME] [--install-identity NAME] [--notary-profile NAME] [--keychain PATH] [--no-pkg] [--notes TEXT]]" ;;
+    *) die "usage: Scripts/package-mac.sh [--version X] [--binary PATH] [--out DIR] [--test-id|--test-version] [--velopack [--channel NAME] [--previous DIR] [--sign-identity NAME] [--install-identity NAME] [--notary-profile NAME] [--keychain PATH] [--no-pkg] [--notes TEXT]]" ;;
   esac
 done
 [[ "$(uname -s)" == "Darwin" ]] || die "this script runs on a Mac"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || die "the version is not semver (1.2.3 or 1.2.3-beta.1): $VERSION"
 # The Mac wants numbers and dots in CFBundleShortVersionString; the whole version (with its beta) goes in DeskVersion for About and the updater.
 [[ "$CHANNEL" =~ ^osx-[a-z0-9]+$ ]] || die "the Mac channel is osx-<name> (osx-stable, osx-beta): $CHANNEL"
+# A pre-release is never published on the stable channel unless it is marked a test build (--test-id or --test-version; updates-S10).
+[[ $VELOPACK == 0 ]] || "$ROOT/Scripts/check-release-version.sh" "$VERSION" "$CHANNEL" "$TEST_BUILD" || die "refusing version $VERSION on channel $CHANNEL"
 if [[ $VELOPACK == 0 ]]; then
   [[ -z "$SIGN_IDENTITY$INSTALL_IDENTITY$NOTARY_PROFILE$KEYCHAIN$PREVIOUS$NOTES" && "$CHANNEL" == osx-stable && $MAKE_PKG == 1 ]] || die "--channel, --previous, --sign-identity, --install-identity, --notary-profile, --keychain, --no-pkg and --notes go with --velopack"
 fi

@@ -29,6 +29,7 @@ fn config(
         key,
         sparkle_seed: None,
         clock: Arc::new(move || *clock.lock().unwrap()),
+        beta_channel: true,
     }
 }
 

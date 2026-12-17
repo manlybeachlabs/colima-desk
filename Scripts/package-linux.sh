@@ -1,6 +1,6 @@
 #!/bin/bash
-# Builds the Linux packages of Colima Desk from one release build: .deb (cargo-deb), .rpm (cargo-generate-rpm) and an AppImage
-# (appimagetool), plus checksums, in dist/linux/. Spec: docs/spec-linux-platform.md. Facts and tools: docs/release-linux.md.
+# Builds the Linux packages of Colima Desk from one release build: .deb (cargo-deb), .rpm (cargo-generate-rpm) and the AppImage
+# (Velopack's `vpk pack`, which is the AppImage that updates itself), plus checksums, in dist/linux/. Spec: docs/spec-linux-platform.md. Facts and tools: docs/release-linux.md.
 #   Scripts/package-linux.sh                       # build the release binary, then all three packages, version from VERSION
 #   Scripts/package-linux.sh --version 0.3.0-beta.1
 #   Scripts/package-linux.sh --binary path/to/colima_desk   # package a binary that is already built (no cargo build; it shows the version
@@ -9,10 +9,13 @@
 #   Scripts/package-linux.sh --out DIR             # default dist/linux
 #   Scripts/package-linux.sh --channel beta        # the update channel of the feeds (default stable)
 #   Scripts/package-linux.sh --notes "text"        # the release notes of the .deb/.rpm update list (default: "Colima Desk <version>")
-# Also written: linux-packages.<channel>.json (the .deb/.rpm update list, unsigned: Scripts/sign-feed.py signs it) and, with vpk on PATH,
-# velopack/ (the AppImage's Velopack feed releases.linux-<channel>.json and packages; VPK_PACK_ID overrides the pack id, for tests).
-# Environment: CARGO_TARGET_DIR (where the build goes), APPIMAGETOOL (path of appimagetool; default: on PATH),
-#   APPIMAGETOOL_RUNTIME (a local AppImage runtime file, so appimagetool does not download one).
+#   Scripts/package-linux.sh --test-version        # this is a test build: a pre-release version (0.3.1-test.1) is allowed on the stable channel.
+#                                                  # Without it a version with a "-" part is refused on stable (Scripts/check-release-version.sh)
+# Also written: linux-packages.<channel>.json (the .deb/.rpm update list, unsigned: Scripts/sign-feed.py signs it) and velopack/ (the
+# AppImage's Velopack feed releases.linux-<channel>.json and its packages; VPK_PACK_ID overrides the pack id, for tests).
+# The AppImage is made by vpk (needs `vpk` on PATH, the version of the velopack crate): it carries UpdateNix and sq.version, so it updates
+# itself. It is published as Colima-Desk-<version>-x86_64.AppImage; there is no second, plain AppImage (one that cannot update).
+# Environment: CARGO_TARGET_DIR (where the build goes).
 # Nothing here installs anything on this machine or touches the owner's desktop: it only writes under --out and a temporary stage folder.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -23,6 +26,7 @@ VERSION="$(tr -d '[:space:]' < VERSION)"
 OUT="$ROOT/dist/linux"
 CHANNEL="stable"
 NOTES=""
+TEST_BUILD=0
 BINARY=""
 ONLY="deb,rpm,appimage"
 die() { echo "package-linux: $*" >&2; exit 1; }
@@ -34,13 +38,16 @@ while [[ $# -gt 0 ]]; do
     --out) OUT="${2:?--out needs a folder}"; shift 2 ;;
     --channel) CHANNEL="${2:?--channel needs stable or beta}"; shift 2 ;;
     --notes) NOTES="${2:?--notes needs a text}"; shift 2 ;;
-    *) die "usage: Scripts/package-linux.sh [--version X] [--binary PATH] [--only deb,rpm,appimage] [--out DIR] [--channel stable|beta] [--notes TEXT]" ;;
+    --test-version) TEST_BUILD=1; shift ;;
+    *) die "usage: Scripts/package-linux.sh [--version X] [--binary PATH] [--only deb,rpm,appimage] [--out DIR] [--channel stable|beta] [--notes TEXT] [--test-version]" ;;
   esac
 done
 [[ "$(uname -s)" == "Linux" ]] || die "this script runs on Linux"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || die "the version is not semver (1.2.3 or 1.2.3-beta.1): $VERSION"
-mkdir -p "$OUT" && OUT="$(cd "$OUT" && pwd)"   # absolute: cargo deb and generate-rpm run in another folder
 [[ "$CHANNEL" == stable || "$CHANNEL" == beta ]] || die "--channel is stable or beta, not $CHANNEL"
+# A pre-release is never published on the stable channel unless it is marked a test build (updates-S10).
+"$ROOT/Scripts/check-release-version.sh" "$VERSION" "$CHANNEL" "$TEST_BUILD" || die "refusing version $VERSION on channel $CHANNEL"
+mkdir -p "$OUT" && OUT="$(cd "$OUT" && pwd)"   # absolute: cargo deb and generate-rpm run in another folder
 [[ -n "$NOTES" ]] || NOTES="Colima Desk $VERSION"
 want() { [[ ",$ONLY," == *",$1,"* ]]; }
 for part in ${ONLY//,/ }; do [[ "$part" == deb || "$part" == rpm || "$part" == appimage ]] || die "--only knows deb, rpm and appimage, not $part"; done
@@ -48,8 +55,7 @@ for part in ${ONLY//,/ }; do [[ "$part" == deb || "$part" == rpm || "$part" == a
 packaging/test/check-app-id.sh || die "the app id in code and the desktop file differ"
 want deb && { command -v cargo-deb >/dev/null || die "cargo-deb is missing: cargo install --locked cargo-deb"; }
 want rpm && { command -v cargo-generate-rpm >/dev/null || die "cargo-generate-rpm is missing: cargo install --locked cargo-generate-rpm"; }
-APPIMAGETOOL="${APPIMAGETOOL:-$(command -v appimagetool || true)}"
-want appimage && { [[ -x "$APPIMAGETOOL" ]] || die "appimagetool is missing: https://github.com/AppImage/appimagetool/releases (or set APPIMAGETOOL)"; }
+want appimage && { command -v vpk >/dev/null || die "vpk is missing: dotnet tool install -g vpk --version <the velopack crate's version in Cargo.lock> (it makes the AppImage that updates itself)"; }
 command -v desktop-file-validate >/dev/null || die "desktop-file-validate is missing (package desktop-file-utils)"
 command -v appstreamcli >/dev/null || die "appstreamcli is missing (package appstream)"
 
@@ -133,28 +139,28 @@ if want rpm; then
   ( cd "$STAGE/pkg" && cargo generate-rpm --set-metadata "version = \"$RPM_VERSION\"" -o "$OUT/colima-desk-${RPM_VERSION}-${RPM_RELEASE}.x86_64.rpm" )
 fi
 if want appimage; then
-  echo "== AppImage (appimagetool)"
+  echo "== AppImage (vpk pack: the AppImage that updates itself, channel linux-$CHANNEL)"
+  # The same stage folder as the packages above: the program, the icon. vpk adds UpdateNix (Velopack's updater) and sq.version, so the
+  # AppImage can update itself; its start hook is the first thing main calls (updates-S31).
   APPDIR="$STAGE/AppDir"
-  mkdir -p "$APPDIR"
-  cp -R "$R/usr" "$APPDIR/usr"
-  install -m 755 packaging/appimage/AppRun "$APPDIR/AppRun"
-  cp "$R/usr/share/applications/$APP_ID.desktop" "$APPDIR/$APP_ID.desktop"
+  mkdir -p "$APPDIR/usr/bin"
+  cp "$R/usr/bin/colima-desk" "$APPDIR/usr/bin/colima-desk"
   cp "$R/usr/share/icons/hicolor/256x256/apps/$APP_ID.png" "$APPDIR/$APP_ID.png"
-  ln -s "$APP_ID.png" "$APPDIR/.DirIcon"
-  runtime=(); [[ -n "${APPIMAGETOOL_RUNTIME:-}" ]] && runtime=(--runtime-file "$APPIMAGETOOL_RUNTIME")
-  # No FUSE needed to run appimagetool itself (CI containers and this builder have none we may rely on).
-  ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$APPIMAGETOOL" --no-appstream "${runtime[@]}" "$APPDIR" "$OUT/Colima-Desk-${VERSION}-x86_64.AppImage"
-  # The Velopack form of the same AppImage (job desk_update): same id, icon and version, built from the same stage folder.
-  if command -v vpk >/dev/null; then
-    echo "== vpk pack (Velopack feed for the AppImage, channel linux-$CHANNEL)"
-    # --channel linux-<channel>: the app reads releases.linux-<channel>.json (desk_update::feed::Channel::feed_file). The Mac build publishes
-    # osx-<channel>, so both feeds sit in one GitHub release without colliding.
-    NOTES_FILE="$STAGE/release-notes.md"; printf '%s\n' "$NOTES" > "$NOTES_FILE"
-    vpk pack --packId "${VPK_PACK_ID:-$APP_ID}" --packVersion "$VERSION" --packDir "$APPDIR/usr/bin" --mainExe colima-desk --icon "$APPDIR/$APP_ID.png" \
-      --channel "linux-$CHANNEL" --releaseNotes "$NOTES_FILE" --outputDir "$OUT/velopack"
-  else
-    echo "(vpk is not installed: no Velopack feed; the plain AppImage is built)"
-  fi
+  # --channel linux-<channel>: the app reads releases.linux-<channel>.json (desk_update::feed::Channel::feed_file). The Mac build publishes
+  # osx-<channel>, so both feeds sit in one GitHub release without colliding.
+  NOTES_FILE="$STAGE/release-notes.md"; printf '%s\n' "$NOTES" > "$NOTES_FILE"
+  vpk pack --packId "${VPK_PACK_ID:-$APP_ID}" --packVersion "$VERSION" --packDir "$APPDIR/usr/bin" --mainExe colima-desk --icon "$APPDIR/$APP_ID.png" \
+    --channel "linux-$CHANNEL" --releaseNotes "$NOTES_FILE" --outputDir "$OUT/velopack"
+  # vpk's portable AppImage is the one that is published, under the name of the release assets. It stays out of velopack/ (that folder is
+  # the feed and its packages).
+  VPK_APPIMAGES=("$OUT"/velopack/*.AppImage)
+  [[ ${#VPK_APPIMAGES[@]} == 1 && -f "${VPK_APPIMAGES[0]}" ]] || die "vpk made no single AppImage in $OUT/velopack"
+  mv "${VPK_APPIMAGES[0]}" "$OUT/Colima-Desk-${VERSION}-x86_64.AppImage"
+  chmod 755 "$OUT/Colima-Desk-${VERSION}-x86_64.AppImage"
+  # It must be the one that updates itself: its filesystem carries UpdateNix and sq.version.
+  CHECK="$(mktemp -d "$STAGE/appimage-check.XXXXXX")"
+  ( cd "$CHECK" && "$OUT/Colima-Desk-${VERSION}-x86_64.AppImage" --appimage-extract 'usr/bin/*' >/dev/null 2>&1 )
+  [[ -x "$CHECK/squashfs-root/usr/bin/UpdateNix" && -f "$CHECK/squashfs-root/usr/bin/sq.version" ]] || die "the AppImage has no UpdateNix and sq.version: it would not update itself"
 fi
 
 # The update list of the .deb and .rpm copies (D-058, updates-S25): the version, the notes, and each package with its size and SHA-256.

@@ -105,6 +105,21 @@ fn publish(feed: &Path, channel: &str, versions: &[&str]) {
     .unwrap();
 }
 
+/// What a finished download leaves next to the package: the signed feed it came from (updates-S33). A package that waits in the folder
+/// without it is never applied.
+fn pin_downloaded(feed: &Path, packages: &Path, version: &str) {
+    let file = format!("releases.{}.json", Channel::Stable.velopack_name());
+    desk_update::waiting::write_pin(
+        packages,
+        &desk_update::waiting::Pin {
+            feed: fs::read_to_string(feed.join(&file)).unwrap(),
+            signature: fs::read_to_string(feed.join(format!("{file}.sig"))).unwrap(),
+            version: version.into(),
+        },
+    )
+    .unwrap();
+}
+
 struct Install {
     root: PathBuf,
     config: VelopackLocatorConfig,
@@ -164,6 +179,7 @@ fn updater(install: &Install, location: FeedLocation, settings_dir: &Path) -> Up
             key: FeedKey::of_seed(&SEED),
             sparkle_seed: None,
             clock: UpdaterConfig::system_clock(),
+            beta_channel: true,
         },
         factory,
     )
@@ -304,6 +320,7 @@ fn case_updr_13_local_folder_update() {
             key: FeedKey::of_seed(&SEED),
             sparkle_seed: None,
             clock: UpdaterConfig::system_clock(),
+            beta_channel: true,
         },
         {
             let config = install.config.clone();
@@ -859,6 +876,7 @@ fn case_updr_45_a_deb_or_rpm_copy_that_is_not_root_needs_the_admin_password() {
                 key: FeedKey::of_seed(&SEED),
                 sparkle_seed: None,
                 clock: UpdaterConfig::system_clock(),
+                beta_channel: true,
             },
             factory,
         );
@@ -902,12 +920,15 @@ fn case_updr_46_child_the_start_hook() {
     let (rule, base) = spec.split_once(':').unwrap();
     let base = PathBuf::from(base);
     let install = Install::new(&base, "0.3.0-a");
-    let mut app = velopack::VelopackApp::build()
-        .set_args(vec![])
-        .set_locator(install.config.clone());
+    let app = velopack::VelopackApp::build().set_args(vec![]);
     match rule {
-        "plain" => app.run(),
-        _ => desk_update::start_hook_with(Some(&base.join("settings")), app),
+        "plain" => app.set_locator(install.config.clone()).run(),
+        _ => desk_update::start_hook_with(
+            Some(&base.join("settings")),
+            app,
+            install.config.clone(),
+            &desk_update::Trust::Keys(vec![FeedKey::of_seed(&SEED)]),
+        ),
     }
     println!("STARTED");
 }
@@ -927,6 +948,7 @@ fn case_updr_46_a_waiting_update_is_applied_at_the_start_only_when_downloads_are
             base.path().join("packages/ColimaDesk-0.3.0-b-full.nupkg"),
         )
         .unwrap();
+        pin_downloaded(&feed, &base.path().join("packages"), "0.3.0-b");
         SettingsStore::in_dir(&base.path().join("settings"))
             .save(&UpdateSettings {
                 automatic_downloads: automatic,
@@ -964,4 +986,594 @@ fn case_updr_46_a_waiting_update_is_applied_at_the_start_only_when_downloads_are
     assert_eq!(run("app", false), (true, "0.3.0-a".to_string()));
     // switch on ("Installed when Colima Desk quits"): the waiting update is applied at the start
     assert_eq!(run("app", true), (false, "0.3.0-b".to_string()));
+}
+
+// ---- fixes of round R09-f2: the packages folder and the check before a package is applied (updates-S33), a newer release replaces a
+// ready one, the feed of one run, no beta feed (updates-S10, S11) ----
+
+use desk_update::PackagesGuard;
+use std::os::unix::fs::symlink;
+
+/// Like [`updater`], with the packages folder checked by `guard`, and `settings` as the text of updates.json (the feed address is added).
+fn updater_with(
+    install: &Install,
+    feed: Option<&Path>,
+    settings_dir: &Path,
+    guard: PackagesGuard,
+    stored: serde_json::Value,
+    beta_channel: bool,
+) -> Updater {
+    let config = install.config.clone();
+    let factory: BackendFactory = Arc::new(move |location, key| {
+        let source = SignedFeedSource::new(location.clone(), key.cloned(), "0.3.0-a");
+        VelopackBackend::with_guarded_locator(source, config.clone(), guard)
+            .map(|b| Box::new(b) as Box<dyn UpdateBackend>)
+    });
+    fs::create_dir_all(settings_dir).unwrap();
+    let mut stored = stored;
+    if let Some(feed) = feed {
+        stored["feed_url"] = serde_json::Value::String(FeedLocation::Dir(feed.into()).display());
+    }
+    fs::write(settings_dir.join("updates.json"), stored.to_string()).unwrap();
+    Updater::new(
+        UpdaterConfig {
+            settings_dir: settings_dir.to_path_buf(),
+            app_version: "0.3.0-a".into(),
+            is_release_copy: false,
+            key: FeedKey::of_seed(&SEED),
+            sparkle_seed: None,
+            clock: UpdaterConfig::system_clock(),
+            beta_channel,
+        },
+        factory,
+    )
+}
+
+fn packages_in(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .map(|d| {
+            d.flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| n.ends_with(".nupkg") || n.ends_with(".partial"))
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    names
+}
+
+/// A package nobody vouched for: a real, readable package of a newer version that is in no signed feed.
+fn plant_unsigned(packages: &Path, version: &str) -> PathBuf {
+    let scratch = tempfile::tempdir().unwrap();
+    let (name, _, _) = pack(scratch.path(), version, &Channel::Stable.velopack_name());
+    fs::create_dir_all(packages).unwrap();
+    let target = packages.join(&name);
+    fs::copy(scratch.path().join(&name), &target).unwrap();
+    target
+}
+
+#[test]
+fn case_updr_51_a_package_planted_in_the_folder_is_never_applied_by_install() {
+    let base = tempfile::tempdir().unwrap();
+    let install = Install::new(base.path(), "0.3.0-a");
+    let packages = base.path().join("packages");
+    let planted = plant_unsigned(&packages, "0.3.0-z");
+    // no feed has a newer version; the folder holds a newer, unsigned package
+    let mut updater = updater(
+        &install,
+        FeedLocation::Dir({
+            let feed = base.path().join("feed");
+            fs::create_dir_all(&feed).unwrap();
+            publish(&feed, &Channel::Stable.velopack_name(), &["0.3.0-a"]);
+            feed
+        }),
+        &base.path().join("settings"),
+    );
+    // it is not a waiting update: the state is not Ready, and the file is gone
+    assert!(!matches!(updater.status().state, UpdateState::Ready(_)));
+    assert!(!planted.exists(), "the unvouched package was deleted");
+    // pressing Install does nothing: there is no ready update
+    assert!(updater.install_and_restart().is_err());
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(install.version_on_disk(), "0.3.0-a");
+}
+
+#[test]
+fn case_updr_51_a_package_swapped_after_the_download_is_never_applied_by_install() {
+    let base = tempfile::tempdir().unwrap();
+    let feed = base.path().join("feed");
+    fs::create_dir_all(&feed).unwrap();
+    publish(
+        &feed,
+        &Channel::Stable.velopack_name(),
+        &["0.3.0-a", "0.3.0-b"],
+    );
+    let install = Install::new(base.path(), "0.3.0-a");
+    let mut updater = updater(
+        &install,
+        FeedLocation::Dir(feed),
+        &base.path().join("settings"),
+    );
+    let UpdateState::Ready(release) = updater.check().unwrap().state else {
+        panic!("downloaded")
+    };
+    assert_eq!(release.version, "0.3.0-b");
+    let package = base.path().join("packages/ColimaDesk-0.3.0-b-full.nupkg");
+    // the one hash check is long past: another file takes its place (same name; this one is a newer version, unsigned)
+    let evil = plant_unsigned(&base.path().join("evil"), "0.3.0-z");
+    fs::copy(&evil, &package).unwrap();
+    let error = updater.install_and_restart().unwrap_err();
+    assert_eq!(error.message, "The downloaded update is damaged");
+    assert!(!package.exists(), "the swapped package was deleted");
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(install.version_on_disk(), "0.3.0-a", "nothing was applied");
+}
+
+#[test]
+fn case_updr_51_a_package_changed_by_one_byte_is_not_ready_at_the_next_start() {
+    let base = tempfile::tempdir().unwrap();
+    let feed = base.path().join("feed");
+    fs::create_dir_all(&feed).unwrap();
+    publish(
+        &feed,
+        &Channel::Stable.velopack_name(),
+        &["0.3.0-a", "0.3.0-b"],
+    );
+    let install = Install::new(base.path(), "0.3.0-a");
+    let mut first = updater(
+        &install,
+        FeedLocation::Dir(feed.clone()),
+        &base.path().join("settings"),
+    );
+    assert!(matches!(
+        first.check().unwrap().state,
+        UpdateState::Ready(_)
+    ));
+    let package = base.path().join("packages/ColimaDesk-0.3.0-b-full.nupkg");
+    let mut bytes = fs::read(&package).unwrap();
+    let middle = bytes.len() / 2;
+    bytes[middle] ^= 1;
+    fs::write(&package, bytes).unwrap();
+    let again = updater(
+        &install,
+        FeedLocation::Dir(feed),
+        &base.path().join("settings"),
+    );
+    assert!(!matches!(again.status().state, UpdateState::Ready(_)));
+    assert!(packages_in(&base.path().join("packages")).is_empty());
+}
+
+/// The start hook, in a child process (it applies a waiting package and ends the process): `plant` runs after the downloaded state
+/// is set up, to tamper with the folder. Returns (the app started, the version on disk afterwards).
+fn start_hook_after(plant: &dyn Fn(&Path)) -> (bool, String) {
+    let exe = std::env::current_exe().unwrap();
+    let base = tempfile::tempdir().unwrap();
+    let feed = base.path().join("feed");
+    fs::create_dir_all(&feed).unwrap();
+    publish(&feed, &Channel::Stable.velopack_name(), &["0.3.0-b"]);
+    let packages = base.path().join("packages");
+    fs::create_dir_all(&packages).unwrap();
+    fs::copy(
+        feed.join("ColimaDesk-0.3.0-b-full.nupkg"),
+        packages.join("ColimaDesk-0.3.0-b-full.nupkg"),
+    )
+    .unwrap();
+    pin_downloaded(&feed, &packages, "0.3.0-b");
+    plant(&packages);
+    SettingsStore::in_dir(&base.path().join("settings"))
+        .save(&UpdateSettings {
+            automatic_downloads: true,
+            ..Default::default()
+        })
+        .unwrap();
+    let output = std::process::Command::new(&exe)
+        .args([
+            "--exact",
+            "case_updr_46_child_the_start_hook",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env(CHILD_ENV, format!("app:{}", base.path().display()))
+        .output()
+        .unwrap();
+    let started = String::from_utf8_lossy(&output.stdout).contains("STARTED");
+    std::thread::sleep(Duration::from_millis(700));
+    let text = fs::read_to_string(
+        base.path()
+            .join("install/ColimaDesk.app/Contents/MacOS/sq.version"),
+    )
+    .unwrap();
+    let version = if text.contains("<version>0.3.0-b</version>") {
+        "0.3.0-b"
+    } else if text.contains("<version>0.3.0-z</version>") {
+        "0.3.0-z"
+    } else {
+        "0.3.0-a"
+    };
+    (started, version.to_string())
+}
+
+#[test]
+fn case_updr_51_the_start_hook_applies_only_the_package_the_signed_entry_names() {
+    // the control: the downloaded, pinned package is applied
+    assert_eq!(start_hook_after(&|_| {}), (false, "0.3.0-b".to_string()));
+    // a newer package that no feed names lies beside it: the named one is applied, never the "latest file in the folder"
+    assert_eq!(
+        start_hook_after(&|packages| {
+            plant_unsigned(packages, "0.3.0-z");
+        }),
+        (false, "0.3.0-b".to_string())
+    );
+    // the named package was swapped for an unsigned newer one: nothing is applied and the app starts as it was
+    assert_eq!(
+        start_hook_after(&|packages| {
+            let evil = plant_unsigned(&packages.join("evil"), "0.3.0-z");
+            fs::copy(&evil, packages.join("ColimaDesk-0.3.0-b-full.nupkg")).unwrap();
+        }),
+        (true, "0.3.0-a".to_string())
+    );
+    // the pin is gone (an unsigned package dropped into the folder by someone else): nothing is applied
+    assert_eq!(
+        start_hook_after(&|packages| {
+            fs::remove_file(packages.join(desk_update::waiting::PIN_FILE)).unwrap();
+        }),
+        (true, "0.3.0-a".to_string())
+    );
+}
+
+#[test]
+fn case_updr_52_a_folder_open_to_others_or_owned_by_another_user_is_never_used() {
+    use std::os::unix::fs::PermissionsExt;
+    let me = desk_update::private_dir::current_uid();
+    let base = tempfile::tempdir().unwrap();
+    let feed = base.path().join("feed");
+    fs::create_dir_all(&feed).unwrap();
+    publish(
+        &feed,
+        &Channel::Stable.velopack_name(),
+        &["0.3.0-a", "0.3.0-b"],
+    );
+    let install = Install::new(base.path(), "0.3.0-a");
+    let packages = base.path().join("packages");
+    let make = |mode: u32| {
+        let _ = fs::remove_dir_all(&packages);
+        fs::create_dir_all(&packages).unwrap();
+        fs::set_permissions(&packages, fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let try_it = |guard: PackagesGuard| {
+        let mut updater = updater_with(
+            &install,
+            Some(&feed),
+            &base.path().join("settings"),
+            guard,
+            serde_json::json!({}),
+            true,
+        );
+        updater.check().map(|s| s.state)
+    };
+    // our own 0700 folder: it works
+    make(0o700);
+    assert!(matches!(
+        try_it(PackagesGuard::Private(me)),
+        Ok(UpdateState::Ready(_))
+    ));
+    // open to everybody (a folder another user made first and left at 0777): updates are off, nothing is downloaded into it
+    make(0o777);
+    assert!(try_it(PackagesGuard::Private(me)).is_err());
+    assert!(packages_in(&packages).is_empty());
+    // open to the group
+    make(0o770);
+    assert!(try_it(PackagesGuard::Private(me)).is_err());
+    assert!(packages_in(&packages).is_empty());
+    // owned by somebody else (the folder is ours, the check says it should belong to another uid)
+    make(0o700);
+    assert!(try_it(PackagesGuard::Private(me + 1)).is_err());
+    assert!(packages_in(&packages).is_empty());
+    // a link in place of the folder
+    let _ = fs::remove_dir_all(&packages);
+    let real = base.path().join("real");
+    fs::create_dir_all(&real).unwrap();
+    fs::set_permissions(&real, fs::Permissions::from_mode(0o700)).unwrap();
+    symlink(&real, &packages).unwrap();
+    assert!(try_it(PackagesGuard::Private(me)).is_err());
+    assert!(
+        packages_in(&real).is_empty(),
+        "nothing was written behind the link"
+    );
+    // and a waiting package in an open folder is not ready
+    fs::remove_file(&packages).unwrap();
+    make(0o700);
+    assert!(matches!(
+        try_it(PackagesGuard::Private(me)),
+        Ok(UpdateState::Ready(_))
+    ));
+    fs::set_permissions(&packages, fs::Permissions::from_mode(0o777)).unwrap();
+    let again = updater_with(
+        &install,
+        Some(&feed),
+        &base.path().join("settings"),
+        PackagesGuard::Private(me),
+        serde_json::json!({}),
+        true,
+    );
+    assert!(!matches!(again.status().state, UpdateState::Ready(_)));
+}
+
+#[test]
+fn case_updr_52_a_link_planted_at_the_partial_file_is_not_written_through() {
+    use std::os::unix::fs::PermissionsExt;
+    let me = desk_update::private_dir::current_uid();
+    let base = tempfile::tempdir().unwrap();
+    let feed = base.path().join("feed");
+    fs::create_dir_all(&feed).unwrap();
+    publish(
+        &feed,
+        &Channel::Stable.velopack_name(),
+        &["0.3.0-a", "0.3.0-b"],
+    );
+    let install = Install::new(base.path(), "0.3.0-a");
+    let packages = base.path().join("packages");
+    fs::create_dir_all(&packages).unwrap();
+    fs::set_permissions(&packages, fs::Permissions::from_mode(0o700)).unwrap();
+    let victim = base.path().join("victim");
+    fs::write(&victim, b"precious").unwrap();
+    // Velopack downloads to <package>.partial; a link is waiting at that name (and at the package's own)
+    symlink(&victim, packages.join("ColimaDesk-0.3.0-b-full.partial")).unwrap();
+    symlink(&victim, packages.join("ColimaDesk-0.3.0-b-full.nupkg")).unwrap();
+    let mut updater = updater_with(
+        &install,
+        Some(&feed),
+        &base.path().join("settings"),
+        PackagesGuard::Private(me),
+        serde_json::json!({}),
+        true,
+    );
+    assert!(matches!(
+        updater.check().unwrap().state,
+        UpdateState::Ready(_)
+    ));
+    assert_eq!(fs::read(&victim).unwrap(), b"precious");
+    assert!(
+        !fs::symlink_metadata(packages.join("ColimaDesk-0.3.0-b-full.nupkg"))
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    // the transfer itself never follows a link either, whatever the caller did before it
+    let source = SignedFeedSource::new(FeedLocation::Dir(feed.clone()), None, "0.3.0-a");
+    let target = packages.join("by-hand.partial");
+    symlink(&victim, &target).unwrap();
+    source
+        .download_named(
+            "ColimaDesk-0.3.0-b-full.nupkg",
+            1,
+            &target,
+            None,
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+    assert_eq!(fs::read(&victim).unwrap(), b"precious");
+}
+
+#[test]
+fn case_updr_53_a_newer_release_replaces_the_one_that_is_ready() {
+    let base = tempfile::tempdir().unwrap();
+    let feed = base.path().join("feed");
+    fs::create_dir_all(&feed).unwrap();
+    publish(
+        &feed,
+        &Channel::Stable.velopack_name(),
+        &["0.3.0-a", "0.3.0-b"],
+    );
+    let install = Install::new(base.path(), "0.3.0-a");
+    let packages = base.path().join("packages");
+    let mut updater = updater(
+        &install,
+        FeedLocation::Dir(feed.clone()),
+        &base.path().join("settings"),
+    );
+    let UpdateState::Ready(first) = updater.check().unwrap().state else {
+        panic!("b is ready")
+    };
+    assert_eq!(first.version, "0.3.0-b");
+    // the same release again: still ready, still the same package
+    assert!(matches!(
+        updater.check().unwrap().state,
+        UpdateState::Ready(ref r) if r.version == "0.3.0-b"
+    ));
+    // 0.3.0-c is published while b waits: a check offers c, and b is dropped
+    publish(
+        &feed,
+        &Channel::Stable.velopack_name(),
+        &["0.3.0-a", "0.3.0-b", "0.3.0-c"],
+    );
+    let status = updater.check().unwrap();
+    assert!(
+        matches!(status.state, UpdateState::Ready(ref r) if r.version == "0.3.0-c"),
+        "{:?}",
+        status.state
+    );
+    assert_eq!(
+        packages_in(&packages),
+        vec!["ColimaDesk-0.3.0-c-full.nupkg".to_string()],
+        "the old package is dropped"
+    );
+    // Install applies c, not b
+    updater.install_and_restart().unwrap();
+    wait_for("c on disk", || install.version_on_disk() == "0.3.0-c");
+}
+
+#[test]
+fn case_updr_53_with_downloads_off_the_newer_release_is_found_and_the_old_package_is_dropped() {
+    let base = tempfile::tempdir().unwrap();
+    let feed = base.path().join("feed");
+    fs::create_dir_all(&feed).unwrap();
+    publish(
+        &feed,
+        &Channel::Stable.velopack_name(),
+        &["0.3.0-a", "0.3.0-b"],
+    );
+    let install = Install::new(base.path(), "0.3.0-a");
+    let packages = base.path().join("packages");
+    let mut updater = updater_with(
+        &install,
+        Some(&feed),
+        &base.path().join("settings"),
+        PackagesGuard::Unchecked,
+        serde_json::json!({}),
+        true,
+    );
+    assert!(matches!(
+        updater.check().unwrap().state,
+        UpdateState::Ready(_)
+    ));
+    updater.set_automatic_downloads(false).unwrap();
+    publish(
+        &feed,
+        &Channel::Stable.velopack_name(),
+        &["0.3.0-a", "0.3.0-b", "0.3.0-c"],
+    );
+    let status = updater.check().unwrap();
+    assert!(
+        matches!(status.state, UpdateState::Available(ref r) if r.version == "0.3.0-c"),
+        "{:?}",
+        status.state
+    );
+    assert!(packages_in(&packages).is_empty());
+    // a feed that cannot be read while an update is ready leaves it ready
+    let mut again = updater_with(
+        &install,
+        Some(&feed),
+        &base.path().join("settings"),
+        PackagesGuard::Unchecked,
+        serde_json::json!({"automatic_downloads": true}),
+        true,
+    );
+    assert!(matches!(
+        again.check().unwrap().state,
+        UpdateState::Ready(_)
+    ));
+    fs::remove_file(feed.join(format!("releases.{}.json", Channel::Stable.velopack_name())))
+        .unwrap();
+    assert!(matches!(
+        again.check().unwrap().state,
+        UpdateState::Ready(_)
+    ));
+}
+
+#[test]
+fn case_updr_55_the_feed_of_this_run_is_never_written_to_updates_json() {
+    let base = tempfile::tempdir().unwrap();
+    let feed = base.path().join("feed");
+    fs::create_dir_all(&feed).unwrap();
+    publish(
+        &feed,
+        &Channel::Stable.velopack_name(),
+        &["0.3.0-a", "0.3.0-b"],
+    );
+    let install = Install::new(base.path(), "0.3.0-a");
+    let settings = base.path().join("settings");
+    // updates.json names no feed (the default one); this run is told another
+    let mut updater = updater_with(
+        &install,
+        None,
+        &settings,
+        PackagesGuard::Unchecked,
+        serde_json::json!({"automatic_downloads": false}),
+        true,
+    );
+    let before = fs::read(settings.join("updates.json")).unwrap();
+    updater
+        .set_run_feed(&FeedLocation::Dir(feed.clone()).display())
+        .unwrap();
+    assert_eq!(
+        updater.status().feed_url,
+        FeedLocation::Dir(feed.clone()).display()
+    );
+    let status = updater.check().unwrap();
+    assert!(
+        matches!(status.state, UpdateState::Available(_)),
+        "{:?}",
+        status.state
+    );
+    // the check saved its time, but the feed is not in the file; a restart of the app is back on the saved feed
+    let saved = SettingsStore::in_dir(&settings).load();
+    assert_eq!(saved.feed_url, None, "the run's feed was not saved");
+    assert!(saved.last_checked.is_some());
+    let _ = before;
+    let next_run = updater_with(
+        &install,
+        None,
+        &settings,
+        PackagesGuard::Unchecked,
+        serde_json::to_value(&saved).unwrap(),
+        true,
+    );
+    assert_eq!(next_run.status().feed_url, "");
+    // a bad address changes nothing
+    assert!(updater.set_run_feed("http://example.org/feed").is_err());
+    assert_eq!(
+        updater.status().feed_url,
+        FeedLocation::Dir(feed.clone()).display()
+    );
+    // an address the person types in Settings is theirs: it is saved, and it replaces the run's feed
+    let other = base.path().join("other");
+    fs::create_dir_all(&other).unwrap();
+    updater
+        .set_feed_address(&FeedLocation::Dir(other.clone()).display())
+        .unwrap();
+    assert_eq!(
+        SettingsStore::in_dir(&settings).load().feed_url,
+        Some(FeedLocation::Dir(other.clone()).display())
+    );
+    assert_eq!(
+        updater.status().feed_url,
+        FeedLocation::Dir(other).display()
+    );
+}
+
+#[test]
+fn case_updr_56_a_stored_beta_channel_is_read_as_stable_while_there_is_no_beta_feed() {
+    let base = tempfile::tempdir().unwrap();
+    let feed = base.path().join("feed");
+    fs::create_dir_all(&feed).unwrap();
+    publish(
+        &feed,
+        &Channel::Stable.velopack_name(),
+        &["0.3.0-a", "0.3.0-b"],
+    );
+    publish(
+        &feed,
+        &Channel::Beta.velopack_name(),
+        &["0.3.0-a", "0.3.0-y"],
+    );
+    let install = Install::new(base.path(), "0.3.0-a");
+    let stored = serde_json::json!({"channel": "beta", "automatic_downloads": false});
+    let mut stable = updater_with(
+        &install,
+        Some(&feed),
+        &base.path().join("s1"),
+        PackagesGuard::Unchecked,
+        stored.clone(),
+        false,
+    );
+    assert_eq!(stable.status().channel, Channel::Stable);
+    let UpdateState::Available(release) = stable.check().unwrap().state else {
+        panic!("found")
+    };
+    assert_eq!(release.version, "0.3.0-b", "the stable feed was read");
+    // the code path stays: with a beta feed on offer the stored channel is the beta one
+    let mut beta = updater_with(
+        &install,
+        Some(&feed),
+        &base.path().join("s2"),
+        PackagesGuard::Unchecked,
+        stored,
+        true,
+    );
+    assert_eq!(beta.status().channel, Channel::Beta);
+    let UpdateState::Available(release) = beta.check().unwrap().state else {
+        panic!("found")
+    };
+    assert_eq!(release.version, "0.3.0-y");
 }
