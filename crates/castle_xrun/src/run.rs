@@ -487,6 +487,15 @@ fn do_step(sess: &mut Session, o: &Options, step: &Step) -> Result<(), String> {
         "screenshot" => {
             let path = step.arg.as_str().unwrap_or("screenshot.png");
             std::thread::sleep(Duration::from_millis(400));
+            // `CASTLE_XRUN_SCREENSHOT=<program>`: that program takes the picture (called with the path), e.g. the Mac's window capture
+            // with its corners and shadow (Scripts/shots/mac-window-shot.sh) for the README and website pictures.
+            if let Ok(program) = std::env::var("CASTLE_XRUN_SCREENSHOT") {
+                match Command::new(&program).arg(path).status() {
+                    Ok(s) if s.success() => {}
+                    other => eprintln!("castle_xrun: no screenshot {path} ({program}): {other:?}"),
+                }
+                return Ok(());
+            }
             let mut import = Command::new("import");
             if let Some(d) = &sess.display {
                 import.env("DISPLAY", d);

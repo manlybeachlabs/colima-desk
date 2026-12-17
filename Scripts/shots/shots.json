@@ -1,0 +1,27 @@
+{
+  "note": "The README and website pictures: each is a short castle_xrun flow (launch, presses, a screenshot), taken in light and dark. Window 1280x800.",
+  "shots": [
+    {"name": "containers", "launch": {"world": "compose-3", "page": "containers"}, "steps": [{"press": "containers.row.blog-mysql-1"}],
+     "caption": "Containers · grouped by compose project, logs, files and a terminal one click away"},
+    {"name": "logs", "launch": {"world": "busy-20", "page": "containers"}, "steps": [{"press": "containers.row.blog-proxy-1"}, {"press": "containers-tab-logs"}],
+     "caption": "Logs that follow, wrap and search"},
+    {"name": "overview", "launch": {"world": "busy-20", "page": "overview"}, "steps": [],
+     "caption": "Overview · what runs, what fails, what it costs"},
+    {"name": "manager", "launch": {"world": "remote"}, "steps": [{"waitFor": "manager.search"}],
+     "caption": "Every engine and cluster you use, local and remote"},
+    {"name": "kube-overview", "launch": {"world": "k8s-big", "page": "overview", "target": "kube/sbase-dev"}, "steps": [],
+     "caption": "Kubernetes · any cluster in your kubeconfig"},
+    {"name": "kube-pods", "launch": {"world": "k8s-on", "page": "pods"}, "steps": [{"press": "pods-table-row-default/web-7d4b9c8f6d-2xkqj"}, {"press": "pods-tab-logs"}],
+     "caption": "Pods with their logs, exec, events and YAML"},
+    {"name": "kube-workloads", "launch": {"world": "k8s-big", "page": "workloads", "target": "kube/sbase-dev"}, "steps": [],
+     "caption": "Workloads, scaled and restarted in place"},
+    {"name": "images", "launch": {"world": "busy-20", "page": "images"}, "steps": [{"press": "images-row-sha256:590a407b6dfd13d541578e213602b0b23575ecbe984e50fabdad75c29171f7e5|nginx:1.27"}],
+     "caption": "Images, what uses them and what they hold"},
+    {"name": "machines", "launch": {"world": "busy-20", "page": "machines"}, "steps": [],
+     "caption": "Colima machines, sized and started from one place"},
+    {"name": "monitor", "launch": {"world": "busy-20", "page": "monitor"}, "steps": [],
+     "caption": "Activity Monitor for every container"},
+    {"name": "commands", "launch": {"world": "busy-20", "page": "commands", "target": "colima/default"}, "steps": [],
+     "caption": "The docker, colima and kubectl lines you need, ready to copy"}
+  ]
+}
