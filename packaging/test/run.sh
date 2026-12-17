@@ -15,9 +15,11 @@ run() {
   docker run --rm --label colima-desk-release=1 -v "$DIST:/pkgs:ro" -v "$HERE:/t:ro" -v "$OUT:/out" "$2" \
     bash -c 'bash /t/"$0"; rc=$?; chown -R "$1" /out 2>/dev/null; exit $rc' "$3" "$(id -u):$(id -g)" 2>&1 | tee "$OUT/$1.log" | tail -25
 }
-run deb "${DEB_IMAGE:-ubuntu:24.04}" deb-in-container.sh
-run rpm "${RPM_IMAGE:-fedora:40}" rpm-in-container.sh
-run appimage "${APPIMAGE_IMAGE:-ubuntu:24.04}" appimage-in-container.sh
+# The three containers run side by side (each spends most of its time downloading Xvfb and ImageMagick); each writes its own log and picture.
+run deb "${DEB_IMAGE:-ubuntu:24.04}" deb-in-container.sh &
+run rpm "${RPM_IMAGE:-fedora:40}" rpm-in-container.sh &
+run appimage "${APPIMAGE_IMAGE:-ubuntu:24.04}" appimage-in-container.sh &
+wait
 fail=0
 # One line per package and image: RESULT <package> <image>: PASS or FAIL (<what>).
 result() {   # result <package> <image> <log> <marker>...: PASS when the log holds every marker
