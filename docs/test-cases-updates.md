@@ -42,6 +42,7 @@ home: every path is a temp folder.
 | CASE-UPDR-39 | updates-S06, S07, S12, S31 | AppImage 0.3.1-test.1 finds, downloads and installs 0.3.1-test.2 from a local signed feed and the relaunched process is test.2; a damaged package and a feed signed with another key are refused and test.1 keeps running | P0 | `packaging/test/update-appimage.sh` (needs vpk, appimagetool, Xvfb; never part of the gate) |
 | CASE-UPDR-40 | updates-S25 to S28 | A .deb 0.3.1-test.1 in a throw-away ubuntu:24.04 container (root) updates to test.2 from a local signed list: `dpkg -s colima-desk` reads test.2; a damaged .deb and a wrong signature are refused | P0 | `packaging/test/update-deb.sh` (needs docker; never part of the gate) |
 | CASE-UPDR-41 | updates-S25 to S28 | The same for the .rpm in a throw-away fedora container (`rpm -q colima-desk`) | P1 | `packaging/test/update-rpm.sh` (needs docker; never part of the gate) |
+| CASE-UPDR-42 | updates-S06, S07, S12, S31 | The Mac app (Velopack, ad hoc signed, its own pack id and a private HOME) 0.3.1-test.1 finds, downloads and installs 0.3.1-test.2 from a local signed feed: the app in the private folder is test.2 (`sq.version`, Info.plist), the relaunched process is test.2, `codesign --verify --deep --strict` still passes; the start hook applies a waiting download at the next start and leaves a copy outside Velopack alone; a damaged package and a feed signed with another key are refused and test.1 keeps running | P0 | `packaging/test/update-mac.sh` (a Mac, needs vpk; opens the small fake-world window twice; never part of the gate) |
 
 | CASE-UPDR-22 | updates-S18 | Skip and Remind: the rule of "quiet" (skipped version, a day), written to and read from updates.json | P0 | `case_updr_22_skip_and_remind_decide_when_an_automatic_check_is_quiet` |
 | CASE-UPDR-23 | updates-S18, S21 | Skip This Version: automatic checks stay quiet for that version only, nothing is downloaded ahead of time, a manual check still finds it, a write only on a change | P0 | `case_updr_23_skip_this_version_quiets_automatic_checks_only` |
@@ -62,7 +63,7 @@ The tray's native menu (`desk_state::menubar`, `menubar-update-ready`): `menubar
 Spike S6 (REL-001): the 0.3.0-a to 0.3.0-b proof on this Mac is UPDR-13 and UPDR-14. The Linux proofs with the real `Update` binary
 (`UpdateNix`) and the real package managers are UPDR-39 to UPDR-41: `packaging/test/update-appimage.sh`,
 `update-deb.sh`, `update-rpm.sh` (each builds the two test versions with `Scripts/package-linux.sh` when they are not built yet, then drives `colima_desk --update-selftest check|install`, which runs Settings' Check for Updates… and the window's Install Update
-through `desk_update::Updates` against a local feed; it refuses any feed that is not on this computer).
+through `desk_update::Updates` against a local feed; it refuses any feed that is not on this computer). The Mac proof is UPDR-42, `packaging/test/update-mac.sh`: the same with the Mac `.app`; the applier starts the new version through `open`, which does not hand over stdout, so the selftest also appends its line to the file named by `COLIMA_DESK_UPDATE_SELFTEST_OUT` when that is set.
 
 ## Swift app: Sparkle 2 (frozen)
 
