@@ -132,6 +132,14 @@ The second command runs the app on the in-memory world with 20 containers in mot
 runs one crate's tests. `Scripts/package-linux.sh` makes the `.deb`, `.rpm` and AppImage ([docs/release-linux.md](release-linux.md));
 `Scripts/package-mac.sh` makes `dist/mac/Colima Desk.app`, ad hoc signed.
 
+**The Mac package that updates itself** (Velopack): once per machine, install the .NET 8 SDK for your user (`dotnet-install.sh --channel 8.0
+--install-dir ~/.dotnet`, or Homebrew's `dotnet@8`) and `dotnet tool install -g vpk --version <the velopack crate's version in Cargo.lock>`
+(the script refuses any other `vpk`). Then `Scripts/package-mac.sh --version 0.3.1 --velopack` writes `dist/mac/velopack/`: the disk image,
+the full `.nupkg`, `releases.stable.json` and the Portable zip, with `UpdateMac` and `sq.version` inside the app. To make a delta against the
+last release, put that release's `velopack` folder somewhere and give `--previous <folder>`. The release Mac adds `--sign-identity`,
+`--install-identity` and `--notary-profile` (ops `release/sign-release.sh`); a copy built here is ad hoc signed. `packaging/test/mac-velopack-pack.sh`
+checks the package (two test versions, the app starts); it does not run an update. See [spec-updates.md](spec-updates.md#the-mac-package).
+
 ### The gate
 
 `Scripts/gate.sh` is what every branch passes before it is merged, on Linux and on macOS. It ends with `GATE OK`.

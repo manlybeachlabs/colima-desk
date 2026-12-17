@@ -9,6 +9,20 @@
 #   Scripts/package-mac.sh --out DIR                # default dist/mac
 #   Scripts/package-mac.sh --test-id                # bundle id cx.castle.colima-desk.test, for a throw-away copy that must not touch the real app's
 #                                                   # preferences (a check or a picture run)
+#   Scripts/package-mac.sh --velopack               # after the .app, run Velopack's `vpk pack` (osx) on it: the app gets Contents/MacOS/UpdateMac
+#                                                   # and sq.version (it can then update itself), and <out>/velopack holds the disk image
+#                                                   # Colima-Desk-<version>.dmg (made from that app), the full .nupkg, releases.<channel>.json (the
+#                                                   # feed), assets.<channel>.json, RELEASES-<channel>, the Portable zip and the Setup .pkg.
+#       --channel NAME           the Velopack channel (default stable); the feed file is releases.NAME.json
+#       --previous DIR           a folder of an older --velopack output (its full .nupkg and feed): vpk makes delta packages against it
+#       --sign-identity NAME     sign with this Developer ID Application identity (vpk --signAppIdentity: the app and UpdateMac, hardened
+#                                runtime, secure timestamp, no entitlements); default is an ad hoc signature (still hardened runtime)
+#       --install-identity NAME  Developer ID Installer identity for the Setup .pkg (vpk --signInstallIdentity); default: the .pkg is unsigned
+#       --notary-profile NAME    a notarytool keychain profile: vpk notarizes and staples the app (and the .pkg); needs --sign-identity
+#       --keychain PATH          the keychain that holds the identities (vpk --keychain)
+#       --no-pkg                 do not make the Setup .pkg
+#   Without --velopack the output is the plain ad hoc signed .app only, as before. The identity and notary options are for the release
+#   Mac (ops release/sign-release.sh); nothing here reads a key or a password.
 # Environment: CARGO_TARGET_DIR (where the build goes), JOBS (cargo -j, default 4), DESK_BUILD (the build number; default the commit count).
 # It only writes under --out and one temporary folder; it never starts the app or touches the person's Docker, Colima or Kubernetes.
 set -euo pipefail
@@ -19,6 +33,7 @@ APP_ID="cx.castle.colima-desk.app"
 VERSION="$(tr -d '[:space:]' < VERSION)"
 OUT="$ROOT/dist/mac"
 BINARY=""
+VELOPACK=0; CHANNEL="stable"; PREVIOUS=""; SIGN_IDENTITY=""; INSTALL_IDENTITY=""; NOTARY_PROFILE=""; KEYCHAIN=""; MAKE_PKG=1
 die() { echo "package-mac: $*" >&2; exit 1; }
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -26,12 +41,26 @@ while [[ $# -gt 0 ]]; do
     --binary) BINARY="${2:?--binary needs a path}"; shift 2 ;;
     --out) OUT="${2:?--out needs a folder}"; shift 2 ;;
     --test-id) APP_ID="cx.castle.colima-desk.test"; shift ;;
-    *) die "usage: Scripts/package-mac.sh [--version X] [--binary PATH] [--out DIR] [--test-id]" ;;
+    --velopack) VELOPACK=1; shift ;;
+    --channel) CHANNEL="${2:?--channel needs a name}"; shift 2 ;;
+    --previous) PREVIOUS="${2:?--previous needs a folder}"; shift 2 ;;
+    --sign-identity) SIGN_IDENTITY="${2:?--sign-identity needs a name}"; shift 2 ;;
+    --install-identity) INSTALL_IDENTITY="${2:?--install-identity needs a name}"; shift 2 ;;
+    --notary-profile) NOTARY_PROFILE="${2:?--notary-profile needs a profile name}"; shift 2 ;;
+    --keychain) KEYCHAIN="${2:?--keychain needs a path}"; shift 2 ;;
+    --no-pkg) MAKE_PKG=0; shift ;;
+    *) die "usage: Scripts/package-mac.sh [--version X] [--binary PATH] [--out DIR] [--test-id] [--velopack [--channel NAME] [--previous DIR] [--sign-identity NAME] [--install-identity NAME] [--notary-profile NAME] [--keychain PATH] [--no-pkg]]" ;;
   esac
 done
 [[ "$(uname -s)" == "Darwin" ]] || die "this script runs on a Mac"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || die "the version is not semver (1.2.3 or 1.2.3-beta.1): $VERSION"
 # The Mac wants numbers and dots in CFBundleShortVersionString; the whole version (with its beta) goes in DeskVersion for About and the updater.
+[[ "$CHANNEL" =~ ^[A-Za-z0-9]+$ ]] || die "the channel is letters and digits only: $CHANNEL"
+if [[ $VELOPACK == 0 ]]; then
+  [[ -z "$SIGN_IDENTITY$INSTALL_IDENTITY$NOTARY_PROFILE$KEYCHAIN$PREVIOUS" && "$CHANNEL" == stable && $MAKE_PKG == 1 ]] || die "--channel, --previous, --sign-identity, --install-identity, --notary-profile, --keychain and --no-pkg go with --velopack"
+fi
+[[ -z "$NOTARY_PROFILE" || -n "$SIGN_IDENTITY" ]] || die "--notary-profile needs --sign-identity (Apple notarizes only a Developer ID signature)"
+[[ -z "$INSTALL_IDENTITY" || -n "$SIGN_IDENTITY" ]] || die "--install-identity goes with --sign-identity"
 SHORT_VERSION="${VERSION%%-*}"
 BUILD="${DESK_BUILD:-$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null || echo 1)}"
 ICON="$ROOT/packaging/mac/ColimaDesk.icns"
@@ -95,3 +124,66 @@ codesign --verify --strict "$APP" || die "the signature does not verify"
 echo "== $APP"
 echo "   id $APP_ID, version $VERSION (build $BUILD), ad hoc signed"
 du -sh "$APP" | sed 's/^/   size /'
+
+[[ $VELOPACK == 1 ]] || exit 0
+
+# --- Velopack: UpdateMac and sq.version in the app, the full package, the feed, the disk image ---------------------------------------------
+# `vpk pack` for the Mac takes the finished .app, copies it, puts UpdateMac (Velopack's updater, the crate `velopack` starts it) and sq.version
+# into it, signs the copy again (hardened runtime, with the identity or ad hoc), notarizes it when asked, and writes the packages and the feed.
+# vpk must be the version of the `velopack` crate in Cargo.lock: the app talks to the UpdateMac of the same version, and the package
+# format of the two must match. Tools: .NET 8 and `dotnet tool install -g vpk --version <that version>` (docs/development.md).
+CRATE_VERSION="$(sed -n '/^name = "velopack"$/{n;s/^version = "\(.*\)"$/\1/p;q;}' "$ROOT/Cargo.lock")"
+[[ -n "$CRATE_VERSION" ]] || die "the velopack crate is not found in Cargo.lock"
+[[ -n "${DOTNET_ROOT:-}" || ! -d "$HOME/.dotnet" ]] || export DOTNET_ROOT="$HOME/.dotnet"
+export PATH="$HOME/.dotnet:$HOME/.dotnet/tools:$PATH" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+command -v vpk >/dev/null || die "vpk is not installed: dotnet tool install -g vpk --version $CRATE_VERSION (needs the .NET 8 SDK; docs/development.md)"
+VPK_VERSION="$(vpk --skip-updates --help 2>&1 | sed -n 's/^  Velopack CLI \([^ ]*\) .*/\1/p' | head -1)"
+[[ "$VPK_VERSION" == "$CRATE_VERSION" ]] || die "vpk is $VPK_VERSION but the velopack crate in Cargo.lock is $CRATE_VERSION: dotnet tool update -g vpk --version $CRATE_VERSION"
+
+VOUT="$OUT/velopack"
+[[ "$(basename "$VOUT")" == "velopack" ]] || die "refusing to replace $VOUT"
+rm -rf "$VOUT"; mkdir -p "$VOUT"
+if [[ -n "$PREVIOUS" ]]; then
+  [[ -d "$PREVIOUS" ]] || die "--previous is not a folder: $PREVIOUS"
+  PREVIOUS="$(cd "$PREVIOUS" && pwd)"
+  [[ "$PREVIOUS" != "$VOUT" ]] || die "--previous is the folder this run writes: give a copy of the older output"
+  ls "$PREVIOUS"/*-"$CHANNEL"-full.nupkg >/dev/null 2>&1 || die "--previous has no *-$CHANNEL-full.nupkg: $PREVIOUS"
+  # vpk reads the older releases from its output folder: the full packages of the channel and the feed that lists them.
+  cp "$PREVIOUS"/*-"$CHANNEL"-full.nupkg "$VOUT/"
+  for f in "releases.$CHANNEL.json" "RELEASES-$CHANNEL" "assets.$CHANNEL.json"; do [[ ! -f "$PREVIOUS/$f" ]] || cp "$PREVIOUS/$f" "$VOUT/"; done
+fi
+# The entitlements are none (an empty packaging/mac/ColimaDesk.entitlements; no comment in it, the kernel parser refuses one), as the release Mac signs today; vpk's own default would add JIT and
+# "library validation off". Ad hoc is vpk's identity "-" (it still sets the hardened runtime, so the test and the release sign alike).
+VPK_ARGS=(pack --packId "$APP_ID" --packVersion "$VERSION" --packDir "$APP" --mainExe ColimaDesk --packTitle "Colima Desk"
+  --icon "$ICON" --channel "$CHANNEL" --outputDir "$VOUT" --signEntitlements "$ROOT/packaging/mac/ColimaDesk.entitlements"
+  --signAppIdentity "${SIGN_IDENTITY:--}")
+[[ $MAKE_PKG == 1 ]] || VPK_ARGS+=(--noInst)
+[[ -z "$INSTALL_IDENTITY" || $MAKE_PKG == 0 ]] || VPK_ARGS+=(--signInstallIdentity "$INSTALL_IDENTITY")
+[[ -z "$NOTARY_PROFILE" ]] || VPK_ARGS+=(--notaryProfile "$NOTARY_PROFILE")
+[[ -z "$KEYCHAIN" ]] || VPK_ARGS+=(--keychain "$KEYCHAIN")
+echo "== vpk $VPK_VERSION pack $APP_ID $VERSION (channel $CHANNEL, $([[ -n "$SIGN_IDENTITY" ]] && echo "Developer ID" || echo "ad hoc"))"
+vpk '[osx]' --yes --skip-updates "${VPK_ARGS[@]}" 2>&1 | sed 's/^/vpk: /' || die "vpk pack failed"
+[[ -f "$VOUT/releases.$CHANNEL.json" ]] || die "vpk made no releases.$CHANNEL.json"
+FULL="$(ls "$VOUT"/*-"$VERSION"-"$CHANNEL"-full.nupkg 2>/dev/null | head -1)"
+PORTABLE="$(ls "$VOUT"/*-"$CHANNEL"-Portable.zip 2>/dev/null | head -1)"
+[[ -f "$FULL" && -f "$PORTABLE" ]] || die "vpk made no full package or Portable zip for $VERSION"
+
+# The disk image holds the app as vpk made it (the Portable zip's app: UpdateMac, sq.version, signed, notarized and stapled when asked).
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/package-mac.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+mkdir -p "$WORK/stage"
+ditto -x -k "$PORTABLE" "$WORK/stage"
+VAPP="$WORK/stage/Colima Desk.app"
+[[ -x "$VAPP/Contents/MacOS/UpdateMac" && -f "$VAPP/Contents/MacOS/sq.version" ]] || die "the app from vpk has no UpdateMac or sq.version"
+codesign --verify --deep --strict "$VAPP" || die "the signature of the app from vpk does not verify"
+ln -s /Applications "$WORK/stage/Applications"
+DMG="$VOUT/Colima-Desk-$VERSION.dmg"
+# No Finder window layout: it would need a Finder permission prompt, which nobody can answer in a headless run.
+hdiutil create -volname "Colima Desk" -srcfolder "$WORK/stage" -fs HFS+ -format UDZO -imagekey zlib-level=9 -ov "$DMG" 2> >(grep -v "is deprecated" >&2) >/dev/null \
+  || die "hdiutil could not make the disk image"
+echo "== Velopack output in $VOUT (the disk image is not signed or notarized here: that is the release script's job)"
+for f in "$DMG" "$FULL" "$VOUT"/*-"$VERSION"-"$CHANNEL"-delta.nupkg "$VOUT/releases.$CHANNEL.json" "$VOUT/assets.$CHANNEL.json" "$VOUT/RELEASES-$CHANNEL" \
+         "$PORTABLE" "$VOUT"/*-"$CHANNEL"-Setup.pkg; do
+  [[ -f "$f" ]] && printf '   %-70s %s\n' "${f#"$OUT"/}" "$(du -h "$f" | cut -f1)"
+done
+true
