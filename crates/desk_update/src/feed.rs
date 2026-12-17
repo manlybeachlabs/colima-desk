@@ -23,11 +23,13 @@ pub const TEST_KEY_ENV: &str = "COLIMA_DESK_UPDATE_TEST_KEY";
 
 /// The system part of a Velopack channel name: the Mac and Linux builds each publish their own feed (`releases.osx-stable.json`,
 /// `releases.linux-stable.json`), so both can be attached to one GitHub release without colliding.
-pub const PLATFORM: &str = if cfg!(target_os = "macos") {
-    "osx"
-} else {
-    "linux"
-};
+pub fn platform() -> &'static str {
+    if std::env::consts::OS == "macos" {
+        "osx"
+    } else {
+        "linux"
+    }
+}
 
 /// The update channel (updates-S10).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -59,7 +61,7 @@ impl Channel {
 
     /// The Velopack channel this system reads: `linux-stable`, `osx-beta`, ... (what `vpk pack --channel` gets).
     pub fn velopack_name(self) -> String {
-        format!("{PLATFORM}-{}", self.as_str())
+        format!("{}-{}", platform(), self.as_str())
     }
 
     /// `releases.linux-stable.json` (Linux), `releases.osx-stable.json` (Mac).
@@ -314,12 +316,12 @@ mod tests {
     #[test]
     fn case_updr_04_channels() {
         assert_eq!(Channel::default(), Channel::Stable);
-        let os = if cfg!(target_os = "macos") {
+        let os = if std::env::consts::OS == "macos" {
             "osx"
         } else {
             "linux"
         };
-        assert_eq!(PLATFORM, os);
+        assert_eq!(platform(), os);
         assert_eq!(Channel::Stable.velopack_name(), format!("{os}-stable"));
         assert_eq!(Channel::Beta.velopack_name(), format!("{os}-beta"));
         assert_eq!(
