@@ -21,5 +21,6 @@ pub mod single;
 pub mod state;
 pub mod symbols;
 pub mod tray_host;
+pub mod update_selftest;
 pub mod updates;
 pub mod watch;
