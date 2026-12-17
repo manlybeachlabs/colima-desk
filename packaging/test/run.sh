@@ -22,14 +22,15 @@ run rpm "${RPM_IMAGE:-fedora:40}" rpm-in-container.sh &
 run appimage "${APPIMAGE_IMAGE:-ubuntu:24.04}" appimage-in-container.sh &
 wait
 fail=0
-# One line per package and image: RESULT <package> <image>: PASS or FAIL (<what>).
+# One line per package and image: RESULT <package> <image>: PASS or FAIL (<what>). The window must draw: a screenshot of one or two
+# colours (a window that opened but draws nothing, as on Ubuntu 22.04 before the X11 visual fix) is a FAIL.
 result() {   # result <package> <image> <log> <marker>...: PASS when the log holds every marker
   local package="$1" image="$2" log="$3" missing=""; shift 3
   for marker in "$@"; do grep -q "$marker" "$log" || missing="$missing [$marker]"; done
   if [[ -z "$missing" ]]; then echo "RESULT $package $image: PASS"; else echo "RESULT $package $image: FAIL, missing$missing"; echo "FAIL: $package"; fail=1; fi
 }
-result deb "${DEB_IMAGE:-ubuntu:24.04}" "$OUT/deb.log" "UNINSTALL CLEAN" "APP STILL RUNNING"
-result rpm "${RPM_IMAGE:-fedora:40}" "$OUT/rpm.log" "UNINSTALL CLEAN" "APP STILL RUNNING"
-result appimage "${APPIMAGE_IMAGE:-ubuntu:24.04}" "$OUT/appimage.log" "APPIMAGE STILL RUNNING"
+result deb "${DEB_IMAGE:-ubuntu:24.04}" "$OUT/deb.log" "UNINSTALL CLEAN" "APP STILL RUNNING" "WINDOW DRAWN"
+result rpm "${RPM_IMAGE:-fedora:40}" "$OUT/rpm.log" "UNINSTALL CLEAN" "APP STILL RUNNING" "WINDOW DRAWN"
+result appimage "${APPIMAGE_IMAGE:-ubuntu:24.04}" "$OUT/appimage.log" "APPIMAGE STILL RUNNING" "WINDOW DRAWN"
 [[ $fail == 0 ]] && echo "PACKAGE TESTS OK (pictures in $OUT)"
 exit $fail
