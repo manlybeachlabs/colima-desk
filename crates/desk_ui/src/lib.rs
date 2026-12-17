@@ -38,6 +38,7 @@ pub mod permissions;
 pub mod pods;
 pub mod services;
 pub mod settings;
+pub mod updates;
 pub mod volumes;
 
 pub use launch::{

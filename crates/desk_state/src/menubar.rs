@@ -7,8 +7,11 @@
 
 use crate::{Effect, Reduce, Reducer};
 use desk_model::{
-    DeskError, ErrorCode, Machine, MachineStatus, QuitMachines, TargetId, UpdateCheck,
+    DeskError, ErrorCode, Machine, MachineStatus, QuitMachines, TargetId,
 };
+
+/// The first item of the menu while an update is downloaded and ready (menubar-S38).
+pub const UPDATE_READY_LABEL: &str = "Update Ready: Install and Relaunch…";
 
 /// At most this many machines show; the rest are "N more in Colima Desk…" (menubar-S14).
 pub const MAX_MACHINES: usize = 8;
@@ -238,6 +241,10 @@ pub enum HostCommand {
     OpenManager,
     /// Hide the main window; the app stays in the tray.
     HideWindow,
+    /// "Check for Updates…": the Software Update window opens and checks (menubar-S34, updates-S02).
+    CheckForUpdates,
+    /// "Update Ready: Install and Relaunch…": the Software Update window opens on the downloaded update (menubar-S38).
+    OpenUpdate,
 }
 
 /// What closing the last window does (linux-S37).
@@ -261,9 +268,8 @@ pub struct MenuBarState {
     pub tray: TrayAvailability,
     pub notice: Notice,
     pub panel_open: bool,
-    /// What "Check for Updates…" last said, as one line under it (menubar-S34); `None` before the first check.
-    pub update_line: Option<String>,
-    pub checking_updates: bool,
+    /// The version of an update that is downloaded and ready to install (menubar-S38); `None`: none. The item at the top of the menu.
+    pub update_ready: Option<String>,
     /// Commands for the app, in order. The app takes them with [`MenuBarState::take_outbox`].
     pub outbox: Vec<HostCommand>,
 }
@@ -292,9 +298,12 @@ pub enum MenuBarAction {
         machine: String,
         name: String,
     },
-    /// "Check for Updates…" (menubar-S34): the updater answers, the panel says what it found.
+    /// "Check for Updates…" (menubar-S34): the Software Update window opens and checks.
     CheckForUpdatesPressed,
-    UpdateChecked(UpdateCheck),
+    /// The updater has an update ready to install (its version), or no longer has one (menubar-S38).
+    UpdateReadyChanged(Option<String>),
+    /// "Update Ready: Install and Relaunch…" (menubar-S38): the Software Update window opens on it.
+    UpdateReadyPressed,
     StartPressed(String),
     StopPressed(String),
     /// A machine start or stop finished.
@@ -503,7 +512,17 @@ impl MenuBarState {
 
     /// The panel's and the tray menu's items, in the order of linux-S29 and S06.
     pub fn menu(&self) -> Vec<MenuEntry> {
-        let mut out = vec![
+        let mut out = vec![];
+        // An update that is ready comes first (menubar-S38).
+        if self.update_ready.is_some() {
+            out.push(MenuEntry::Item {
+                id: "menubar-update-ready".into(),
+                label: UPDATE_READY_LABEL.into(),
+                enabled: true,
+            });
+            out.push(MenuEntry::Separator);
+        }
+        out.extend([
             MenuEntry::Header(self.header()),
             MenuEntry::Item {
                 id: "menubar-open".into(),
@@ -511,7 +530,7 @@ impl MenuBarState {
                 enabled: true,
             },
             MenuEntry::Separator,
-        ];
+        ]);
         match &self.phase {
             Phase::Idle | Phase::Loading if self.machines.is_empty() => {
                 out.push(MenuEntry::Header("Looking for machines…".into()))
@@ -583,7 +602,7 @@ impl MenuBarState {
         out.push(MenuEntry::Item {
             id: "menubar-updates".into(),
             label: "Check for Updates…".into(),
-            enabled: !self.checking_updates,
+            enabled: true,
         });
         out.push(MenuEntry::Item {
             id: "menubar-settings".into(),
@@ -689,6 +708,7 @@ impl MenuBarState {
             "menubar-machines-more" => return Some(MenuBarAction::MorePressed),
             "menubar-containers-more" => return Some(MenuBarAction::OpenPressed),
             "menubar-updates" => return Some(MenuBarAction::CheckForUpdatesPressed),
+            "menubar-update-ready" => return Some(MenuBarAction::UpdateReadyPressed),
             "menubar-manager" => return Some(MenuBarAction::ManagerPressed),
             _ => {}
         }
@@ -934,29 +954,17 @@ pub fn reduce(state: &mut MenuBarState, action: MenuBarAction) -> Vec<Effect<Men
             vec![]
         }
         CheckForUpdatesPressed => {
-            if state.checking_updates {
-                return vec![];
-            }
-            state.checking_updates = true;
-            state.update_line = Some("Checking for updates…".into());
-            vec![Effect::run_with(
-                "check for updates",
-                |deps, send| async move {
-                    let found = match deps.clients.settings.check_for_updates().await {
-                        Ok(found) => found,
-                        Err(error) => UpdateCheck::Failed(error.message),
-                    };
-                    send.send(UpdateChecked(found));
-                },
-            )]
+            state.outbox.push(HostCommand::CheckForUpdates);
+            state.outbox.push(HostCommand::ClosePanel);
+            vec![]
         }
-        UpdateChecked(found) => {
-            state.checking_updates = false;
-            state.update_line = Some(match found {
-                UpdateCheck::UpToDate => "Colima Desk is up to date".into(),
-                UpdateCheck::Available { version } => format!("Colima Desk {version} is available"),
-                UpdateCheck::Failed(sentence) => format!("Could not check for updates: {sentence}"),
-            });
+        UpdateReadyChanged(version) => {
+            state.update_ready = version;
+            vec![]
+        }
+        UpdateReadyPressed => {
+            state.outbox.push(HostCommand::OpenUpdate);
+            state.outbox.push(HostCommand::ClosePanel);
             vec![]
         }
         StartPressed(name) => {
@@ -1232,21 +1240,51 @@ mod tests {
     }
 
     #[test]
-    fn linux_s30_check_for_updates_says_it_is_checking_then_what_it_found() {
-        // review N14: Swift's tray has Check for Updates…; the line under it follows the check.
+    fn linux_s30_check_for_updates_opens_the_software_update_window() {
+        // menubar-S34: Check for Updates… no longer says its answer in a line; the Software Update window opens and checks.
         let mut s = opened("busy-20");
         s.send(MenuBarAction::CheckForUpdatesPressed, |s| {
-            s.checking_updates = true;
-            s.update_line = Some("Checking for updates…".into());
+            s.outbox = vec![HostCommand::CheckForUpdates, HostCommand::ClosePanel]
         });
-        s.receive(MenuBarAction::UpdateChecked(UpdateCheck::UpToDate), |s| {
-            s.checking_updates = false;
-            s.update_line = Some("Colima Desk is up to date".into());
+        s.finish();
+    }
+
+    #[test]
+    fn menubar_s38_an_update_that_is_ready_is_the_first_item_and_opens_the_window() {
+        let mut s = opened("busy-20");
+        assert!(!s
+            .state()
+            .menu()
+            .iter()
+            .any(|e| matches!(e, MenuEntry::Item { id, .. } if id == "menubar-update-ready")));
+        s.send(MenuBarAction::UpdateReadyChanged(Some("0.3.2".into())), |s| {
+            s.update_ready = Some("0.3.2".into())
         });
+        let menu = s.state().menu();
         assert_eq!(
-            s.state().update_line.as_deref(),
-            Some("Colima Desk is up to date")
+            menu[0],
+            MenuEntry::Item {
+                id: "menubar-update-ready".into(),
+                label: "Update Ready: Install and Relaunch…".into(),
+                enabled: true
+            }
         );
+        assert_eq!(menu[1], MenuEntry::Separator);
+        let pressed = s.state().action_for("menubar-update-ready").unwrap();
+        assert_eq!(pressed, MenuBarAction::UpdateReadyPressed);
+        s.send(pressed, |s| {
+            s.outbox = vec![HostCommand::OpenUpdate, HostCommand::ClosePanel]
+        });
+        // installed, skipped or applied: the item goes
+        s.send(MenuBarAction::UpdateReadyChanged(None), |s| {
+            s.update_ready = None
+        });
+        assert!(!s
+            .state()
+            .menu()
+            .iter()
+            .any(|e| matches!(e, MenuEntry::Item { id, .. } if id == "menubar-update-ready")));
+        s.finish();
     }
 
     #[test]

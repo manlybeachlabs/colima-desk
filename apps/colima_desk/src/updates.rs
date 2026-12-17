@@ -6,8 +6,11 @@
 //! engine is behind [`BackendFactory`], and a copy that is not an installed package cannot update and says why.
 
 use crate::env::AppEnv;
+use async_trait::async_trait;
+use desk_ui::updates::{Problem, Release, Snapshot, Stage, UpdatesPort};
 use desk_update::{
-    velopack_factory, BackendFactory, FeedKey, LiveUpdates, Updater, UpdaterConfig, Updates,
+    velopack_factory, BackendFactory, FeedKey, LiveUpdates, UpdateError, UpdateState,
+    UpdateStatus, Updater, UpdaterConfig, Updates,
 };
 use std::sync::Arc;
 
@@ -33,6 +36,179 @@ pub fn build(env: &AppEnv, factory: BackendFactory) -> Arc<dyn Updates> {
         }
     }
     Arc::new(LiveUpdates::new(updater))
+}
+
+/// The Software Update window's view of the updater: `desk_ui` links no updater, so its plain types are made here.
+pub struct Port(pub Arc<dyn Updates>);
+
+fn release(r: &desk_update::Release) -> Release {
+    Release {
+        version: r.version.clone(),
+        notes_markdown: r.notes_markdown.clone(),
+        notes_html: r.notes_html.clone(),
+        size: r.size,
+    }
+}
+
+fn problem(e: UpdateError) -> Problem {
+    Problem {
+        message: e.message,
+        hint: e.recovery,
+    }
+}
+
+/// The window's status of the updater's.
+pub fn snapshot(s: &UpdateStatus) -> Snapshot {
+    Snapshot {
+        can_update: s.can_update,
+        reason: s.reason.clone(),
+        current_version: s.current_version.clone(),
+        automatic_downloads: s.automatic_downloads,
+        quiet: s.quiet,
+        needs_admin: s.needs_admin,
+        stage: match &s.state {
+            UpdateState::Idle => Stage::Idle,
+            UpdateState::Checking => Stage::Checking,
+            UpdateState::UpToDate => Stage::UpToDate,
+            UpdateState::Available(r) => Stage::Available(release(r)),
+            UpdateState::Downloading { release: r, percent } => Stage::Downloading {
+                release: release(r),
+                percent: *percent,
+            },
+            UpdateState::Ready(r) => Stage::Ready(release(r)),
+            UpdateState::Applying(r) => Stage::Installing(release(r)),
+            UpdateState::Failed(e) => Stage::Failed(problem(e.clone())),
+        },
+    }
+}
+
+#[async_trait]
+impl UpdatesPort for Port {
+    async fn status(&self) -> Snapshot {
+        snapshot(&self.0.status().await)
+    }
+    async fn check(&self) -> Result<Snapshot, Problem> {
+        self.0.check().await.map(|s| snapshot(&s)).map_err(problem)
+    }
+    async fn download(&self) -> Result<Snapshot, Problem> {
+        self.0.download().await.map(|s| snapshot(&s)).map_err(problem)
+    }
+    async fn install_and_restart(&self) -> Result<(), Problem> {
+        self.0.install_and_restart().await.map_err(problem)
+    }
+    async fn cancel_download(&self) -> Result<Snapshot, Problem> {
+        self.0
+            .cancel_download()
+            .await
+            .map(|s| snapshot(&s))
+            .map_err(problem)
+    }
+    async fn skip_version(&self, version: &str) -> Result<Snapshot, Problem> {
+        self.0
+            .skip_version(version)
+            .await
+            .map(|s| snapshot(&s))
+            .map_err(problem)
+    }
+    async fn remind_later(&self) -> Result<Snapshot, Problem> {
+        self.0.remind_later().await.map(|s| snapshot(&s)).map_err(problem)
+    }
+    async fn set_automatic_downloads(&self, on: bool) -> Result<Snapshot, Problem> {
+        self.0
+            .set_automatic_downloads(on)
+            .await
+            .map(|s| snapshot(&s))
+            .map_err(problem)
+    }
+    fn changes(&self) -> async_channel::Receiver<Snapshot> {
+        let from = self.0.changes();
+        let (tx, rx) = async_channel::unbounded();
+        // The updater tells every change to every listener; this thread turns them into the window's type and ends with the listener.
+        std::thread::spawn(move || {
+            while let Ok(status) = from.recv_blocking() {
+                if tx.send_blocking(snapshot(&status)).is_err() {
+                    break;
+                }
+            }
+        });
+        rx
+    }
+}
+
+/// The version of an update that is downloaded and ready, for the tray's first item.
+pub fn ready_version(s: &UpdateStatus) -> Option<String> {
+    match &s.state {
+        UpdateState::Ready(r) => Some(r.version.clone()),
+        _ => None,
+    }
+}
+
+/// Whether an automatic check's answer opens the window: a release is found or ready, and the person has not skipped it or asked to be
+/// reminded later (updates-S18).
+pub fn announces(s: &UpdateStatus) -> bool {
+    matches!(s.state, UpdateState::Available(_) | UpdateState::Ready(_)) && !s.quiet
+}
+
+/// Starts the updater's part of the app: the Software Update window ([`desk_ui::updates::install`]), the tray's "Update Ready" item,
+/// and the automatic check (at the start and every hour; the updater decides when one is due). A found update opens the window without
+/// taking the keyboard.
+pub fn wire(
+    ctl: &std::rc::Rc<crate::app::Ctl>,
+    updates: Arc<dyn Updates>,
+    tray: Option<gpui::Entity<crate::tray_host::TrayHost>>,
+    cx: &mut gpui::App,
+) {
+    use desk_state::menubar::MenuBarAction;
+    use gpui::AppContext as _;
+    let driven = ctl.driven.clone();
+    desk_ui::updates::install(
+        Arc::new(Port(updates.clone())),
+        std::rc::Rc::new(|cx| cx.quit()),
+        std::rc::Rc::new(move |handle, focus, _| {
+            *driven.borrow_mut() = Some(handle);
+            if focus {
+                desk_platform::host::set_dock_visible(true);
+            }
+        }),
+        cx,
+    );
+    if let Some(tray) = tray {
+        let updates = updates.clone();
+        cx.spawn(async move |cx| {
+            let rx = updates.changes();
+            let mut shown: Option<Option<String>> = None;
+            let mut status = updates.status().await;
+            loop {
+                let ready = ready_version(&status);
+                if shown.as_ref() != Some(&ready) {
+                    shown = Some(ready.clone());
+                    tray.update(cx, |t, cx| {
+                        t.act(MenuBarAction::UpdateReadyChanged(ready), cx)
+                    });
+                }
+                match rx.recv().await {
+                    Ok(next) => status = next,
+                    Err(_) => break,
+                }
+            }
+        })
+        .detach();
+    }
+    let ctl = ctl.clone();
+    cx.spawn(async move |cx| loop {
+        let asked = updates.clone();
+        let found = cx
+            .background_spawn(async move { asked.check_if_due().await })
+            .await;
+        if let Ok(Some(status)) = found {
+            if announces(&status) {
+                let ctl = ctl.clone();
+                cx.update(move |cx| ctl.show_update(desk_ui::updates::Show::Announce, cx));
+            }
+        }
+        cx.background_executor().timer(ASK_EVERY).await;
+    })
+    .detach();
 }
 
 /// The Swift app's preferences file (its bundle id is the Rust app's), read only, never written.

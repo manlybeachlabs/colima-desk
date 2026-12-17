@@ -58,8 +58,9 @@ pub fn content_height(state: &MenuBarState) -> f32 {
         h += LABEL + ROW * state.connections.len() as f32;
     }
     h += SEPARATOR + ROW * 3.0;
-    if state.update_line.is_some() {
-        h += 20.0;
+    // An update that is ready: its row and the separator under it (menubar-S38).
+    if state.update_ready.is_some() {
+        h += ROW + SEPARATOR;
     }
     h.min(MAX_HEIGHT)
 }
@@ -120,6 +121,14 @@ impl PanelView {
             height: ESTIMATED_HEIGHT,
             _subscription: subscription,
         };
+        // An update the updater has ready is the first row (menubar-S38).
+        if let Some(hub) = cx.try_global::<crate::updates::UpdateHub>().cloned() {
+            let snap = futures_lite::future::block_on(hub.port().status());
+            if snap.is_ready() {
+                let version = snap.release().map(|r| r.version.clone());
+                this.dispatch(MenuBarAction::UpdateReadyChanged(version), window, cx);
+            }
+        }
         this.dispatch(MenuBarAction::Opened, window, cx);
         this
     }
@@ -307,6 +316,18 @@ impl Render for PanelView {
         };
 
         let mut body = div().flex().flex_col();
+        // an update that is downloaded and ready: the first row (menubar-S38)
+        if state.update_ready.is_some() {
+            body = body
+                .child(row(
+                    "menubar.update-ready",
+                    "refresh-cw",
+                    desk_state::menubar::UPDATE_READY_LABEL,
+                    MenuBarAction::UpdateReadyPressed,
+                    cx,
+                ))
+                .child(separator());
+        }
         // the header: a dot for the icon's state and the sentence
         body = body.child(
             div()
@@ -444,17 +465,6 @@ impl Render for PanelView {
             MenuBarAction::CheckForUpdatesPressed,
             cx,
         ));
-        if let Some(line) = &state.update_line {
-            body = body.child(
-                text_style(div(), TextStyle::Caption)
-                    .px(px(metrics::S8))
-                    .pb(px(metrics::S4))
-                    .text_color(theme.color(&color::TEXT3))
-                    .child(line.clone())
-                    .test_id("menubar.update-line")
-                    .text(line.clone()),
-            );
-        }
         body = body.child(row(
             "menubar.settings",
             "settings",

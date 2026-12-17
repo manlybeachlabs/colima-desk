@@ -350,13 +350,21 @@ impl Ctl {
     /// Check for Updates…: Settings > General > Updates, with the check started (the Rust updater is the page's own: it shows the
     /// answer in the same card the button does).
     pub fn check_for_updates(self: &Rc<Self>, cx: &mut App) {
-        if Self::settings_is_a_window(cx) {
+        // With an updater the Software Update window opens and checks (updates-S01, S17); a world with none keeps Settings' own.
+        if desk_ui::updates::is_installed(cx) {
+            self.show_update(desk_ui::updates::Show::Check, cx);
+        } else if Self::settings_is_a_window(cx) {
             if let Some(handle) = self.open_settings(cx) {
                 let _ = handle.update(cx, |view, _, cx| view.check_for_updates(cx));
             }
         } else {
             self.open_main(Some(desk_ui::PageId::Settings), cx);
         }
+    }
+
+    /// The Software Update window (one, reused). The test driver follows it (the hub tells `driven` when it opens).
+    pub fn show_update(self: &Rc<Self>, how: desk_ui::updates::Show, cx: &mut App) {
+        desk_ui::updates::show(how, cx);
     }
 
     /// Brings the connection window in use forward, on `page` when one is named (the tray, the menus); with none open, `page` opens in
@@ -502,6 +510,8 @@ impl Ctl {
                 self.open_connection(ConnId::of_target(&id), None, cx)
             }
             HostCommand::OpenManager => self.open_manager(cx),
+            HostCommand::CheckForUpdates => self.check_for_updates(cx),
+            HostCommand::OpenUpdate => self.show_update(desk_ui::updates::Show::Current, cx),
         }
     }
 
@@ -570,7 +580,15 @@ impl Ctl {
         }
         // The Settings window alone keeps the app in front of the person; only when the last window of any kind is gone does the app
         // decide between the tray and quitting.
-        if main_open || self.manager.borrow().is_some() || self.settings.borrow().is_some() {
+        let update_open = cx
+            .try_global::<desk_ui::updates::UpdateHub>()
+            .cloned()
+            .is_some_and(|hub| hub.window(cx).is_some());
+        if main_open
+            || self.manager.borrow().is_some()
+            || self.settings.borrow().is_some()
+            || update_open
+        {
             return;
         }
         if stays_after_last_window(self.tray.get()) {
