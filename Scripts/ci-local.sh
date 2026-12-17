@@ -6,17 +6,19 @@
 #                              skeleton-planted-missing-id may fail: it plants a missing test id on purpose)
 # Both run under a virtual display (xvfb-run) and a private session bus (dbus-run-session), with COLIMA_DESK_REQUIRE_DISPLAY=1 and
 # COLIMA_DESK_REQUIRE_DBUS=1, so a skipped UI test is a failure. Prints a pass/fail table; exit 0 only when every row passes.
-#   Scripts/ci-local.sh [--no-flows]          # --no-flows: the gate only
+#   Scripts/ci-local.sh [--no-flows | --flows-only]   # the gate only, or the UI flows only
 # Needs: rustup (rust-toolchain.toml), xvfb (xvfb-run), dbus (dbus-run-session), the GPUI -dev packages (docs/development.md).
 # Time: the gate takes about 10 to 25 minutes cold and a few minutes warm; the UI flows add about 5 to 10 minutes. Run it before a PR.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 FLOWS=1
+GATE=1
 for argument in "$@"; do
   case "$argument" in
     --no-flows) FLOWS=0 ;;
-    *) echo "usage: Scripts/ci-local.sh [--no-flows]" >&2; exit 2 ;;
+    --flows-only) GATE=0 ;;
+    *) echo "usage: Scripts/ci-local.sh [--no-flows | --flows-only]" >&2; exit 2 ;;
   esac
 done
 export PATH="$HOME/.cargo/bin:$PATH"
@@ -36,12 +38,14 @@ LOG_DIR="$(mktemp -d "${TMPDIR:-/tmp}/colima-desk-ci.XXXXXX")"
 record() { rows+=("$(printf '%-34s %-5s %s' "$1" "$2" "$3")"); [[ "$2" == PASS ]] || overall=1; }
 
 # 1. the gate
+if [[ $GATE == 1 ]]; then
 start=$SECONDS
 echo "== Scripts/gate.sh --cli"
 if Scripts/gate.sh --cli 2>&1 | tee "$LOG_DIR/gate.log" | tail -n 40 && [[ "${PIPESTATUS[0]}" == 0 ]]; then
   record "gate (Scripts/gate.sh --cli)" PASS "$((SECONDS - start))s"
 else
   record "gate (Scripts/gate.sh --cli)" FAIL "$((SECONDS - start))s, log $LOG_DIR/gate.log"
+fi
 fi
 
 # 2. the UI flows (a private HOME and a short runtime dir: the app never sees the user's own)
