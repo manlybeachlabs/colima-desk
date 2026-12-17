@@ -1,0 +1,21 @@
+{
+ "name": "updates-remind",
+ "tags": ["updates"],
+ "env": {"COLIMA_DESK_FAKE_UPDATE": "0.3.2"},
+ "steps": [
+  {"launch": {"world": "busy-20", "page": "settings", "appearance": "light", "size": "1280x800"}},
+  {"waitFor": {"id": "update.screen.found", "timeout": 20}},
+  {"press": "update.remind"},
+  {"expectAbsent": "update.window"},
+  {"expectPage": "settings"},
+  {"press": "settings.updates-check"},
+  {"waitFor": "update.screen.found"},
+  {"key": "escape"},
+  {"expectAbsent": "update.window"},
+  {"press": "settings.updates-check"},
+  {"waitFor": "update.screen.found"},
+  {"key": "enter"},
+  {"waitFor": {"id": "update.screen.ready", "timeout": 20}},
+  {"quit": true}
+]
+}

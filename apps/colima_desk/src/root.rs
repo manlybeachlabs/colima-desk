@@ -181,6 +181,7 @@ pub fn fake_ctl(args: &Args, clients: DeskClients, world: WorldInfo, cx: &mut Ap
         state: args.state.clone(),
     };
     let ctl = Ctl::new(env, args.page, args.size, None);
+    let mut fake_tray = None;
     // The Mac's menu bar item shows on the fake world as well (the Swift app's fake world has it): the machines are the world's. Other
     // systems keep the demo without a tray, so a Linux demo does not register an item with the desktop.
     if castle_kit::key_chord::Platform::current().is_mac() {
@@ -195,8 +196,16 @@ pub fn fake_ctl(args: &Args, clients: DeskClients, world: WorldInfo, cx: &mut Ap
             false,
             cx,
         );
+        fake_tray = Some(tray.clone());
         ctl.keep.borrow_mut().push(Box::new(tray));
     }
+    // The fake world's updater, scripted by the run's environment (COLIMA_DESK_FAKE_UPDATE=0.3.2: a check finds 0.3.2): the Software
+    // Update window and the tray's item run on it. Without the variable the copy is up to date and nothing happens by itself.
+    let updates: Arc<dyn desk_update::Updates> = Arc::new(desk_update::FakeUpdates::from_env(
+        desk_ui::about::app_version(),
+        |name| std::env::var(name).ok(),
+    ));
+    updates::wire(&ctl, updates, fake_tray, updates::FAKE_QUIT_AFTER, cx);
     ctl
 }
 
@@ -370,31 +379,15 @@ fn live_ctl(
         .detach();
     }
 
-    // Updates: the daily check (the updater says when one is due; asked at the start and every hour).
-    {
-        let updates = updates.clone();
-        let desktop = desktop.clone();
-        cx.spawn(async move |cx| loop {
-            let updates = updates.clone();
-            let found = cx
-                .background_spawn(async move { updates.check_if_due().await })
-                .await;
-            if let Ok(Some(status)) = found {
-                if let desk_update::UpdateState::Available(release)
-                | desk_update::UpdateState::Ready(release) = &status.state
-                {
-                    let alert = desk_platform::host::Alert::new(
-                        desk_update::words::available(&release.version),
-                        "Open Settings to install it.",
-                    )
-                    .with_action("settings", "Open");
-                    let _ = alerts::deliver(&desktop, vec![alert], Arc::new(|_| {}));
-                }
-            }
-            cx.background_executor().timer(updates::ASK_EVERY).await;
-        })
-        .detach();
-    }
+    // Updates: the Software Update window, the tray's Update Ready item and the daily check (the updater says when one is due; asked at
+    // the start and every hour).
+    updates::wire(
+        &ctl,
+        updates.clone(),
+        Some(tray.clone()),
+        std::time::Duration::ZERO,
+        cx,
+    );
 
     // Quit: the backend stops, and an update that was downloaded is handed to the applier.
     {

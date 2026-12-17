@@ -21,6 +21,12 @@ pub trait Updates: Send + Sync {
     async fn check(&self) -> UpdateResult<UpdateStatus>;
     /// The automatic check: `Ok(None)` when none is due (updates-S04). Call it at launch and then once an hour; it is cheap.
     async fn check_if_due(&self) -> UpdateResult<Option<UpdateStatus>>;
+    /// Skip This Version: automatic checks stay quiet about it (a manual check still shows it).
+    async fn skip_version(&self, version: &str) -> UpdateResult<UpdateStatus>;
+    /// Remind Me Later: automatic checks stay quiet for a day.
+    async fn remind_later(&self) -> UpdateResult<UpdateStatus>;
+    /// Cancel the download that runs: the update is offered again (its state goes back to `Available` at once).
+    async fn cancel_download(&self) -> UpdateResult<UpdateStatus>;
     /// Download the found update.
     async fn download(&self) -> UpdateResult<UpdateStatus>;
     /// Install Update: starts the applier; the caller quits the app when this returns `Ok`.
@@ -78,6 +84,7 @@ pub struct LiveUpdates {
     updater: Arc<Mutex<Updater>>,
     latest: Arc<Mutex<UpdateStatus>>,
     broadcast: Arc<Broadcast>,
+    cancel: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl LiveUpdates {
@@ -92,10 +99,12 @@ impl LiveUpdates {
                 broadcast.send(status);
             }));
         }
+        let cancel = updater.cancel_flag();
         Self {
             updater: Arc::new(Mutex::new(updater)),
             latest,
             broadcast,
+            cancel,
         }
     }
 
@@ -128,12 +137,39 @@ impl Updates for LiveUpdates {
     async fn check_if_due(&self) -> UpdateResult<Option<UpdateStatus>> {
         self.run(|u| {
             if u.due() {
-                u.check().map(Some)
+                u.check_automatic().map(Some)
             } else {
                 Ok(None)
             }
         })
         .await
+    }
+
+    async fn skip_version(&self, version: &str) -> UpdateResult<UpdateStatus> {
+        let version = version.to_string();
+        self.run(move |u| u.skip_version(&version)).await
+    }
+
+    async fn remind_later(&self) -> UpdateResult<UpdateStatus> {
+        self.run(|u| u.remind_later()).await
+    }
+
+    async fn cancel_download(&self) -> UpdateResult<UpdateStatus> {
+        // The updater is locked by the download itself: set the flag, and tell the pages now. The download thread drops its result when
+        // the engine returns, and the state stays `Available`.
+        let status = {
+            let mut latest = self.latest.lock().unwrap();
+            match latest.state.clone() {
+                crate::UpdateState::Downloading { release, .. } => {
+                    self.cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+                    latest.state = crate::UpdateState::Available(release);
+                    latest.clone()
+                }
+                _ => return Ok(latest.clone()),
+            }
+        };
+        self.broadcast.send(&status);
+        Ok(status)
     }
 
     async fn download(&self) -> UpdateResult<UpdateStatus> {

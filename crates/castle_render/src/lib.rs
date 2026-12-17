@@ -37,6 +37,20 @@ pub struct Spec {
     /// The tray's launcher panel (`--page menubar`) instead of a page: a small window of its own size, the machines of the world.
     /// `page` is not used then.
     pub panel: bool,
+    /// The Software Update window (`--page update`) in the named state of `desk_ui::updates::STATES` (default `found`), at its own
+    /// fixed size. `page` is not used then.
+    pub update: bool,
+}
+
+/// The name `--page` takes for the Software Update window.
+pub const UPDATE_PAGE: &str = "update";
+
+/// The window of an update picture, in points.
+pub fn update_size() -> (u32, u32) {
+    (
+        desk_ui::updates::WINDOW_SIZE.0 as u32,
+        desk_ui::updates::WINDOW_SIZE.1 as u32,
+    )
 }
 
 /// The name `--page` takes for the tray panel, which is not a page of the sidebar.
@@ -69,7 +83,9 @@ pub fn world_label(world: &str) -> String {
 
 /// Where the picture goes: `<out>/<page>/<world>-<appearance>-<w>x<h>.png`, or `<out>/<page>.<state>/…` for a named state.
 pub fn out_path(out: &Path, spec: &Spec) -> PathBuf {
-    let name = if spec.panel {
+    let name = if spec.update {
+        UPDATE_PAGE
+    } else if spec.panel {
         PANEL_PAGE
     } else {
         spec.page.id()
@@ -120,6 +136,7 @@ mod tests {
             state: state.map(String::from),
             target: None,
             panel: false,
+            update: false,
         }
     }
 
@@ -134,6 +151,17 @@ mod tests {
         );
         s.state = Some("stop-asks".into());
         assert!(out_path(Path::new("tmp/snaps"), &s).starts_with("tmp/snaps/menubar.stop-asks"));
+    }
+
+    #[test]
+    fn the_update_window_has_a_folder_of_its_own() {
+        let mut s = spec(Some("ready"));
+        s.update = true;
+        s.size = update_size();
+        assert_eq!(
+            out_path(Path::new("tmp/snaps"), &s),
+            Path::new("tmp/snaps/update.ready/busy-20-dark-560x420.png")
+        );
     }
 
     #[test]

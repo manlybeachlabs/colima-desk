@@ -16,6 +16,9 @@ pub const FILE_NAME: &str = "updates.json";
 /// Seconds between automatic checks: once a day.
 pub const CHECK_INTERVAL_SECS: i64 = 86_400;
 
+/// How long "Remind Me Later" keeps an automatic check quiet: a day.
+pub const REMIND_AFTER_SECS: i64 = 86_400;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UpdateSettings {
@@ -28,6 +31,10 @@ pub struct UpdateSettings {
     pub feed_url: Option<String>,
     /// When the last check ran (seconds since 1970, UTC); `None`: never.
     pub last_checked: Option<i64>,
+    /// "Skip This Version": the version an automatic check stays quiet about (a manual check still shows it); `None`: none skipped.
+    pub skipped_version: Option<String>,
+    /// "Remind Me Later": an automatic check stays quiet until this time (seconds since 1970, UTC); `None`: not asked.
+    pub remind_after: Option<i64>,
 }
 
 impl Default for UpdateSettings {
@@ -38,11 +45,24 @@ impl Default for UpdateSettings {
             channel: Channel::Stable,
             feed_url: None,
             last_checked: None,
+            skipped_version: None,
+            remind_after: None,
         }
     }
 }
 
 impl UpdateSettings {
+    /// Does an automatic check stay quiet about `version` at `now` (updates-S18): the version was skipped, or the person asked to be
+    /// reminded later and that time has not come. A manual check never asks this.
+    pub fn is_quiet(&self, version: &str, now: i64) -> bool {
+        is_quiet(
+            self.skipped_version.as_deref(),
+            self.remind_after,
+            version,
+            now,
+        )
+    }
+
     /// The first run after the hand-over from the Swift app (updates-S15): the person's two Sparkle switches carry over.
     pub fn seeded_from_sparkle(
         automatic_checks: Option<bool>,
@@ -55,6 +75,16 @@ impl UpdateSettings {
             ..defaults
         }
     }
+}
+
+/// The rule of [`UpdateSettings::is_quiet`] on its two values (the fake client uses it too).
+pub fn is_quiet(
+    skipped_version: Option<&str>,
+    remind_after: Option<i64>,
+    version: &str,
+    now: i64,
+) -> bool {
+    skipped_version == Some(version) || remind_after.is_some_and(|until| now < until)
 }
 
 /// The file of a settings folder.
@@ -142,6 +172,37 @@ mod tests {
         fs::write(store.path(), r#"{"automatic_checks": false}"#).unwrap();
         let partial = store.load();
         assert!(!partial.automatic_checks && partial.automatic_downloads);
+    }
+
+    #[test]
+    fn case_updr_22_skip_and_remind_decide_when_an_automatic_check_is_quiet() {
+        let mut s = UpdateSettings::default();
+        assert!(
+            !s.is_quiet("0.3.2", 1_000),
+            "nothing skipped, nothing asked"
+        );
+        s.skipped_version = Some("0.3.2".into());
+        assert!(s.is_quiet("0.3.2", 1_000));
+        assert!(
+            !s.is_quiet("0.3.3", 1_000),
+            "a newer version is not the skipped one"
+        );
+        s.skipped_version = None;
+        s.remind_after = Some(1_000 + REMIND_AFTER_SECS);
+        assert!(s.is_quiet("0.3.2", 1_000 + REMIND_AFTER_SECS - 1));
+        assert!(
+            !s.is_quiet("0.3.2", 1_000 + REMIND_AFTER_SECS),
+            "after the day it speaks again"
+        );
+        // both are written and read back, and an old file without them reads as none
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::in_dir(dir.path());
+        s.skipped_version = Some("0.3.4".into());
+        store.save(&s).unwrap();
+        assert_eq!(store.load(), s);
+        fs::write(store.path(), r#"{"automatic_checks": true}"#).unwrap();
+        let old = store.load();
+        assert!(old.skipped_version.is_none() && old.remind_after.is_none());
     }
 
     #[test]

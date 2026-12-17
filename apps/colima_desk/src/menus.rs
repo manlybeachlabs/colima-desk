@@ -342,7 +342,7 @@ pub fn install(ctl: &Rc<Ctl>, cx: &mut App) {
         });
     }
     {
-        // The update status and its button live in Settings > General > Updates: the item opens it and starts the check.
+        // The Software Update window answers (updates-S22): the item opens it and starts the check.
         let ctl = ctl.clone();
         cx.on_action(move |_: &CheckForUpdates, cx: &mut App| ctl.check_for_updates(cx));
     }

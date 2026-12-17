@@ -261,6 +261,8 @@ pub enum SettingsAction {
     SetQuitWithMachines(QuitMachines),
     // General > Updates
     CheckForUpdatesTapped,
+    /// The Software Update window changed the updater (a check, a download, the checkbox): read its account again.
+    RefreshUpdates,
     UpdatesChecked(SystemTime),
     /// The updater's own account of General > Updates, read with the settings (a fake world has none).
     UpdatesRead(UpdatesInfo),
@@ -457,6 +459,11 @@ pub fn reduce(state: &mut SettingsState, action: SettingsAction) -> Vec<Effect<S
                 }
             })
         }
+        A::RefreshUpdates => Effect::run_with("read the updater", |deps, send| async move {
+            if let Ok(Some(info)) = deps.clients.settings.updates().await {
+                send.send(A::UpdatesRead(info));
+            }
+        }),
         A::UpdatesChecked(at) => {
             state.updates.checking = false;
             state.updates.last_check = Some(at);

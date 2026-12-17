@@ -46,7 +46,7 @@ pub const STATE_IDS: &[&str] = &[
     "menubar.error",
     "menubar.retry",
     "menubar.more",
-    "menubar.update-line",
+    "menubar.update-ready",
     "menubar.containers.none",
     "menubar.containers.more",
 ];

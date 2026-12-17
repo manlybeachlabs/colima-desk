@@ -238,6 +238,27 @@ impl SettingsView {
             }
             None => this.dispatch(A::OnAppear, cx),
         }
+        // The Software Update window changes the updater (a check, the download box): the Updates rows read it again.
+        if let Some(hub) = cx.try_global::<crate::updates::UpdateHub>().cloned() {
+            let rx = hub.port().changes();
+            cx.spawn(async move |this, cx| {
+                while let Ok(next) = rx.recv().await {
+                    if matches!(
+                        next.stage,
+                        crate::updates::Stage::Checking | crate::updates::Stage::Downloading { .. }
+                    ) {
+                        continue;
+                    }
+                    if this
+                        .update(cx, |s, cx| s.dispatch(A::RefreshUpdates, cx))
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+            })
+            .detach();
+        }
         this
     }
 
@@ -277,6 +298,18 @@ fn apply_appearance(appearance: Appearance, cx: &mut App) {
 }
 
 type Press = Box<dyn Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static>;
+
+/// Check for Updates…: the Software Update window opens and checks; a world with no updater keeps the page's own check.
+fn check_press(this: &Entity<SettingsView>) -> Press {
+    let this = this.clone();
+    Box::new(move |_, _, cx| {
+        if crate::updates::is_installed(cx) {
+            crate::updates::show(crate::updates::Show::Check, cx);
+        } else {
+            this.update(cx, |s, cx| s.dispatch(A::CheckForUpdatesTapped, cx))
+        }
+    })
+}
 
 fn send(this: &Entity<SettingsView>, action: A) -> Press {
     let this = this.clone();
@@ -595,7 +628,7 @@ impl SettingsView {
             ButtonRole::Secondary,
             window,
             cx,
-            send(this, A::CheckForUpdatesTapped),
+            check_press(this),
         );
         ui::group(
             "Updates",

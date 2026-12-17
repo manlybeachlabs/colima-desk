@@ -1,0 +1,17 @@
+{
+ "name": "updates-downloaded-first",
+ "tags": ["updates"],
+ "env": {"COLIMA_DESK_FAKE_UPDATE": "0.3.2", "COLIMA_DESK_FAKE_UPDATE_DOWNLOADS": "1"},
+ "steps": [
+  {"launch": {"world": "busy-20", "page": "settings", "appearance": "light", "size": "1280x800"}},
+  {"waitFor": {"id": "update.screen.ready", "timeout": 20}},
+  {"expectText": {"id": "update.title", "text": "Ready to Install"}},
+  {"press": "update.later"},
+  {"expectAbsent": "update.window"},
+  {"press": "settings.updates-check"},
+  {"waitFor": "update.screen.ready"},
+  {"press": "update.later"},
+  {"expectAbsent": "update.window"},
+  {"quit": true}
+]
+}

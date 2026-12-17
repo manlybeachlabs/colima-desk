@@ -22,7 +22,10 @@ second half (updates-S09 and later) is new. The Swift app keeps the Sparkle fact
 - The app reaches it through the trait `desk_update::Updates` (async, executor-neutral, the same shape as the clients of
   `desk_model::clients`: every call fails with a `DeskError` that has a code, one plain sentence and a hint). `desk_model` has no updates
   client yet; the coordinator moves the trait there when the Settings page needs it.
-- The pages (Settings > General > Updates, the app menu, the menu bar, the About page) only show `UpdateStatus` and call `Updates`.
+- The pages (Settings > General > Updates, the app menu, the menu bar, the About page) only show `UpdateStatus` and call `Updates`. The
+  Software Update window (updates-S17 to updates-S24, `crates/desk_ui/src/updates/`) is one of them: `desk_ui` links no updater, so the
+  window talks to a small trait of plain types (`desk_ui::updates::UpdatesPort`) that the app implements over `Updates`
+  (`apps/colima_desk/src/updates.rs`).
 - Velopack's own work: the `Update` binary that sits next to the app (`UpdateMac` in `Contents/MacOS` on the Mac; inside the AppImage on
   Linux) extracts the new package and swaps it in. The crate `velopack` talks to it. `vpk pack` (CI, REL-005) makes the packages.
 - The Mac package: `Scripts/package-mac.sh --velopack` builds the `.app` as it always has, then runs `vpk pack` (osx) on it, so the
@@ -35,7 +38,7 @@ second half (updates-S09 and later) is new. The Swift app keeps the Sparkle fact
 |---|---|
 | default feed | `https://github.com/manlybeachlabs/colima-desk/releases/latest/download` (`feed::DEFAULT_FEED_URL`, the one place it is written); the feed file is `<feed>/releases.<channel>.json`, packages are `<feed>/<FileName>` |
 | channel | `stable` (default) or `beta` (`Channel`); the feed file of the channel is read, so a beta never reaches a stable person |
-| settings file | `updates.json` in the app's config folder (the caller of `desk_update` gives the folder; the file is written atomically): `automatic_checks` (true), `automatic_downloads` (true), `channel`, `feed_url` (none: the default), `last_checked` |
+| settings file | `updates.json` in the app's config folder (the caller of `desk_update` gives the folder; the file is written atomically): `automatic_checks` (true), `automatic_downloads` (true), `channel`, `feed_url` (none: the default), `last_checked`, `skipped_version` (none), `remind_after` (none; seconds since 1970) |
 | check interval | 86400 seconds (once a day); also once at launch when the last check is older than that |
 | signature | Ed25519 over the bytes of `releases.<channel>.json`, in `releases.<channel>.json.sig` (base64 of the 64 raw bytes); the public key is `feed::FEED_PUBLIC_KEY_BASE64` (a placeholder of 32 zero bytes until the owner's release setup makes the key) |
 | user agent | `ColimaDesk/<version>`; nothing else is sent (no system profile, no install id) |
@@ -89,7 +92,8 @@ Feature: Updates
   Scenario: updates-S09 Install Update, in two ways
     Given an update was found
     When the person presses Install Update
-    Then the package is downloaded if it is not on disk yet (with progress, 0 to 100), then the app quits and relaunches as the new version
+    Then the package is downloaded if it is not on disk yet (with progress, 0 to 100), then the window says "Ready to Install" and
+      Install and Relaunch quits the app and relaunches it as the new version (updates-S17 to updates-S19 draw it)
     And when "Download updates automatically" is on and the person does not press it, the downloaded update is applied when Colima Desk
       quits, without relaunching
 
@@ -134,6 +138,78 @@ Feature: Updates
   Scenario: updates-S16 Nothing else is touched
     Then the updater writes only updates.json, Velopack's package folder (~/Library/Caches/velopack/<id>/packages on the Mac, beside
       the AppImage's cache on Linux) and the app itself; it never reads Docker, Kubernetes or Colima state
+
+  Scenario: updates-S17 One Software Update window
+    Then every answer of the updater is shown in one small window of fixed size, titled "Software Update", with the app icon at the
+      left and the words at the right, in Colima Desk's own look (castle_kit and the theme tokens; light and dark; the Mac and Linux)
+    And the window is reused: asking again (the app menu, the menu bar, Settings, an automatic check) brings the open one forward and
+      never makes a second; closing the last other window does not quit the app while it is open
+    And it shows one screen at a time: update found (S18), downloading, ready, installing (S19), checking, up to date, error, updates off (S20)
+
+  Scenario: updates-S18 Update found: notes, the download box, Skip, Remind, Install
+    Given an automatic check found 0.3.2, or Check for Updates… did, and this copy is 0.3.1
+    Then the window reads "A new version of Colima Desk is available!" in bold, then "Colima Desk 0.3.2 is now available—you have 0.3.1.
+      Would you like to download it now?", then "Release Notes:" and the notes of the feed in a box that scrolls
+    And the notes are the feed's Markdown read as plain text: headings, bullets, **bold**, `code` and links; a link opens in the browser
+      (http and https only; any other address is only its words); a feed with no Markdown but HTML shows the HTML made plain
+    And the box "Automatically download and install updates in the future" is the "Download updates automatically" switch of Settings:
+      pressing it changes the switch at once, and Settings shows the change
+    And the buttons are Skip This Version (left, apart), Remind Me Later and Install Update (filled, answers Return)
+    And Install Update downloads the package (S19); Remind Me Later (and Esc, and the window's close button) closes the window and keeps
+      automatic checks quiet for a day (`remind_after`, now plus 86400 seconds); Skip This Version closes it and keeps automatic checks
+      quiet about this version for good (`skipped_version`), while a newer version is announced and a manual check still shows it
+
+  Scenario: updates-S19 Downloading, ready, installing
+    When the person presses Install Update
+    Then the window reads "Downloading update…" with a bar from 0 to 100 and the size as "4.2 MB of 18.9 MB", and Cancel
+    And Cancel stops waiting for the download at once and the window is the found screen again (the engine finishes its file in the
+      background and the result is dropped)
+    And when it is downloaded the window reads "Ready to Install", "Colima Desk will quit and reopen as 0.3.2", with Later and
+      Install and Relaunch (filled, Return); Later closes the window and keeps the update for the quit (installed when Colima Desk
+      quits while the download switch is on, updates-S09) and the menu bar's item (S22)
+    And Install and Relaunch starts the installer, the window reads "Installing…" with a spinner, and the app quits; when the installer
+      cannot start the window shows the error (S20) and the app keeps running
+    And on a .deb or .rpm copy the same words stand: "Install Update", then "Installing…" while the system installs; the line under
+      "Ready to Install" adds "Your system will ask for your password to install it." (`UpdateStatus::needs_admin`, set by the package
+      engine of job u2; false until then)
+
+  Scenario: updates-S20 Checking, up to date, error, off
+    When the person chooses Check for Updates…
+    Then the window opens (in front) and reads "Checking for updates…" with a spinner until the updater answers
+    And "You're up to date!" with "Colima Desk 0.3.1 is currently the newest version available." and OK, when nothing newer exists
+    And when a check, a download or the install fails: the plain sentence of the error in bold and its hint under it (`desk_update::words`,
+      updates-S13), and OK
+    And on a copy that cannot update (updates-S05): "Updates are off" with the reason as a sentence, and OK
+    And OK (Return, Esc) closes the window; an automatic check that finds nothing or fails opens nothing and says nothing
+
+  Scenario: updates-S21 An automatic check that finds an update opens the window quietly
+    Given "Check for updates automatically" is on
+    When the daily check finds a version that is not skipped and not reminded later in the last 24 hours
+    Then the window opens at the found screen without taking the keyboard from the app the person is using (on the Mac the app is not
+      activated), and nothing is announced in any other way
+    And with "Download updates automatically" on, the update is downloaded first and the window opens at "Ready to Install"
+    And a skipped or reminded version is not downloaded ahead of time by an automatic check, and the window stays closed
+    And an update that was downloaded in an earlier run and is still waiting is announced the same way at the first due check
+
+  Scenario: updates-S22 Where the window is asked for
+    Then Colima Desk > Check for Updates… on the Mac, "Check for Updates…" in the menu bar menu and its panel, and the Check for Updates…
+      button of Settings > General > Updates (its rows stay as they are) all open the window and check (S20)
+    And while an update is downloaded and ready, the menu bar menu (and its panel) starts with "Update Ready: Install and Relaunch…",
+      which opens the window at "Ready to Install"; it goes when the update is installed or none is ready
+    And asking for the window when an update is already found or on its way shows that, and starts no second check
+
+  Scenario: updates-S23 Keys
+    Then Return presses the filled button of the screen, Esc the answer that asks for nothing (Remind Me Later, Later, Cancel, OK); while
+      "Installing…" shows, neither does anything
+
+  Scenario: updates-S24 A world to drive the window with
+    Given a fake world (`--backend fake`) or a test build
+    Then the environment scripts its updater (`desk_update::FakeUpdates::from_env`; nothing touches the network or updates.json):
+      `COLIMA_DESK_FAKE_UPDATE=0.3.2` (a check finds 0.3.2, and the automatic check at launch does), `COLIMA_DESK_FAKE_UPDATE_DOWNLOADS=1`
+      (the download switch is on), `COLIMA_DESK_FAKE_UPDATE_PACE_MS` (a download takes this long), `COLIMA_DESK_FAKE_UPDATE_CHECK_MS`
+      ("Checking…" shows this long), `COLIMA_DESK_FAKE_UPDATE_FAIL=check|download|apply|off`, `COLIMA_DESK_FAKE_UPDATE_NOTES`,
+      `COLIMA_DESK_FAKE_UPDATE_CURRENT`; with none of them the copy is up to date and nothing happens by itself
+    And pictures of every screen are `castle_render --page update --state <name>` (`desk_ui::updates::STATES`)
 ```
 
 ## The check, step by step

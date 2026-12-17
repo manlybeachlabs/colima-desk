@@ -1,0 +1,18 @@
+{
+ "name": "updates-error-apply",
+ "tags": ["updates"],
+ "env": {"COLIMA_DESK_FAKE_UPDATE": "0.3.2", "COLIMA_DESK_FAKE_UPDATE_DOWNLOADS": "1", "COLIMA_DESK_FAKE_UPDATE_FAIL": "apply"},
+ "steps": [
+  {"launch": {"world": "busy-20", "page": "settings", "appearance": "light", "size": "1280x800"}},
+  {"waitFor": {"id": "update.screen.ready", "timeout": 20}},
+  {"press": "update.install-relaunch"},
+  {"waitFor": "update.screen.error"},
+  {"expectText": {"id": "update.title", "text": "The update could not be installed"}},
+  {"expectText": {"id": "update.message", "contains": "keeps running as it was"}},
+  {"screenshot": "tmp/flow-shots/updates-error-apply.png"},
+  {"press": "update.ok"},
+  {"expectAbsent": "update.window"},
+  {"expectPage": "settings"},
+  {"quit": true}
+]
+}
