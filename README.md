@@ -1,7 +1,7 @@
 <!-- For editors: every claim here comes from docs/spec-*.md or the code; change the spec first, then this page. The pictures in
-     docs/images are window-only captures of the app (version 0.3) on Linux, running over the repository's fake tools (Scripts/fake,
-     the fake worlds, a private HOME) at 1280x800: never a real machine or a real cluster. The Mac pictures are taken by the release
-     coordinator on a Mac and replace or join these before the release. Scripts/gate.sh --checks checks the links and the brand rules.
+     docs/images are captures of the app (version 0.3) on a Mac, running over the repository's fake worlds (a private HOME) at
+     1280x800, never a real machine or a real cluster, placed on macOS wallpapers with a caption: Scripts/shots (take-mac.sh on a Mac,
+     then compose-all.sh) makes them all, light and dark. Scripts/gate.sh --checks checks the links and the brand rules.
      This page is for people who have never heard of the app: developer material lives in docs/development.md and CONTRIBUTING.md.
      The sections "What is Colima?" and "Replace Docker Desktop or OrbStack" also state facts about Colima, Docker Desktop and OrbStack:
      each comes from that project's own pages, linked in the text, as read in December 2026. Recheck those pages before changing them. -->
@@ -38,7 +38,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/containers-light.png" width="860" alt="The Colima Desk window on the Containers page: the sidebar with the connection's pages, containers grouped by Compose project with a running count, and the details of the selected container">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/containers-dark.jpg"><img src="docs/images/containers-light.jpg" width="860" alt="The Colima Desk window on the Containers page: the sidebar with the connection's pages, containers grouped by Compose project with a running count, and the details of the selected container"></picture>
   <br>
   <sub>The Containers page. Every picture on this page shows the app over test tools, not a real machine or cluster.</sub>
 </p>
@@ -109,7 +109,7 @@ Each connection opens in a window of its own, so production and your laptop neve
 at startup* and the app opens straight on the connection you used last.
 
 <p align="center">
-  <img src="docs/images/manager-light.png" width="760" alt="The Connection Manager: the actions Run Colima on this computer, Use an engine you already have and Connect to a remote host, and the list of connections with engines found on this computer">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/manager-dark.jpg"><img src="docs/images/manager-light.jpg" width="760" alt="The Connection Manager: the actions Run Colima on this computer, Use an engine you already have and Connect to a remote host, and the list of connections with engines found on this computer"></picture>
 </p>
 
 ### Many hosts, managed together
@@ -127,7 +127,7 @@ Each connection opens on **Overview**: what runs, how many containers, images an
 OrbStack still holds containers, images or volumes, a card offers to copy them over.
 
 <p align="center">
-  <img src="docs/images/overview-light.png" width="760" alt="The Overview page of a Colima connection: the machine's state and the counts of containers, images and volumes">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.jpg"><img src="docs/images/overview-light.jpg" width="760" alt="The Overview page of a Colima connection: the machine's state and the counts of containers, images and volumes"></picture>
 </p>
 
 ### Machines without the flags
@@ -137,7 +137,7 @@ it and watch Colima's own progress, with a download bar and Cancel. Each machine
 a terminal inside it, and deleting one keeps its data unless you say otherwise.
 
 <p align="center">
-  <img src="docs/images/machines-light.png" width="760" alt="The Machines page: the machines with their state and engine, and the details of the selected machine">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/machines-dark.jpg"><img src="docs/images/machines-light.jpg" width="760" alt="The Machines page: the machines with their state and engine, and the details of the selected machine"></picture>
 </p>
 
 ### Containers and Compose projects, sorted for you
@@ -151,7 +151,7 @@ container from a sheet. Each container has **Info, Stats, Logs, Terminal and Fil
 Follow a container's logs live, pause, search, show timestamps, see stderr in red and ANSI colours as intended, then copy or save them.
 
 <p align="center">
-  <img src="docs/images/logs-light.png" width="760" alt="The Logs tab of a container: timestamped lines, the search field and the follow, timestamps, pause, copy and save buttons">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/logs-dark.jpg"><img src="docs/images/logs-light.jpg" width="760" alt="The Logs tab of a container: timestamped lines, the search field and the follow, timestamps, pause, copy and save buttons"></picture>
 </p>
 
 ### Kubernetes, for any cluster
@@ -183,19 +183,19 @@ Every list is one `kubectl` call per kind, never one per row, and runs off the w
 cluster answers. When something fails, a sentence says what failed and what to do, not only kubectl's message.
 
 <p align="center">
-  <img src="docs/images/kube-overview-light.png" width="760" alt="Overview of a Kubernetes cluster with 1550 pods: namespaces, pods running, and the Cluster health card with nodes ready, CPU and memory in use, workloads ready, failing pods and the workloads not ready">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/kube-overview-dark.jpg"><img src="docs/images/kube-overview-light.jpg" width="760" alt="Overview of a Kubernetes cluster with 1550 pods: namespaces, pods running, and the Cluster health card with nodes ready, CPU and memory in use, workloads ready, failing pods and the workloads not ready"></picture>
   <br>
   <sub>Overview of a test cluster with 1,550 pods in 54 namespaces on eight nodes.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/images/kube-pods-light.png" width="760" alt="The Pods page: the namespace picker, search and the 48 failing filter above the pod list, and the Info tab of the selected pod with its status, node, IP, owner, container, port and environment">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/kube-pods-dark.jpg"><img src="docs/images/kube-pods-light.jpg" width="760" alt="The Pods page: the namespace picker, search and the 48 failing filter above the pod list, and the Logs tab of the selected pod"></picture>
   <br>
   <sub>Pods, with the Info, Logs, Exec, Events, YAML and Stats tabs of the selected pod.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/images/kube-workloads-light.png" width="760" alt="The Workloads page: Deployments, StatefulSets, DaemonSets, Jobs and CronJobs, each deployment with its namespace, image, ready of desired and age; the ones not fully ready are marked">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/kube-workloads-dark.jpg"><img src="docs/images/kube-workloads-light.jpg" width="760" alt="The Workloads page: Deployments, StatefulSets, DaemonSets, Jobs and CronJobs, each deployment with its namespace, image, ready of desired and age; the ones not fully ready are marked"></picture>
   <br>
   <sub>Workloads: the ones not fully ready are marked.</sub>
 </p>
@@ -206,7 +206,7 @@ The **Activity Monitor** shows every machine and its running containers with CPU
 second, and Stop on the selected row.
 
 <p align="center">
-  <img src="docs/images/monitor-light.png" width="760" alt="The Activity Monitor: the machine with its running containers indented under it, each with CPU, memory, network and disk figures">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/monitor-dark.jpg"><img src="docs/images/monitor-light.jpg" width="760" alt="The Activity Monitor: the machine with its running containers indented under it, each with CPU, memory, network and disk figures"></picture>
 </p>
 
 ### Images, volumes and networks
@@ -215,7 +215,7 @@ Pull images with Docker Hub search and a tag picker, see which containers use ea
 import, browse and clean up volumes; create, inspect and delete networks. Built-in networks and anything still in use are protected.
 
 <p align="center">
-  <img src="docs/images/images-light.png" width="760" alt="The Images page: images with their tags and sizes, and the details of the selected image">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/images-dark.jpg"><img src="docs/images/images-light.jpg" width="760" alt="The Images page: images with their tags and sizes, and the details of the selected image"></picture>
 </p>
 
 ### docker commands follow the engine you choose
@@ -225,7 +225,7 @@ connection in the app never switches your context behind your back. The **Comman
 `DOCKER_HOST` line for tools that skip Docker contexts.
 
 <p align="center">
-  <img src="docs/images/commands-light.png" width="760" alt="The Commands page: the lines to copy for docker, docker compose and DOCKER_HOST">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/commands-dark.jpg"><img src="docs/images/commands-light.jpg" width="760" alt="The Commands page: the lines to copy for docker, docker compose and DOCKER_HOST"></picture>
 </p>
 
 ### Always within reach
@@ -235,7 +235,7 @@ to start or stop and your running containers, and opens your saved connections (
 Turn on **Start at login** in Settings and it is there when you sign in.
 
 <p align="center">
-  <img src="docs/images/containers-dark.png" width="760" alt="The Containers page in dark mode">
+  <img src="docs/images/containers-dark.jpg" width="760" alt="The Containers page in dark mode">
   <br>
   <sub>Light or dark, it follows your system.</sub>
 </p>
