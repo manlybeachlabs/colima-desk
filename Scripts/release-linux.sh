@@ -84,10 +84,10 @@ apt-get "${APT[@]}" install -y --no-install-recommends \
   build-essential ca-certificates curl rsync file git python3 binutils xz-utils dpkg-dev squashfs-tools \
   libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev libfontconfig-dev libvulkan-dev pkg-config \
   clang mold desktop-file-utils appstream rpm >/dev/null
-# A fresh container has fresh directory times after the apt install, and the build script of yeslogic-fontconfig-sys says
-# rerun-if-changed=/usr/lib/x86_64-linux-gnu: every run would rebuild fontconfig, GPUI and the app (4 minutes). The packages are the same
-# each time, so the directories get one fixed old time.
-touch -d 2020-01-01 /usr/lib/x86_64-linux-gnu /usr/lib /usr/include /usr/share/pkgconfig /usr/lib/x86_64-linux-gnu/pkgconfig 2>/dev/null || true
+# The build script of yeslogic-fontconfig-sys says rerun-if-changed=/usr/lib/x86_64-linux-gnu, and cargo then looks at the newest file in
+# that folder: a fresh container's apt install leaves new files there, so every run would rebuild fontconfig, GPUI and the app (4 minutes).
+# The packages are the same each time, so the recent ones get one fixed old time.
+find /usr/lib/x86_64-linux-gnu -newermt 2020-01-02 -exec touch -h -d 2020-01-01 {} + 2>/dev/null || true
 
 stamp "source: the committed files of the checkout, synced into /work/src (unchanged files keep their time, so cargo rebuilds only what changed)"
 mkdir -p /work/src /work/target /tools/bin
