@@ -1,5 +1,5 @@
 #!/bin/bash
-# Shared by update-appimage.sh, update-deb.sh and update-rpm.sh (sourced, not run): the two test builds, a test key, signed local feeds.
+# Shared by update-appimage.sh, update-deb.sh, update-rpm.sh and update-mac.sh (sourced, not run): the two test builds, a test key, signed local feeds.
 # Nothing here touches the public update feed (updates-S08), the owner's Docker, Colima, Kubernetes or ~/.ssh, and no release key is
 # read or made: the key is made here, in the work folder, and signs only the feeds of this test.
 # Expects the caller to have done `cd` into the repository root and set WORK (an absolute folder; everything is written under it).
@@ -10,14 +10,21 @@ export TEST_PACK_ID
 upd_die() { echo "update-test: $*" >&2; exit 1; }
 
 # upd_build: 0.3.1-test.1 and 0.3.1-test.2 of every package into $WORK/pkg/test1 and test2 (skipped when already built: delete the folder to rebuild).
+# On a Mac: the Velopack package of the .app (Scripts/package-mac.sh --velopack --no-pkg, ad hoc signed), in $out/velopack.
 upd_build() {
   mkdir -p "$WORK/pkg"
   for n in 1 2; do
     local out="$WORK/pkg/test$n"
     if [[ -f "$out/.built" ]]; then echo "== test.$n packages already built ($out)"; continue; fi
-    echo "== building 0.3.1-test.$n (Scripts/package-linux.sh)"
-    VPK_PACK_ID="$TEST_PACK_ID" Scripts/package-linux.sh --version "0.3.1-test.$n" --out "$out" --notes "Test build $n" > "$WORK/build-test$n.log" 2>&1 \
-      || { tail -30 "$WORK/build-test$n.log"; upd_die "the build of test.$n failed (log: $WORK/build-test$n.log)"; }
+    if [[ "$(uname -s)" == "Darwin" ]]; then
+      echo "== building 0.3.1-test.$n (Scripts/package-mac.sh --velopack --no-pkg)"
+      VPK_PACK_ID="$TEST_PACK_ID" Scripts/package-mac.sh --velopack --no-pkg --test-id --version "0.3.1-test.$n" --out "$out" --notes "Test build $n" > "$WORK/build-test$n.log" 2>&1 \
+        || { tail -30 "$WORK/build-test$n.log"; upd_die "the build of test.$n failed (log: $WORK/build-test$n.log)"; }
+    else
+      echo "== building 0.3.1-test.$n (Scripts/package-linux.sh)"
+      VPK_PACK_ID="$TEST_PACK_ID" Scripts/package-linux.sh --version "0.3.1-test.$n" --out "$out" --notes "Test build $n" > "$WORK/build-test$n.log" 2>&1 \
+        || { tail -30 "$WORK/build-test$n.log"; upd_die "the build of test.$n failed (log: $WORK/build-test$n.log)"; }
+    fi
     touch "$out/.built"
   done
 }

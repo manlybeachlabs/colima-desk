@@ -35,20 +35,31 @@ fn state_word(state: &UpdateState) -> &'static str {
     }
 }
 
+/// One JSON line on stdout, and appended to the file `COLIMA_DESK_UPDATE_SELFTEST_OUT` names when it is set. The Mac applier starts the
+/// new version through `open`, which does not hand over stdout: a proof that must read what the relaunched process says reads that file.
 fn line(step: &str, status: &UpdateStatus, error: Option<&desk_update::UpdateError>) {
-    println!(
-        "{}",
-        json!({
-            "step": step,
-            "version": status.current_version,
-            "state": state_word(&status.state),
-            "available": status.state.release().map(|r| r.version.clone()),
-            "notes": status.state.release().map(|r| r.notes_markdown.clone()),
-            "can_update": status.can_update,
-            "reason": status.reason,
-            "error": error.map(|e| json!({"message": e.message, "hint": e.recovery})),
-        })
-    );
+    let text = json!({
+        "step": step,
+        "version": status.current_version,
+        "state": state_word(&status.state),
+        "available": status.state.release().map(|r| r.version.clone()),
+        "notes": status.state.release().map(|r| r.notes_markdown.clone()),
+        "can_update": status.can_update,
+        "reason": status.reason,
+        "error": error.map(|e| json!({"message": e.message, "hint": e.recovery})),
+    })
+    .to_string();
+    println!("{text}");
+    if let Some(path) = std::env::var_os("COLIMA_DESK_UPDATE_SELFTEST_OUT") {
+        use std::io::Write;
+        if let Ok(mut file) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
+            let _ = writeln!(file, "{text}");
+        }
+    }
 }
 
 /// Run one step; the process exit code.

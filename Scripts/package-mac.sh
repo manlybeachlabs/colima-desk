@@ -21,6 +21,9 @@
 #       --notary-profile NAME    a notarytool keychain profile: vpk notarizes and staples the app (and the .pkg); needs --sign-identity
 #       --keychain PATH          the keychain that holds the identities (vpk --keychain)
 #       --no-pkg                 do not make the Setup .pkg
+#       --notes TEXT             the release notes in the feed (default: Velopack's own, none)
+#   VPK_PACK_ID=<id>             the Velopack package id (default: the bundle id). A test uses its own, so Velopack's folders of the real
+#                                app (~/Library/Caches/velopack/cx.castle.colima-desk.app) are never shared with it (packaging/test/update-mac.sh)
 #   Without --velopack the output is the plain ad hoc signed .app only, as before. The identity and notary options are for the release
 #   Mac (ops release/sign-release.sh); nothing here reads a key or a password.
 # Environment: CARGO_TARGET_DIR (where the build goes), JOBS (cargo -j, default 4), DESK_BUILD (the build number; default the commit count).
@@ -33,7 +36,7 @@ APP_ID="cx.castle.colima-desk.app"
 VERSION="$(tr -d '[:space:]' < VERSION)"
 OUT="$ROOT/dist/mac"
 BINARY=""
-VELOPACK=0; CHANNEL="osx-stable"; PREVIOUS=""; SIGN_IDENTITY=""; INSTALL_IDENTITY=""; NOTARY_PROFILE=""; KEYCHAIN=""; MAKE_PKG=1
+VELOPACK=0; CHANNEL="osx-stable"; PREVIOUS=""; SIGN_IDENTITY=""; INSTALL_IDENTITY=""; NOTARY_PROFILE=""; KEYCHAIN=""; MAKE_PKG=1; NOTES=""
 die() { echo "package-mac: $*" >&2; exit 1; }
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -49,7 +52,8 @@ while [[ $# -gt 0 ]]; do
     --notary-profile) NOTARY_PROFILE="${2:?--notary-profile needs a profile name}"; shift 2 ;;
     --keychain) KEYCHAIN="${2:?--keychain needs a path}"; shift 2 ;;
     --no-pkg) MAKE_PKG=0; shift ;;
-    *) die "usage: Scripts/package-mac.sh [--version X] [--binary PATH] [--out DIR] [--test-id] [--velopack [--channel NAME] [--previous DIR] [--sign-identity NAME] [--install-identity NAME] [--notary-profile NAME] [--keychain PATH] [--no-pkg]]" ;;
+    --notes) NOTES="${2:?--notes needs a text}"; shift 2 ;;
+    *) die "usage: Scripts/package-mac.sh [--version X] [--binary PATH] [--out DIR] [--test-id] [--velopack [--channel NAME] [--previous DIR] [--sign-identity NAME] [--install-identity NAME] [--notary-profile NAME] [--keychain PATH] [--no-pkg] [--notes TEXT]]" ;;
   esac
 done
 [[ "$(uname -s)" == "Darwin" ]] || die "this script runs on a Mac"
@@ -57,7 +61,7 @@ done
 # The Mac wants numbers and dots in CFBundleShortVersionString; the whole version (with its beta) goes in DeskVersion for About and the updater.
 [[ "$CHANNEL" =~ ^osx-[a-z0-9]+$ ]] || die "the Mac channel is osx-<name> (osx-stable, osx-beta): $CHANNEL"
 if [[ $VELOPACK == 0 ]]; then
-  [[ -z "$SIGN_IDENTITY$INSTALL_IDENTITY$NOTARY_PROFILE$KEYCHAIN$PREVIOUS" && "$CHANNEL" == osx-stable && $MAKE_PKG == 1 ]] || die "--channel, --previous, --sign-identity, --install-identity, --notary-profile, --keychain and --no-pkg go with --velopack"
+  [[ -z "$SIGN_IDENTITY$INSTALL_IDENTITY$NOTARY_PROFILE$KEYCHAIN$PREVIOUS$NOTES" && "$CHANNEL" == osx-stable && $MAKE_PKG == 1 ]] || die "--channel, --previous, --sign-identity, --install-identity, --notary-profile, --keychain, --no-pkg and --notes go with --velopack"
 fi
 [[ -z "$NOTARY_PROFILE" || -n "$SIGN_IDENTITY" ]] || die "--notary-profile needs --sign-identity (Apple notarizes only a Developer ID signature)"
 [[ -z "$INSTALL_IDENTITY" || -n "$SIGN_IDENTITY" ]] || die "--install-identity goes with --sign-identity"
@@ -154,14 +158,16 @@ if [[ -n "$PREVIOUS" ]]; then
 fi
 # The entitlements are none (an empty packaging/mac/ColimaDesk.entitlements; no comment in it, the kernel parser refuses one), as the release Mac signs today; vpk's own default would add JIT and
 # "library validation off". Ad hoc is vpk's identity "-" (it still sets the hardened runtime, so the test and the release sign alike).
-VPK_ARGS=(pack --packId "$APP_ID" --packVersion "$VERSION" --packDir "$APP" --mainExe ColimaDesk --packTitle "Colima Desk"
+PACK_ID="${VPK_PACK_ID:-$APP_ID}"
+VPK_ARGS=(pack --packId "$PACK_ID" --packVersion "$VERSION" --packDir "$APP" --mainExe ColimaDesk --packTitle "Colima Desk"
   --icon "$ICON" --channel "$CHANNEL" --outputDir "$VOUT" --signEntitlements "$ROOT/packaging/mac/ColimaDesk.entitlements"
   --signAppIdentity "${SIGN_IDENTITY:--}")
 [[ $MAKE_PKG == 1 ]] || VPK_ARGS+=(--noInst)
+if [[ -n "$NOTES" ]]; then printf '%s\n' "$NOTES" > "$OUT/release-notes.md"; VPK_ARGS+=(--releaseNotes "$OUT/release-notes.md"); fi
 [[ -z "$INSTALL_IDENTITY" || $MAKE_PKG == 0 ]] || VPK_ARGS+=(--signInstallIdentity "$INSTALL_IDENTITY")
 [[ -z "$NOTARY_PROFILE" ]] || VPK_ARGS+=(--notaryProfile "$NOTARY_PROFILE")
 [[ -z "$KEYCHAIN" ]] || VPK_ARGS+=(--keychain "$KEYCHAIN")
-echo "== vpk $VPK_VERSION pack $APP_ID $VERSION (channel $CHANNEL, $([[ -n "$SIGN_IDENTITY" ]] && echo "Developer ID" || echo "ad hoc"))"
+echo "== vpk $VPK_VERSION pack $PACK_ID $VERSION (channel $CHANNEL, $([[ -n "$SIGN_IDENTITY" ]] && echo "Developer ID" || echo "ad hoc"))"
 vpk '[osx]' --yes --skip-updates "${VPK_ARGS[@]}" 2>&1 | sed 's/^/vpk: /' || die "vpk pack failed"
 [[ -f "$VOUT/releases.$CHANNEL.json" ]] || die "vpk made no releases.$CHANNEL.json"
 FULL="$(ls "$VOUT"/*-"$VERSION"-"$CHANNEL"-full.nupkg 2>/dev/null | head -1)"
