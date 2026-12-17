@@ -42,8 +42,6 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || die "the version is not semver (1.2.3 or 1.2.3-beta.1): $VERSION"
-BASE="$(tr -d '[:space:]' < VERSION)"
-[[ "$VERSION" == "$BASE" || "$VERSION" =~ ^"$BASE"-[0-9A-Za-z.]+$ ]] || die "version $VERSION is not VERSION ($BASE) or $BASE with a pre-release suffix"
 [[ "$(uname -s)" == "Linux" ]] || die "this script runs on Linux"
 command -v docker >/dev/null || die "docker is not installed"
 docker info >/dev/null 2>&1 || die "docker does not answer (is the daemon running and are you in the docker group?)"
