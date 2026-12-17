@@ -25,6 +25,9 @@ second half (updates-S09 and later) is new. The Swift app keeps the Sparkle fact
 - The pages (Settings > General > Updates, the app menu, the menu bar, the About page) only show `UpdateStatus` and call `Updates`.
 - Velopack's own work: the `Update` binary that sits next to the app (`UpdateMac` in `Contents/MacOS` on the Mac; inside the AppImage on
   Linux) extracts the new package and swaps it in. The crate `velopack` talks to it. `vpk pack` (CI, REL-005) makes the packages.
+- The Mac package: `Scripts/package-mac.sh --velopack` builds the `.app` as it always has, then runs `vpk pack` (osx) on it, so the
+  app carries `UpdateMac` and `sq.version`, and writes the full and delta `.nupkg`, the feed and the disk image ([the Mac package](#the-mac-package)).
+  The release Mac (ops `release/sign-release.sh`) passes its Developer ID and notary profile to the same script.
 
 ## Facts
 
@@ -143,6 +146,25 @@ Feature: Updates
    download switch is on.
 5. Every step reports through `UpdateStatus` (the state, the current version, the available version and its notes, the last check),
    which the pages show; a failure is a `DeskError` and leaves the state at `Failed` with the sentence.
+
+## The Mac package
+
+`Scripts/package-mac.sh --velopack` (without it the script makes the ad hoc signed `.app` only, unchanged). The facts:
+
+| fact | value |
+|---|---|
+| `vpk` | the version of the `velopack` crate in `Cargo.lock` (1.3.39-g8d2844f today; the script refuses another): `UpdateMac` is the same version as the code that calls it, and the package format must match. Needs the .NET 8 SDK |
+| package id | `cx.castle.colima-desk.app`, the bundle id (vpk takes it as is, `packId`); the id is in `sq.version`, in the file names and in the feed |
+| version | the `--version` of the script (semver, `0.3.1` or `0.3.1-beta.1`); `Info.plist` keeps `CFBundleShortVersionString` (numbers only) and `DeskVersion` (the whole version) |
+| main executable | `ColimaDesk` (the bundle's `CFBundleExecutable`; `sq.version` says `Contents/MacOS/ColimaDesk`) |
+| channel | `stable` (`--channel`); the files carry it: `<id>-<version>-stable-full.nupkg`, `releases.stable.json`, `assets.stable.json`, `RELEASES-stable`, `<id>-stable-Portable.zip` |
+| the app | the same `Info.plist`, bundle id, icon and minimum macOS (26.0) as the plain `.app`; vpk adds `Contents/MacOS/UpdateMac` and `sq.version` (in `Contents/MacOS` and `Contents/Resources`) |
+| signing | ad hoc by default; `--sign-identity` (Developer ID Application), `--install-identity` (for the Setup `.pkg`), `--notary-profile` and `--keychain` go to vpk. vpk signs the app and `UpdateMac` with the same identity, the hardened runtime and no entitlements (`packaging/mac/ColimaDesk.entitlements` is empty; vpk's default would add JIT and library validation off) |
+| outputs | in `<out>/velopack`: the disk image `Colima-Desk-<version>.dmg` (made from the app inside the Portable zip, with an Applications shortcut), the full `.nupkg`, the delta `.nupkg` when `--previous <older velopack folder>` is given, the feed, `assets.<channel>.json`, the Portable zip (the Sparkle hand-over enclosure, updates-S14) and the Setup `.pkg` (`--no-pkg` skips it) |
+| the feed | `releases.<channel>.json` lists every package in the folder with `FileName`, `SHA1`, `SHA256` and `Size`; the release job signs its bytes with the update key (updates-S12) and uploads it with the packages |
+| not done by the script | signing, notarizing and stapling the disk image (the release script does that), signing the feed, uploading |
+
+`packaging/test/mac-velopack-pack.sh` packs two test versions and checks all of this on a Mac, with an ad hoc signature and no network.
 
 ## The hand-over from Sparkle, in detail (updates-S14)
 
