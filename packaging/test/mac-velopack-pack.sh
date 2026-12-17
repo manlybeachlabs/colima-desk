@@ -107,6 +107,9 @@ grep -q "$EXPECT_VPK" <<<"$UM_VERSION" && ok "UpdateMac runs and says $UM_VERSIO
 plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$APP/Contents/Info.plist" 2>/dev/null; }
 [[ "$(plist CFBundleIdentifier)" == "$ID" ]] && ok "bundle id $ID kept" || fail "bundle id is $(plist CFBundleIdentifier)"
 [[ "$(plist LSMinimumSystemVersion)" == "26.0" ]] && ok "minimum macOS 26.0 kept" || fail "LSMinimumSystemVersion is $(plist LSMinimumSystemVersion)"
+# The Swift app's Sparkle refuses an update that drops the key it trusts (the hand-over from 0.2.x needs it).
+want_key="$(sed -n 's/^pub const FEED_PUBLIC_KEY_BASE64: &str = "\(.*\)";$/\1/p' "$ROOT/crates/desk_update/src/feed.rs")"
+[[ -n "$want_key" && "$(plist SUPublicEDKey)" == "$want_key" ]] && ok "SUPublicEDKey is the update key" || fail "SUPublicEDKey is '$(plist SUPublicEDKey)'"
 [[ "$(plist DeskVersion)" == "$V1" ]] && ok "DeskVersion $V1" || fail "DeskVersion is $(plist DeskVersion)"
 [[ "$(plist CFBundleExecutable)" == "ColimaDesk" ]] && ok "CFBundleExecutable ColimaDesk" || fail "CFBundleExecutable is $(plist CFBundleExecutable)"
 check "codesign --verify --deep --strict" codesign --verify --deep --strict "$APP"

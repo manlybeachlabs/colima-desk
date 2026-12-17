@@ -102,6 +102,10 @@ cp "$ICON" "$APP/Contents/Resources/ColimaDesk.icns"
 python3 "$ROOT/Scripts/notices.py" --check >/dev/null || die "THIRD-PARTY-NOTICES.md is out of date: run python3 Scripts/notices.py"
 cp "$ROOT/THIRD-PARTY-NOTICES.md" "$APP/Contents/Resources/THIRD-PARTY-NOTICES.md"
 cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE.txt"
+# SUPublicEDKey: the update key's public half, the one compiled into the app (desk_update::feed). The Rust app does not read it; the Swift
+# app's Sparkle (0.2.x) does: it refuses an update whose bundle drops the key it trusts, so the hand-over to this app needs it here.
+FEED_KEY="$(sed -n 's/^pub const FEED_PUBLIC_KEY_BASE64: &str = "\(.*\)";$/\1/p' "$ROOT/crates/desk_update/src/feed.rs")"
+[[ "$FEED_KEY" =~ ^[A-Za-z0-9+/]{43}=$ ]] || die "the update key is not found in crates/desk_update/src/feed.rs"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -121,6 +125,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>SUPublicEDKey</key><string>$FEED_KEY</string>
   <key>NSHumanReadableCopyright</key><string>MIT License. Colima Desk.</string>
 </dict>
 </plist>
@@ -131,6 +136,7 @@ plutil -lint "$APP/Contents/Info.plist" >/dev/null || die "Info.plist is not val
 codesign --force --sign - --timestamp=none "$APP" 2>&1 | sed 's/^/codesign: /'
 codesign --verify --strict "$APP" || die "the signature does not verify"
 [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")" == "$APP_ID" ]] || die "bundle id mismatch"
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$APP/Contents/Info.plist")" == "$FEED_KEY" ]] || die "SUPublicEDKey is not the update key"
 echo "== $APP"
 echo "   id $APP_ID, version $VERSION (build $BUILD), ad hoc signed"
 du -sh "$APP" | sed 's/^/   size /'
