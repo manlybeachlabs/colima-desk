@@ -124,6 +124,20 @@ fn is_web(url: &str) -> bool {
         && !url.contains(char::is_whitespace)
 }
 
+/// Where the `)` that closes a link address is, counting any `(` `)` pairs inside the address.
+fn closing_paren(text: &str) -> Option<usize> {
+    let mut depth = 0usize;
+    for (at, c) in text.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' if depth == 0 => return Some(at),
+            ')' => depth -= 1,
+            _ => {}
+        }
+    }
+    None
+}
+
 /// The spans of one line: `[text](url)`, `**bold**`, `` `code` ``, and a bare http(s) address.
 pub fn inline(text: &str) -> Vec<Span> {
     let mut out: Vec<Span> = Vec::new();
@@ -153,7 +167,7 @@ pub fn inline(text: &str) -> Vec<Span> {
         }
         if let Some(after) = rest.strip_prefix('[') {
             if let Some(close) = after.find("](") {
-                if let Some(end) = after[close + 2..].find(')') {
+                if let Some(end) = closing_paren(&after[close + 2..]) {
                     let label = &after[..close];
                     let url = after[close + 2..close + 2 + end].trim();
                     if !label.is_empty() && !label.contains('\n') {
