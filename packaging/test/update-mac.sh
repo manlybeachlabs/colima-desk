@@ -14,7 +14,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 [[ "$(uname -s)" == "Darwin" ]] || { echo "update-mac: this test runs on a Mac" >&2; exit 2; }
-mkdir -p "${1:-tmp/update-mac}"; WORK="$(cd "${1:-tmp/update-mac}" && pwd)"
+mkdir -p "${1:-tmp/update-mac}"; WORK="$(cd "${1:-tmp/update-mac}" && pwd -P)"   # the real path: the app the applier starts again with `open` runs from it (a linked /Users/quin/code would not match)
 export PATH="$HOME/.cargo/bin:$HOME/.dotnet:$HOME/.dotnet/tools:$PATH"
 [[ -d "$HOME/.dotnet" && -z "${DOTNET_ROOT:-}" ]] && export DOTNET_ROOT="$HOME/.dotnet"
 # shellcheck source=packaging/test/update-lib.sh
