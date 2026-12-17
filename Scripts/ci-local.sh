@@ -52,7 +52,7 @@ fi
 if [[ $FLOWS == 1 ]]; then
   start=$SECONDS
   echo "== UI flows (castle_xrun)"
-  if ! nice -n 10 cargo build -p colima_desk -p castle_xrun -p castle_render --features castle_render/pictures -j 4 >"$LOG_DIR/build.log" 2>&1; then
+  if ! nice -n 10 cargo build -p colima_desk -p castle_xrun -p desk_fakes -p castle_render --features castle_render/pictures -j 4 >"$LOG_DIR/build.log" 2>&1; then
     tail -n 20 "$LOG_DIR/build.log"
     record "UI flows" FAIL "build failed, log $LOG_DIR/build.log"
   else

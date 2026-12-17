@@ -1584,6 +1584,18 @@ impl PlatformWindow for X11Window {
                 message,
             )
             .log_err();
+        // Colima Desk patch: with no window manager (a bare X server such as Xvfb) nobody answers _NET_ACTIVE_WINDOW, so the
+        // window would stay under the others; with an opaque visual and no compositor a covered window is never drawn again.
+        // Raise it ourselves then. With a window manager nothing changes: the request above is its job.
+        if !window_manager_present(&self.0.xcb, self.0.state.borrow().x_root_window) {
+            self.0
+                .xcb
+                .configure_window(
+                    self.0.x_window,
+                    &xproto::ConfigureWindowAux::new().stack_mode(xproto::StackMode::ABOVE),
+                )
+                .log_err();
+        }
         xcb_flush(&self.0.xcb);
     }
 
@@ -2104,4 +2116,24 @@ impl accesskit::DeactivationHandler for TrivialDeactivationHandler {
     fn deactivate_accessibility(&mut self) {
         (self.callback)();
     }
+}
+
+/// Colima Desk patch: is an EWMH window manager running (`_NET_SUPPORTING_WM_CHECK` on the root window)? When it cannot be told,
+/// the answer is yes, so nothing changes on a real desktop.
+fn window_manager_present(xcb: &XCBConnection, root: xproto::Window) -> bool {
+    let Some(atom) = xcb
+        .intern_atom(true, b"_NET_SUPPORTING_WM_CHECK")
+        .ok()
+        .and_then(|cookie| cookie.reply().ok())
+    else {
+        return true;
+    };
+    if atom.atom == x11rb::NONE {
+        return false;
+    }
+    xcb.get_property(false, root, atom.atom, xproto::AtomEnum::WINDOW, 0, 1)
+        .ok()
+        .and_then(|cookie| cookie.reply().ok())
+        .map(|reply| reply.value_len > 0)
+        .unwrap_or(true)
 }
