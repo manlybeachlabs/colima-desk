@@ -2,7 +2,7 @@
 # CI on this machine, in one command (D-058: there is no GitHub Actions). It is what .github/workflows/ci.yml did, plus the UI flows:
 #   1. Scripts/gate.sh --cli   fmt, clippy -D warnings, tests, cargo deny, notices, VERSION, crate layering, case ids, doc links, brand,
 #                              script tests, and every cdesk flow on the fakes
-#   2. the UI flows            every Scripts/ui/rs-flows/*.json by castle_xrun against target/debug/colima_desk (only
+#   2. the UI flows            every Scripts/ui/rs-flows/*.json by castle_xrun against target/debug/colima_desk (and castle_render for the `pictures` steps) (only
 #                              skeleton-planted-missing-id may fail: it plants a missing test id on purpose)
 # Both run under a virtual display (xvfb-run) and a private session bus (dbus-run-session), with COLIMA_DESK_REQUIRE_DISPLAY=1 and
 # COLIMA_DESK_REQUIRE_DBUS=1, so a skipped UI test is a failure. Prints a pass/fail table; exit 0 only when every row passes.
@@ -48,7 +48,7 @@ fi
 if [[ $FLOWS == 1 ]]; then
   start=$SECONDS
   echo "== UI flows (castle_xrun)"
-  if ! nice -n 10 cargo build -p colima_desk -p castle_xrun -j 4 >"$LOG_DIR/build.log" 2>&1; then
+  if ! nice -n 10 cargo build -p colima_desk -p castle_xrun -p castle_render --features castle_render/pictures -j 4 >"$LOG_DIR/build.log" 2>&1; then
     tail -n 20 "$LOG_DIR/build.log"
     record "UI flows" FAIL "build failed, log $LOG_DIR/build.log"
   else
