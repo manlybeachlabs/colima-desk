@@ -3,6 +3,7 @@
 
 use super::page::ContainersView;
 use super::tile::{container_tile, project_stack, tone_of};
+use castle_kit::TipExt as _;
 use castle_kit::{
     pill,
     scroll_area::{page_fill, scroll_area},
@@ -406,6 +407,7 @@ impl ContainersView {
                 window,
                 cx,
             )
+            .tip(format!("Copy {label_text}"))
             .test_id(id)
             .text(format!("Copy {label_text}"))
         });

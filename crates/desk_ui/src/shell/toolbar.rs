@@ -386,6 +386,9 @@ fn open_window_button(shell: &Shell, window: &mut Window, cx: &mut Context<Shell
         "toolbar-open-window",
         // Swift's `macwindow.badge.plus`; the part before the colon is the Lucide drawing.
         "arrow-up-right:macwindow.badge.plus",
+        castle_kit::Tip::new("Open in New Window").chord(super::keys::chord_text(
+            &castle_kit::key_chord::KeyChord::cmd("i"),
+        )),
         false,
         1.0,
         &theme,

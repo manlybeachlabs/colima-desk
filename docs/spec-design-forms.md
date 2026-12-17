@@ -100,4 +100,15 @@ Feature: Windows
   Scenario: design-forms-S20 A segmented choice can name each side
     Given a segmented choice (or ChoiceRow) given one id per side
     Then each side carries its id (Settings > Appearance: `settings-appearance-system`, `-light`, `-dark`); without ids nothing changes
+
+  Scenario: design-forms-S21 Icon-only controls
+    Given a control that shows only an icon (a toolbar button, a round row action, a Logs switch, a copy, close or fold button), on any
+      page, sheet or window
+    When the pointer rests on it for the usual delay
+    Then castle_kit's tooltip shows the action in plain words ("Follow new lines", "Delete container…", "Copy mount point"), with the
+      shortcut after it when the action has one ("Open in New Window  Ctrl+I")
+    And a control that is a switch says its state in the same words and in its accessible label ("Follow new lines: on")
+    And the kit's buttons take the words as `.tip(..)` (`Button`, `icon_button`, `toolbar_icon_button`, a toolbar `Icon` item, a table
+      `RowAction` all do; any other element takes `TipExt::tip`), and a control drawn with an icon and no words and no tip fails the gate:
+      the audit over every page (`desk_ui/tests/tooltips.rs`) and the lint over the sources of the kit and of `desk_ui`
 ```

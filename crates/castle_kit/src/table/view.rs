@@ -70,7 +70,10 @@ impl GroupHead {
 pub struct RowAction {
     pub id: SharedString,
     pub icon: &'static str,
+    /// The words of the button: its tooltip and what a screen reader says.
     pub label: SharedString,
+    /// The shortcut, shown after the words in the tooltip.
+    pub chord: Option<SharedString>,
     /// A greyed button: drawn, not pressable (the ids table says `enabled: false`).
     pub enabled: bool,
 }
@@ -85,8 +88,14 @@ impl RowAction {
             id: id.into(),
             icon,
             label: label.into(),
+            chord: None,
             enabled: true,
         }
+    }
+    /// The shortcut of the action ("Ctrl+Backspace"), shown in the tooltip after the words.
+    pub fn chord(mut self, chord: impl Into<SharedString>) -> Self {
+        self.chord = Some(chord.into());
+        self
     }
     /// Greys the button while nothing can be done with it (an image in use cannot be deleted).
     pub fn enabled(mut self, on: bool) -> Self {
@@ -903,6 +912,7 @@ fn group_row(
                     icon_button(
                         ElementId::from(SharedString::from(button_id.clone())),
                         a.icon,
+                        a.label.clone(),
                         false,
                         false,
                         1.0,
@@ -1068,9 +1078,14 @@ fn item_row(
                 let key = key.clone();
                 let action = a.id.clone();
                 let enabled = a.enabled;
+                let tip = match &a.chord {
+                    Some(chord) => crate::Tip::new(a.label.clone()).chord(chord.clone()),
+                    None => crate::Tip::new(a.label.clone()),
+                };
                 let b = icon_button(
                     ElementId::from(SharedString::from(button_id.clone())),
                     a.icon,
+                    tip,
                     false,
                     false,
                     1.0,

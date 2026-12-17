@@ -1,0 +1,23 @@
+{
+ "name": "tooltips-hover",
+ "tags": ["tooltips"],
+ "steps": [
+  {"launch": {"world": "busy-20", "page": "containers", "appearance": "light", "size": "1280x800"}},
+  {"waitFor": "containers.row.blog-proxy-1"},
+  {"hover": "toolbar.open-window"},
+  {"waitFor": {"id": "linux.tooltip", "timeout": 5}},
+  {"expectText": {"id": "linux.tooltip", "contains": "Open in New Window"}},
+  {"pause": 1.5},
+  {"screenshot": "tmp/snaps-tooltips/toolbar-open-window-light.png"},
+  {"press": "containers.row.blog-proxy-1"},
+  {"waitFor": "containers-tabs"},
+  {"press": "containers-tab-logs"},
+  {"waitFor": "containers.logs"},
+  {"hover": "logs-follow"},
+  {"waitFor": {"id": "linux.tooltip", "timeout": 5}},
+  {"expectText": {"id": "linux.tooltip", "contains": "Follow new lines"}},
+  {"pause": 1.5},
+  {"screenshot": "tmp/snaps-tooltips/logs-follow-light.png"},
+  {"quit": true}
+ ]
+}

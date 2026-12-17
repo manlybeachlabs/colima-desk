@@ -9,19 +9,25 @@ Feature: Logs tab
     Given the container "shop-web-1" is running
     When the person opens the Logs tab
     Then the last 500 lines show, oldest first, and the view sits on the newest line
-    And the Follow button is on
+    And the Follow switch is on
+
+  Scenario: containers-logs-terminal-S20a The four switches of the Logs bar are icons that say their state
+    Then Follow (`logs-follow`, an arrow to the bottom), Timestamps (`logs-time`, a clock), Colours (`logs-colours`, a paintbrush) and
+      Wrap (`logs-wrap`, wrapped lines) are icon buttons, filled in the accent colour when on and plain when off
+    And resting on one shows its tooltip with the state ("Follow new lines: on", "Timestamps: off", "Colours: off", "Wrap long lines: on"),
+      and its accessible label says the same (design-forms-S21); the same holds for the pods' Logs bar
 
   Scenario: containers-logs-terminal-S21 New lines arrive while following
     Given the Logs tab is following
     When the container writes a new line
     Then the line appears at the foot and the view stays on it
 
-  Scenario: containers-logs-terminal-S22 Pausing freezes the view
+  Scenario: containers-logs-terminal-S22 Turning Follow off freezes the view
     Given the Logs tab is following
-    When the person presses Pause, or scrolls up by hand
+    When the person turns Follow off (the arrow-to-bottom switch), or scrolls up by hand
     Then Follow turns off and the view stays where it is
     And a note says how many new lines came in ("12 new lines")
-    When the person presses Follow
+    When the person turns Follow on
     Then the note goes away and the view jumps to the newest line
 
   Scenario: containers-logs-terminal-S23 Search highlights every match

@@ -308,6 +308,7 @@ impl RenderOnce for NoticeBanner {
             )
             .size(ButtonSize::Small)
             .glyph("x")
+            .tip("Dismiss")
             .on_click(move |e, w, c| dismiss(e, w, c))
             .build(window, cx)
         });
@@ -497,6 +498,7 @@ impl RenderOnce for NoticeLine {
                 )
                 .size(ButtonSize::Small)
                 .glyph("x")
+                .tip("Dismiss")
                 .on_click(move |e, w, c| dismiss(e, w, c))
                 .build(window, cx),
             );

@@ -505,3 +505,39 @@ fn a_project_filters_lines_by_service_and_the_older_lines_note_appears(cx: &mut 
     st.update(vcx, |s, cx| s.set_service_filter(None, cx));
     assert_eq!(st.read_with(vcx, |s, _| s.shown_count()), 32);
 }
+
+fn said(id: &str) -> String {
+    test_id::snapshot()
+        .into_iter()
+        .rev()
+        .find(|e| e.id == id)
+        .unwrap_or_else(|| panic!("{id} is not drawn"))
+        .text
+}
+
+/// The four switches of the Logs bar are icons with no words on them: each says what it does and whether it is on, in its accessible
+/// label (the ids table's text), and the bar's icon-only controls all have tooltip words (the audit of `tooltip.rs`).
+#[gpui::test]
+fn case_tip_03_the_logs_switches_say_what_they_do_and_whether_they_are_on(cx: &mut TestAppContext) {
+    crate::tooltip::audit_icon_only(true);
+    let (host, vcx, _events) = setup(cx, 20);
+    let window = vcx.update(|w, _| w.window_handle().window_id().as_u64());
+    assert_eq!(
+        crate::tooltip::icon_only_without_tip(window),
+        Vec::<String>::new(),
+        "every icon-only control of the Logs bar has tooltip words"
+    );
+    crate::tooltip::audit_icon_only(false);
+    assert_eq!(said("logs-follow"), "Follow new lines: on");
+    assert_eq!(said("logs-time"), "Timestamps: on");
+    assert_eq!(said("logs-wrap"), "Wrap long lines: on");
+    assert_eq!(said("logs-colours"), "Colours: off");
+    let st = state(&host, vcx);
+    vcx.simulate_click(centre("logs-follow"), Modifiers::none());
+    redraw(vcx);
+    assert!(!st.read_with(vcx, |s, _| s.is_following()));
+    assert_eq!(said("logs-follow"), "Follow new lines: off");
+    vcx.simulate_click(centre("logs-follow"), Modifiers::none());
+    redraw(vcx);
+    assert_eq!(said("logs-follow"), "Follow new lines: on");
+}

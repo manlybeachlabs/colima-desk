@@ -466,6 +466,15 @@ enum BarLevel {
     Overflow,
 }
 
+/// A tip with the platform's shortcut for ⌘`key` (or ⇧⌘`key`): "Next match  Ctrl+G".
+fn chorded(words: &str, key: &str, shift: bool) -> crate::Tip {
+    let mut chord = crate::key_chord::KeyChord::cmd(key);
+    if shift {
+        chord = chord.shift();
+    }
+    crate::Tip::new(words.to_string()).chord(chord.display(crate::key_chord::Platform::current()))
+}
+
 /// The least width the search field keeps.
 const SEARCH_MIN: f32 = 120.0;
 /// A round arrow button of the bar (`ButtonRole::RoundIcon`).
@@ -589,6 +598,7 @@ impl RenderOnce for LogToolbar {
         bar = bar.child(
             Button::new(format!("{id}-previous"), ButtonRole::RoundIcon)
                 .glyph("chevron-up")
+                .tip(chorded("Previous match", "g", true))
                 .disabled(!has_matches)
                 .on_click(move |_, _, cx| s.update(cx, |s, cx| s.previous_match(cx)))
                 .build(window, cx)
@@ -598,6 +608,7 @@ impl RenderOnce for LogToolbar {
         bar = bar.child(
             Button::new(format!("{id}-next"), ButtonRole::RoundIcon)
                 .glyph("chevron-down")
+                .tip(chorded("Next match", "g", false))
                 .disabled(!has_matches)
                 .on_click(move |_, _, cx| s.update(cx, |s, cx| s.next_match(cx)))
                 .build(window, cx)
@@ -630,14 +641,19 @@ impl RenderOnce for LogToolbar {
             );
         }
 
+        // The four switches draw an icon that says what they do, in the accent fill while on (docs/spec-design-forms.md,
+        // "Icon-only controls"): Follow, Time, Colours and Wrap. Their tooltip and accessible label say the state ("Follow new lines: on").
         let switch = |bar: gpui::Div,
                       name: &str,
+                      glyph: &'static str,
+                      words: &str,
                       on: bool,
                       window: &mut Window,
                       cx: &mut App,
                       act: ToolbarAct|
          -> gpui::Div {
             let s = self.state.clone();
+            let said = format!("{words}: {}", if on { "on" } else { "off" });
             let b = Button::new(
                 format!("{id}-{}", name.to_lowercase()),
                 if on {
@@ -646,8 +662,9 @@ impl RenderOnce for LogToolbar {
                     ButtonRole::Secondary
                 },
             )
-            .glyph(if on { "circle-check-fill" } else { "circle" })
+            .glyph(glyph)
             .on(on)
+            .tip(said.clone())
             .on_click(move |_, _, cx| s.update(cx, |s, cx| act(s, cx)));
             let b = if compact {
                 b
@@ -656,13 +673,16 @@ impl RenderOnce for LogToolbar {
             };
             bar.child(
                 b.build(window, cx)
-                    .test_id(format!("{id}-{}", name.to_lowercase())),
+                    .test_id(format!("{id}-{}", name.to_lowercase()))
+                    .text(said),
             )
         };
         if !overflow {
             bar = switch(
                 bar,
                 "Time",
+                "clock",
+                "Timestamps",
                 time,
                 window,
                 cx,
@@ -670,6 +690,8 @@ impl RenderOnce for LogToolbar {
             );
             bar = switch(
                 bar,
+                "Colours",
+                "paintbrush",
                 "Colours",
                 colours,
                 window,
@@ -679,6 +701,8 @@ impl RenderOnce for LogToolbar {
             bar = switch(
                 bar,
                 "Wrap",
+                "text-wrap",
+                "Wrap long lines",
                 wrap,
                 window,
                 cx,
@@ -686,31 +710,21 @@ impl RenderOnce for LogToolbar {
             );
         }
 
-        let s = self.state.clone();
-        let follow = Button::new(
-            format!("{id}-follow"),
-            if following {
-                ButtonRole::Secondary
-            } else {
-                ButtonRole::Primary
-            },
-        )
-        .glyph(if following {
-            "pause"
-        } else {
-            "arrow-down-to-line"
-        })
-        .on_click(move |_, _, cx| s.update(cx, |s, cx| s.toggle_follow(cx)));
-        let follow = if compact {
-            follow
-        } else {
-            follow.label(if following { "Pause" } else { "Follow" })
-        };
-        bar = bar.child(follow.build(window, cx).test_id(format!("{id}-follow")));
+        bar = switch(
+            bar,
+            "Follow",
+            "arrow-down-to-line",
+            "Follow new lines",
+            following,
+            window,
+            cx,
+            Box::new(|s, cx| s.toggle_follow(cx)),
+        );
 
         let action = |bar: gpui::Div,
                       name: &'static str,
                       glyph: &'static str,
+                      tip: crate::Tip,
                       enabled: bool,
                       window: &mut Window,
                       cx: &mut App,
@@ -722,6 +736,7 @@ impl RenderOnce for LogToolbar {
                 ButtonRole::Secondary,
             )
             .glyph(glyph)
+            .tip(tip)
             .disabled(!enabled)
             .on_click(move |_, _, cx| s.update(cx, |s, cx| act(s, cx)));
             let b = if compact { b } else { b.label(name) };
@@ -740,6 +755,7 @@ impl RenderOnce for LogToolbar {
             bar,
             "Copy",
             glyph,
+            crate::Tip::new(if copied { "Copied" } else { "Copy log" }),
             has_lines,
             window,
             cx,
@@ -754,6 +770,7 @@ impl RenderOnce for LogToolbar {
                 bar,
                 "Save",
                 "download",
+                chorded("Save log…", "s", false),
                 has_lines,
                 window,
                 cx,
@@ -763,6 +780,7 @@ impl RenderOnce for LogToolbar {
                 bar,
                 "Clear",
                 "trash",
+                chorded("Clear log…", "k", false),
                 has_lines,
                 window,
                 cx,

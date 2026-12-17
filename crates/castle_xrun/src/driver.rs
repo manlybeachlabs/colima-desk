@@ -8,6 +8,12 @@ pub trait Driver {
     fn name(&self) -> &'static str;
     fn press(&mut self, client: &Client, id: &str) -> Result<(), String>;
     fn key(&mut self, client: &Client, chord: &str) -> Result<(), String>;
+    /// Moves the pointer onto an element and leaves it there (a tooltip shows after its delay). Only real input can: the channel cannot.
+    fn hover(&mut self, _client: &Client, id: &str) -> Result<(), String> {
+        Err(format!(
+            "hover {id}: this driver has no pointer; run the flow on the xdo driver (Linux with xdotool and Xvfb)"
+        ))
+    }
     /// Types text into whatever has the keyboard, as a person types it (each character with its text, so a field takes it).
     fn type_text(&mut self, client: &Client, text: &str) -> Result<(), String>;
 }
@@ -267,6 +273,24 @@ impl Driver for Xdo {
         let (x, y) = screen_point(origin, snap.scale, e.centre());
         let (xs, ys) = (x.to_string(), y.to_string());
         xdotool(&self.display, &["mousemove", &xs, &ys, "click", "1"])?;
+        Ok(())
+    }
+
+    fn hover(&mut self, client: &Client, id: &str) -> Result<(), String> {
+        let snap = client.snapshot()?;
+        let e = snap
+            .find(id)
+            .ok_or_else(|| format!("no element with the id {id} is on screen"))?;
+        let (wid, origin) = self.window(&snap)?;
+        let _ = xdotool(&self.display, &["windowraise", &wid]);
+        // There is no window manager: a tooltip waits for an active window, so the window takes the focus first.
+        self.focus(client);
+        let (x, y) = screen_point(origin, snap.scale, e.centre());
+        // Two moves, one pixel apart: a pointer that arrives and stops is not always a move the window saw.
+        let (a, b) = ((x - 1).to_string(), (y - 1).to_string());
+        xdotool(&self.display, &["mousemove", &a, &b])?;
+        let (xs, ys) = (x.to_string(), y.to_string());
+        xdotool(&self.display, &["mousemove", &xs, &ys])?;
         Ok(())
     }
 

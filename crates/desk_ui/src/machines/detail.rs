@@ -4,6 +4,7 @@
 
 use super::page::{Dispatch, MachinesView};
 use super::words;
+use castle_kit::TipExt as _;
 use castle_kit::Tone;
 use castle_kit::{
     charts::{format, meter, Series, StatsCard},
@@ -123,7 +124,7 @@ fn copy_button(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let _ = (window, label);
+    let _ = window;
     let theme = cx.theme();
     let v = value.clone();
     let dispatch = dispatch.clone();
@@ -137,6 +138,7 @@ fn copy_button(
         .justify_center()
         .cursor_pointer()
         .on_click(move |_, _, cx| dispatch(Action::CopyTapped(v.clone()), cx))
+        .tip(format!("Copy {label}"))
         // Swift `CopyButton(iconOnly:)`: `doc.on.doc` at body 13 medium.
         .child(
             castle_kit::icon("copy", 14.0, theme.color(&color::TEXT))

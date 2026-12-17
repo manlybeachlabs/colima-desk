@@ -4,6 +4,7 @@
 use super::page::{detail_tabs, ContainersView};
 use super::tile::{container_tile, project_stack};
 use castle_kit::symbols::Weight;
+use castle_kit::TipExt as _;
 use castle_kit::{
     choice_menu, icon,
     list_detail::{tab_bar, ListDetail},
@@ -534,7 +535,6 @@ impl ContainersView {
         on: impl Fn(&mut Self, &mut Context<Self>) + 'static,
     ) -> AnyElement {
         let theme = cx.theme();
-        let _ = tip;
         div()
             .id(SharedString::from(id.clone()))
             .size(px(24.0))
@@ -555,6 +555,7 @@ impl ContainersView {
                 cx.stop_propagation();
                 on(this, cx);
             }))
+            .tip(tip)
             .test_id(id)
             .text(tip)
             .into_any_element()

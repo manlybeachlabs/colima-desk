@@ -4,6 +4,7 @@
 use crate::runtime::EffectRunner;
 use crate::settings::ui;
 use crate::PageEnv;
+use castle_kit::TipExt as _;
 use castle_kit::{
     icon, scroll_area, status_dot, test_id::TestIdExt as _, text_style, with_focus_ring, Button,
     ButtonRole, ButtonSize, Theme, ThemeExt as _, Tone,
@@ -394,6 +395,7 @@ impl OverviewView {
                 window,
                 cx,
             )
+            .tip("Close")
             .test_id("overview.migrate.dismiss")
             .text("Close")
         };

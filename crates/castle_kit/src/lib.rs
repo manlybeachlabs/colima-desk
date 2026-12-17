@@ -131,6 +131,6 @@ pub use toolbar_button::{
     bare_toolbar_button, label_button_width, toolbar_icon_button, toolbar_icon_button_over,
     toolbar_label_button, BARE_GLYPH, BARE_SIDE,
 };
-pub use tooltip::{Align as TooltipAlign, Tooltip};
+pub use tooltip::{Align as TooltipAlign, Tip, TipExt, Tooltip};
 pub use tracked_text::{tracked_text, TrackedText};
 pub use transition::cut_then_fade_opacity;

@@ -39,6 +39,8 @@ pub enum ToolbarItem {
         id: SharedString,
         icon: &'static str,
         label: SharedString,
+        /// The shortcut, shown after the words in the tooltip.
+        chord: Option<SharedString>,
         on: bool,
         enabled: bool,
         on_click: Click,
@@ -48,6 +50,8 @@ pub enum ToolbarItem {
         id: SharedString,
         icon: &'static str,
         label: SharedString,
+        /// The shortcut, shown after the words in the tooltip once the button folds to an icon.
+        chord: Option<SharedString>,
         enabled: bool,
         on_click: Click,
     },
@@ -67,6 +71,7 @@ impl ToolbarItem {
             id: id.into(),
             icon,
             label: label.into(),
+            chord: None,
             on: false,
             enabled: true,
             on_click: Rc::new(on_click),
@@ -83,6 +88,7 @@ impl ToolbarItem {
             id: id.into(),
             icon,
             label: label.into(),
+            chord: None,
             enabled: true,
             on_click: Rc::new(on_click),
         }
@@ -96,6 +102,16 @@ impl ToolbarItem {
             width,
             build: Rc::new(build),
         }
+    }
+    /// The shortcut of the action ("Ctrl+N"): the tooltip of the button shows it after the words.
+    pub fn chord(mut self, value: impl Into<SharedString>) -> Self {
+        match &mut self {
+            ToolbarItem::Icon { chord, .. } | ToolbarItem::Label { chord, .. } => {
+                *chord = Some(value.into())
+            }
+            ToolbarItem::Custom { .. } => {}
+        }
+        self
     }
     /// Draws the round button as held on (a toggle such as the search).
     pub fn on(mut self, value: bool) -> Self {
@@ -222,14 +238,20 @@ pub(crate) fn item_element(
             id: item_id,
             icon,
             label,
+            chord,
             on,
             enabled,
             on_click,
         } => {
             let full = full_id(id, &item_id);
+            let tip = match &chord {
+                Some(c) => crate::Tip::new(label.clone()).chord(c.clone()),
+                None => crate::Tip::new(label.clone()),
+            };
             let b = toolbar_icon_button(
                 SharedString::from(full.clone()),
                 icon,
+                tip,
                 on,
                 1.0,
                 &theme,
@@ -258,6 +280,7 @@ pub(crate) fn item_element(
             label,
             enabled,
             on_click,
+            ..
         } => {
             let full = full_id(id, &item_id);
             let b = toolbar_label_button(
