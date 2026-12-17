@@ -1718,6 +1718,7 @@ dependencies = [
  "chrono",
  "ed25519-dalek",
  "futures-lite",
+ "libc",
  "semver",
  "serde",
  "serde_json",

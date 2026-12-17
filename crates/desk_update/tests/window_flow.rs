@@ -43,6 +43,7 @@ fn rig(downloads: bool) -> (Rig, Updater) {
             key: FeedKey::of_seed(&[3; 32]),
             sparkle_seed: None,
             clock: Arc::new(move || *c.lock().unwrap()),
+            beta_channel: true,
         },
         factory,
     );
@@ -212,6 +213,7 @@ fn case_updr_25_cancel_goes_back_to_available_at_once() {
             key: FeedKey::of_seed(&[3; 32]),
             sparkle_seed: None,
             clock: UpdaterConfig::system_clock(),
+            beta_channel: true,
         },
         factory,
     );

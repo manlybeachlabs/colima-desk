@@ -8,6 +8,8 @@ pub const INSTALL_UPDATE: &str = "Install Update";
 pub const CANNOT_UPDATE: &str = "This copy of Colima Desk does not update itself";
 pub const NO_KEY: &str =
     "This version does not update itself yet: new versions are on github.com/manlybeachlabs/colima-desk/releases";
+pub const NO_SAFE_FOLDER: &str =
+    "Updates are off because Colima Desk has no folder of its own to keep them in (the cache folder is missing, is not yours or is open to other users)";
 pub const TEST_COPY: &str = "This test copy does not update itself";
 pub const UPDATES_ARE_OFF: &str = "Updates are off";
 pub const AUTOMATIC_CHECKS: &str = "Check for updates automatically";

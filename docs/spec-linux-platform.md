@@ -312,8 +312,8 @@ Feature: Linux packages
 
   Scenario: linux-S68 The .deb and .rpm update through the package manager; the AppImage updates itself
     Then the .deb and .rpm do not update themselves (apt or dnf do)
-    And the AppImage is the Velopack update path (job desk_update): it carries the same app id, version and icon, and `vpk pack` is
-      run on the same release folder when `vpk` is installed
+    And the AppImage is the Velopack update path (job desk_update): it is the file `vpk pack` makes from the same release folder (the one
+      that is published; updates-S34), with the same app id, version and icon
 
   Scenario: linux-S69 The release job runs locally, builds from a clean checkout and never publishes
     Given a clean checkout (a dirty tree is refused)
@@ -326,6 +326,6 @@ Feature: Linux packages
     Then cargo deny check licenses bans passes for the workspace and the package files carry the MIT licence
 
   Scenario: linux-S71 A wrong input stops the script
-    When the binary is missing, the version is not semver, or a tool (cargo-deb, cargo-generate-rpm, appimagetool) is missing
+    When the binary is missing, the version is not semver, or a tool (cargo-deb, cargo-generate-rpm, vpk) is missing
     Then the script stops and says which one
 ```

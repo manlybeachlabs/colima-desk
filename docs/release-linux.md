@@ -8,7 +8,7 @@ Spec: [spec-linux-platform.md](spec-linux-platform.md) (`linux-S60` to `linux-S7
 |---|---|---|
 | `colima-desk_<version>_amd64.deb` | `cargo-deb`, metadata in `packaging/pkg/Cargo.toml` | itself, through a signed package list and `pkexec apt-get` (a package repository comes later) |
 | `colima-desk-<version>-<release>.x86_64.rpm` | `cargo-generate-rpm`, same metadata file | itself, through a signed package list and `pkexec dnf` |
-| `Colima-Desk-<version>-x86_64.AppImage` | `appimagetool` over an AppDir made from the same stage folder | itself, through Velopack |
+| `Colima-Desk-<version>-x86_64.AppImage` | Velopack's `vpk pack` over the same stage folder (it adds `UpdateNix` and `sq.version`; its feed and packages are in `velopack/`) | itself, through Velopack |
 | `<file>.sha256`, `SHA256SUMS` | `sha256sum` | |
 
 One stage folder (`usr/bin/colima-desk`, the desktop file, the icons at 16 to 512 pixels, the AppStream metainfo, the licence) feeds all
@@ -22,9 +22,17 @@ Scripts/package-linux.sh --binary PATH      # package an existing build
 Scripts/package-linux.sh --only deb,rpm
 ```
 
-Tools: `cargo-deb`, `cargo-generate-rpm` (`cargo install --locked`), `appimagetool` (a release from
-github.com/AppImage/appimagetool; `Scripts/release-linux.sh` pins 1.9.1; `APPIMAGETOOL=path` if it is not on `PATH`), `desktop-file-validate`
+Tools: `cargo-deb`, `cargo-generate-rpm` (`cargo install --locked`), `vpk` (dotnet tool, the version of the `velopack` crate in `Cargo.lock`; it makes the AppImage, and the script stops when it is missing), `desktop-file-validate`
 (desktop-file-utils), `appstreamcli` (appstream), ImageMagick only for `packaging/make-icons.sh`. The script stops and names a missing tool.
+
+The AppImage that is published is vpk's, the one that updates itself (updates-S34): there is no second AppImage from appimagetool, which
+could not. Its runtime has `--appimage-extract-and-run`, so the install tests need no FUSE.
+
+A version with a `-` part (`0.3.1-beta.1`, `0.3.1-local.5`) is a pre-release and is refused on the stable channel (the default) by
+`package-linux.sh`, `release-linux.sh` and `package-mac.sh --velopack`: the stable feed address `releases/latest/download` never reaches a
+GitHub pre-release (updates-S10). A test build says so: `--test-version` (`--test-id` on the Mac), for example
+`Scripts/release-linux.sh --version 0.3.1-local.5 --test-version`. `release-linux.sh --channel beta` passes the channel through; there is no
+beta feed to publish to yet.
 
 Pre-release versions (`0.3.0-beta.1`): the deb version is `0.3.0~beta.1`, the rpm version `0.3.0` with release `0.beta.1`, so a
 pre-release sorts before the release in both.
@@ -38,8 +46,7 @@ the Linux build machine (qnix1) from a clean checkout:
    `0.3.1-local.1`).
 2. In one throw-away `ubuntu:22.04` container (`docker run --rm`; older glibc: the packages install on Ubuntu 22.04 and later, Debian 12
    and later, Fedora 38 and later) it installs the build tools (the GPUI `-dev` packages, clang, mold, desktop-file-utils, appstream, rpm,
-   squashfs-tools, rustup with the toolchain of `rust-toolchain.toml`, `cargo-deb`, `cargo-generate-rpm`, the pinned appimagetool 1.9.1 whose
-   sha256 is checked, .NET 8 and `vpk` of the `velopack` crate's version), copies the committed files into the build volume and runs
+   squashfs-tools, rustup with the toolchain of `rust-toolchain.toml`, `cargo-deb`, `cargo-generate-rpm`, .NET 8 and `vpk` of the `velopack` crate's version), copies the committed files into the build volume and runs
    `Scripts/package-linux.sh --version X`. The cargo registry, the tools, rustup and the build output live in the named volumes
    `colima-desk-release-cargo`, `-target` and `-tools` (label `colima-desk-release=1`), so the next run is incremental.
 3. It checks that the binary inside the `.deb` needs glibc 2.35 or less and prints the highest version (`GLIBC MAX NEEDED`).
@@ -63,7 +70,7 @@ mirror that stalls fails the package after 20 minutes).
 
 | package | engine | feed next to the release assets |
 |---|---|---|
-| AppImage | Velopack (`vpk pack --channel linux-<channel>`, which `Scripts/package-linux.sh` runs when `vpk` is installed: version 1.3.39-g8d2844f, the version of the `velopack` crate) | `releases.linux-<channel>.json` + `.sig`, the `*-full.nupkg` packages (the Mac build adds `releases.osx-<channel>.json`) |
+| AppImage | Velopack (`vpk pack --channel linux-<channel>`, which `Scripts/package-linux.sh` runs, and the AppImage it makes is the one published: version 1.3.39-g8d2844f, the version of the `velopack` crate) | `releases.linux-<channel>.json` + `.sig`, the `*-full.nupkg` packages (the Mac build adds `releases.osx-<channel>.json`) |
 | `.deb`, `.rpm` | the signed package list, then `pkexec apt-get install -y` / `pkexec dnf install -y` | `linux-packages.<channel>.json` + `.sig`: `{"version", "notes", "deb": {"file", "size", "sha256"}, "rpm": {...}}` |
 
 `Scripts/package-linux.sh` writes the package list (unsigned) and a `usr/share/colima-desk/install-kind` file (`deb` or `rpm`) into each

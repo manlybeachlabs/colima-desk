@@ -31,6 +31,6 @@ result() {   # result <package> <image> <log> <marker>...: PASS when the log hol
 }
 result deb "${DEB_IMAGE:-ubuntu:24.04}" "$OUT/deb.log" "UNINSTALL CLEAN" "NO FOLDER LEFT" "APP STILL RUNNING" "WINDOW DRAWN"
 result rpm "${RPM_IMAGE:-fedora:40}" "$OUT/rpm.log" "UNINSTALL CLEAN" "NO FOLDER LEFT" "APP STILL RUNNING" "WINDOW DRAWN"
-result appimage "${APPIMAGE_IMAGE:-ubuntu:24.04}" "$OUT/appimage.log" "APPIMAGE STILL RUNNING" "WINDOW DRAWN"
+result appimage "${APPIMAGE_IMAGE:-ubuntu:24.04}" "$OUT/appimage.log" "APPIMAGE UPDATES ITSELF" "APPIMAGE STILL RUNNING" "WINDOW DRAWN"
 [[ $fail == 0 ]] && echo "PACKAGE TESTS OK (pictures in $OUT)"
 exit $fail

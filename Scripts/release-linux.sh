@@ -2,16 +2,18 @@
 # Builds the Linux release packages on THIS machine, in one throw-away Ubuntu 22.04 container (older glibc, so the packages install on
 # Ubuntu 22.04+, Debian 12+, Fedora 38+), then installs each one in throw-away containers of other distributions (D-058: CI and releases
 # run locally; there is no GitHub Actions). Facts: docs/release-linux.md, docs/development.md.
-#   Scripts/release-linux.sh [--version X] [--out DIR] [--skip-tests] [--no-vpk]
-#     --version X     the version the packages carry (default: VERSION; a pre-release such as 0.3.1-local.1 is fine)
+#   Scripts/release-linux.sh [--version X] [--out DIR] [--channel stable|beta] [--test-version] [--skip-tests]
+#     --version X     the version the packages carry (default: VERSION). A pre-release (0.3.1-local.1) is refused on the stable channel
+#                     unless this is a test build (--test-version): the stable feed address never reaches a pre-release (updates-S10)
+#     --channel C     the update channel of the feeds (default stable; there is no beta feed to publish to yet)
+#     --test-version  this is a test build, not a release
 #     --out DIR       where dist/linux/* is copied (default dist/release/<version>/linux)
 #     --skip-tests    build only; do not install the packages in containers
-#     --no-vpk        do not install .NET and vpk: no Velopack feed for the AppImage
 # From a clean checkout: it refuses a dirty tree (uncommitted or untracked files), and builds exactly the committed files of HEAD.
 # Needs: docker (public images ubuntu:22.04, ubuntu:24.04, fedora:42, fedora:latest are pulled), git, network, ~10 GB of disk.
 # Docker: only `docker run --rm` containers and three named volumes, all labelled colima-desk-release=1:
 #   colima-desk-release-cargo (CARGO_HOME: registry, cargo-deb, cargo-generate-rpm), colima-desk-release-target (a synced copy of the
-#   source and the build output), colima-desk-release-tools (rustup, appimagetool, .NET, vpk, apt downloads). They make the second run incremental.
+#   source and the build output), colima-desk-release-tools (rustup, .NET, vpk, apt downloads). They make the second run incremental.
 #   Nothing else on this machine's Docker is stopped, removed or touched. `docker volume rm` of the three resets the cache.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,8 +23,6 @@ VOL_CARGO="colima-desk-release-cargo"
 VOL_TARGET="colima-desk-release-target"
 VOL_TOOLS="colima-desk-release-tools"
 BUILD_IMAGE="ubuntu:22.04"
-APPIMAGETOOL_VERSION="1.9.1"
-APPIMAGETOOL_SHA256="ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"
 MAX_GLIBC="2.35"   # Ubuntu 22.04
 # The install tests: deb image + rpm image (the AppImage runs on the deb image too).
 TEST_PAIRS=("ubuntu:22.04 fedora:42" "ubuntu:24.04 fedora:latest")
@@ -31,17 +31,21 @@ die() { echo "release-linux: $*" >&2; exit 1; }
 VERSION="$(tr -d '[:space:]' < VERSION)"
 OUT=""
 SKIP_TESTS=0
-VPK=1
+CHANNEL="stable"
+TEST_BUILD=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --version) VERSION="${2:?--version needs a value}"; shift 2 ;;
     --out) OUT="${2:?--out needs a folder}"; shift 2 ;;
     --skip-tests) SKIP_TESTS=1; shift ;;
-    --no-vpk) VPK=0; shift ;;
-    *) die "usage: Scripts/release-linux.sh [--version X] [--out DIR] [--skip-tests] [--no-vpk]" ;;
+    --channel) CHANNEL="${2:?--channel needs stable or beta}"; shift 2 ;;
+    --test-version) TEST_BUILD=1; shift ;;
+    *) die "usage: Scripts/release-linux.sh [--version X] [--out DIR] [--channel stable|beta] [--test-version] [--skip-tests]" ;;
   esac
 done
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || die "the version is not semver (1.2.3 or 1.2.3-beta.1): $VERSION"
+[[ "$CHANNEL" == stable || "$CHANNEL" == beta ]] || die "--channel is stable or beta, not $CHANNEL"
+Scripts/check-release-version.sh "$VERSION" "$CHANNEL" "$TEST_BUILD" || die "refusing version $VERSION on channel $CHANNEL"
 [[ "$(uname -s)" == "Linux" ]] || die "this script runs on Linux"
 command -v docker >/dev/null || die "docker is not installed"
 docker info >/dev/null 2>&1 || die "docker does not answer (is the daemon running and are you in the docker group?)"
@@ -59,7 +63,7 @@ git ls-files -z > "$CTL/files"
 VPK_VERSION="$(awk '/^name = "velopack"$/ {getline; gsub(/version = |"/, ""); print; exit}' Cargo.lock)"
 TOOLCHAIN="$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)"
 [[ -n "$TOOLCHAIN" ]] || die "rust-toolchain.toml has no channel"
-[[ $VPK == 0 || -n "$VPK_VERSION" ]] || die "no velopack crate in Cargo.lock"
+[[ -n "$VPK_VERSION" ]] || die "no velopack crate in Cargo.lock"
 
 for v in "$VOL_CARGO" "$VOL_TARGET" "$VOL_TOOLS"; do docker volume create --label "$LABEL" "$v" >/dev/null; done
 echo "== release-linux $VERSION from commit $COMMIT in $BUILD_IMAGE (toolchain $TOOLCHAIN) -> $OUT"
@@ -113,34 +117,24 @@ for tool in cargo-deb cargo-generate-rpm; do
   command -v "$tool" >/dev/null || CARGO_TARGET_DIR=/tmp/install-target nice -n 10 cargo install --locked "$tool" -j "${JOBS:-4}"
 done
 
-stamp "appimagetool $APPIMAGETOOL_VERSION (pinned, sha256 checked)"
-if [[ ! -x /tools/bin/appimagetool ]] || ! echo "$APPIMAGETOOL_SHA256  /tools/bin/appimagetool" | sha256sum -c --status; then
-  curl -fsSL -o /tools/bin/appimagetool "https://github.com/AppImage/appimagetool/releases/download/$APPIMAGETOOL_VERSION/appimagetool-x86_64.AppImage"
-  echo "$APPIMAGETOOL_SHA256  /tools/bin/appimagetool" | sha256sum -c --status || { echo "appimagetool: the sha256 does not match the pinned one" >&2; exit 1; }
-  chmod +x /tools/bin/appimagetool
+stamp "Velopack: .NET 8 SDK and vpk $VPK_VERSION (the version of the velopack crate in Cargo.lock): it makes the AppImage, which updates itself"
+if [[ ! -x /tools/dotnet/dotnet ]]; then
+  curl -fsSL -o /tmp/dotnet-install.sh https://dot.net/v1/dotnet-install.sh
+  bash /tmp/dotnet-install.sh --channel 8.0 --install-dir /tools/dotnet --no-path >/dev/null
 fi
-export APPIMAGETOOL=/tools/bin/appimagetool
-
-if [[ "$VPK" == 1 ]]; then
-  stamp "Velopack: .NET 8 SDK and vpk $VPK_VERSION (the version of the velopack crate in Cargo.lock)"
-  if [[ ! -x /tools/dotnet/dotnet ]]; then
-    curl -fsSL -o /tmp/dotnet-install.sh https://dot.net/v1/dotnet-install.sh
-    bash /tmp/dotnet-install.sh --channel 8.0 --install-dir /tools/dotnet --no-path >/dev/null
-  fi
-  if [[ "$(/tools/vpk/vpk --skip-updates --help 2>&1 | sed -n 's/^  Velopack CLI \([^ ]*\) .*/\1/p' | head -1)" != "$VPK_VERSION" ]]; then
-    rm -rf /tools/vpk
-    dotnet tool install --tool-path /tools/vpk vpk --version "$VPK_VERSION" >/dev/null
-  fi
-  vpk --skip-updates --help 2>&1 | sed -n 's/^  Velopack CLI \(.*\)/vpk \1/p' | head -1
+if [[ "$(/tools/vpk/vpk --skip-updates --help 2>&1 | sed -n 's/^  Velopack CLI \([^ ]*\) .*/\1/p' | head -1)" != "$VPK_VERSION" ]]; then
+  rm -rf /tools/vpk
+  dotnet tool install --tool-path /tools/vpk vpk --version "$VPK_VERSION" >/dev/null
 fi
+vpk --skip-updates --help 2>&1 | sed -n 's/^  Velopack CLI \(.*\)/vpk \1/p' | head -1
 
-stamp "build the packages: Scripts/package-linux.sh --version $VERSION"
+stamp "build the packages: Scripts/package-linux.sh --version $VERSION --channel $CHANNEL$([[ $TEST_BUILD == 1 ]] && echo " --test-version")"
 cd /work/src
 # Scripts/notices.py --check reads the licence files of the crates of all four shipped targets (Linux and macOS): fetch them all.
 cargo fetch --locked 2>&1 | tail -1
 rm -rf /work/dist
 export COLIMA_DESK_BUILD="$COMMIT"
-Scripts/package-linux.sh --version "$VERSION" --out /work/dist
+Scripts/package-linux.sh --version "$VERSION" --channel "$CHANNEL" $([[ $TEST_BUILD == 1 ]] && echo --test-version) --out /work/dist
 cargo_secs=$((SECONDS - t0))
 
 stamp "glibc of the binary inside the .deb (must be at most $MAX_GLIBC)"
@@ -161,8 +155,8 @@ SECONDS=0
 docker run --rm --label "$LABEL" \
   -v "$ROOT:/src:ro" -v "$CTL:/ctl:ro" -v "$OUT:/out" \
   -v "$VOL_CARGO:/cargo" -v "$VOL_TARGET:/work" -v "$VOL_TOOLS:/tools" \
-  -e "VERSION=$VERSION" -e "COMMIT=$COMMIT" -e "TOOLCHAIN=$TOOLCHAIN" -e "VPK=$VPK" -e "VPK_VERSION=$VPK_VERSION" \
-  -e "APPIMAGETOOL_VERSION=$APPIMAGETOOL_VERSION" -e "APPIMAGETOOL_SHA256=$APPIMAGETOOL_SHA256" -e "MAX_GLIBC=$MAX_GLIBC" \
+  -e "VERSION=$VERSION" -e "COMMIT=$COMMIT" -e "TOOLCHAIN=$TOOLCHAIN" -e "VPK_VERSION=$VPK_VERSION" \
+  -e "CHANNEL=$CHANNEL" -e "TEST_BUILD=$TEST_BUILD" -e "MAX_GLIBC=$MAX_GLIBC" \
   -e "JOBS=${JOBS:-4}" -e "HOST_UID=$(id -u)" -e "HOST_GID=$(id -g)" \
   "$BUILD_IMAGE" bash /ctl/build.sh | tee "$CTL/build.log" || die "the build in the container failed (see the output above)"
 BUILD_SECS=$SECONDS

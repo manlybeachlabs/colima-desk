@@ -4,7 +4,7 @@
 # read or made: the key is made here, in the work folder, and signs only the feeds of this test.
 # Expects the caller to have done `cd` into the repository root and set WORK (an absolute folder; everything is written under it).
 
-TEST_PACK_ID="cx.castle.colima-desk-updatetest"   # a pack id of its own: Velopack keeps its packages in /var/tmp/velopack/<id>, so a test never shares that folder with an installed Colima Desk
+TEST_PACK_ID="cx.castle.colima-desk-updatetest"   # a pack id of its own: Velopack keeps its packages in ~/Library/Caches/velopack/<id> on the Mac, so a test never shares that folder with an installed Colima Desk
 export TEST_PACK_ID
 
 upd_die() { echo "update-test: $*" >&2; exit 1; }
@@ -22,7 +22,7 @@ upd_build() {
         || { tail -30 "$WORK/build-test$n.log"; upd_die "the build of test.$n failed (log: $WORK/build-test$n.log)"; }
     else
       echo "== building 0.3.1-test.$n (Scripts/package-linux.sh)"
-      VPK_PACK_ID="$TEST_PACK_ID" Scripts/package-linux.sh --version "0.3.1-test.$n" --out "$out" --notes "Test build $n" > "$WORK/build-test$n.log" 2>&1 \
+      VPK_PACK_ID="$TEST_PACK_ID" Scripts/package-linux.sh --version "0.3.1-test.$n" --test-version --out "$out" --notes "Test build $n" > "$WORK/build-test$n.log" 2>&1 \
         || { tail -30 "$WORK/build-test$n.log"; upd_die "the build of test.$n failed (log: $WORK/build-test$n.log)"; }
     fi
     touch "$out/.built"

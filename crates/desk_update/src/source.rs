@@ -38,6 +38,17 @@ pub struct SignedFeedSource {
     package_timeout: Duration,
     /// The flag of the download that runs, for Velopack's `download_release_entry`, which has no place for one ([`Self::arm`]).
     armed: Mutex<Option<CancelFlag>>,
+    /// The feed file the last [`UpdateSource::get_release_feed`] read and verified, kept so that the package it names can be pinned to it
+    /// when it is downloaded (updates-S33).
+    last_feed: Mutex<Option<SignedFeed>>,
+}
+
+/// A feed file that passed its signature check, as it was read.
+#[derive(Debug, Clone)]
+pub struct SignedFeed {
+    pub bytes: Vec<u8>,
+    /// The text of the `.sig` file (empty for a test feed with no key).
+    pub signature: String,
 }
 
 impl SignedFeedSource {
@@ -49,7 +60,18 @@ impl SignedFeedSource {
             feed_timeout: Duration::from_secs(30),
             package_timeout: Duration::from_secs(600),
             armed: Mutex::new(None),
+            last_feed: Mutex::new(None),
         }
+    }
+
+    /// Who vouches for the feed files this source reads: the key it was built with (none: a test feed).
+    pub(crate) fn trust(&self) -> crate::waiting::Trust {
+        crate::waiting::Trust::of_key(self.key.as_ref())
+    }
+
+    /// The feed file of the last check, as it was verified.
+    pub(crate) fn last_feed(&self) -> Option<SignedFeed> {
+        self.last_feed.lock().unwrap().clone()
     }
 
     /// The flag that stops the next package download made through [`UpdateSource::download_release_entry`].
@@ -155,7 +177,7 @@ impl SignedFeedSource {
                 let mut reader = fs::File::open(dir.join(name))?;
                 let total = reader.metadata().map(|m| m.len()).unwrap_or(0);
                 let total = if total > 0 { total } else { size_hint.max(1) };
-                let mut file = fs::File::create(local_file)?;
+                let mut file = crate::private_dir::create_new_file(local_file)?;
                 pump(
                     &mut reader,
                     &mut file,
@@ -175,7 +197,7 @@ impl SignedFeedSource {
                     .and_then(|v| v.parse::<u64>().ok())
                     .filter(|n| *n > 0)
                     .unwrap_or(size_hint.max(1));
-                let file = fs::File::create(local_file)?;
+                let file = crate::private_dir::create_new_file(local_file)?;
                 pump_in_thread(Box::new(body.into_reader()), file, total, cancel, &say)?
             }
         };
@@ -279,7 +301,7 @@ impl UpdateSource for SignedFeedSource {
     ) -> Result<VelopackAssetFeed, Error> {
         // `channel` is the Velopack channel the manager was given: `<os>-<channel>` (Channel::velopack_name)
         let file = format!("releases.{channel}.json");
-        let (bytes, _) = self.fetch_signed(&file)?;
+        let (bytes, signature) = self.fetch_signed(&file)?;
         let feed: VelopackAssetFeed = serde_json::from_slice(&bytes)?;
         if let Some(bad) = feed
             .Assets
@@ -288,6 +310,7 @@ impl UpdateSource for SignedFeedSource {
         {
             return Err(Error::Other(format!("{MARK_BAD_ENTRY}: {}", bad.FileName)));
         }
+        *self.last_feed.lock().unwrap() = Some(SignedFeed { bytes, signature });
         Ok(feed)
     }
 

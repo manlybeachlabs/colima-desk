@@ -1,7 +1,7 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
 //! The updater of the app: `desk_update` over this computer's config folder. Settings' "Check for updates" and the daily check use it.
 //!
-//! The feed address is a setting (`updates.json`, kept by `desk_update`); `COLIMA_DESK_UPDATE_FEED` sets it for a run and keeps it (an
+//! The feed address is a setting (`updates.json`, kept by `desk_update`); `COLIMA_DESK_UPDATE_FEED` sets it for that run only and is never saved (an
 //! https address, a loopback address or a folder on this computer: a local feed). Nothing here reaches the network by itself: the
 //! engine is behind [`BackendFactory`], and a copy that is not an installed package cannot update and says why.
 
@@ -27,11 +27,13 @@ pub fn build(env: &AppEnv, factory: BackendFactory) -> Arc<dyn Updates> {
         key: FeedKey::release(),
         sparkle_seed: sparkle_seed(env),
         clock: UpdaterConfig::system_clock(),
+        // No beta feed in 0.3.1 (updates-S10): a stored `beta` reads as stable.
+        beta_channel: false,
     };
     let mut updater = Updater::new(config, factory);
     if let Some(feed) = env.var("COLIMA_DESK_UPDATE_FEED") {
-        // A bad address is refused in words and the saved one stays.
-        if let Err(e) = updater.set_feed_address(feed) {
+        // For this run only, never written to updates.json (updates-S11). A bad address is refused in words and the saved one stays.
+        if let Err(e) = updater.set_run_feed(feed) {
             eprintln!("colima_desk: COLIMA_DESK_UPDATE_FEED: {}", e.message);
         }
     }
