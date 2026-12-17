@@ -2,12 +2,13 @@
 //! them. Blocking and plain: the async client ([`crate::client`]) runs it on a worker thread.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use crate::backend::{BackendFailure, Release, UpdateBackend};
 use crate::error::{UpdateError, UpdateResult};
 use crate::feed::{Channel, FeedKey, FeedLocation};
-use crate::settings::{SettingsStore, UpdateSettings, CHECK_INTERVAL_SECS};
+use crate::settings::{SettingsStore, UpdateSettings, CHECK_INTERVAL_SECS, REMIND_AFTER_SECS};
 use crate::words;
 
 /// Where the updater is.
@@ -63,6 +64,16 @@ pub struct UpdateStatus {
     /// "0.3.0".
     pub current_version: String,
     pub state: UpdateState,
+    /// "Skip This Version": the version an automatic check stays quiet about (updates-S18).
+    pub skipped_version: Option<String>,
+    /// "Remind Me Later": an automatic check stays quiet until this time (seconds since 1970, UTC).
+    pub remind_after: Option<i64>,
+    /// The release in `state` is one an automatic check must not announce (skipped, or reminded later and not yet due), worked out when the
+    /// status was made. A manual check ignores it.
+    pub quiet: bool,
+    /// Installing needs the system's admin password (a `.deb` or `.rpm` copy: pkexec runs the package manager). The window says so.
+    /// Always `false` until the package engine of job u2 sets it.
+    pub needs_admin: bool,
 }
 
 /// Builds the engine for a feed. `None` key: no signature is required (a test feed only). An `Err(NotInstalled)` makes this a copy that
@@ -112,6 +123,8 @@ pub struct Updater {
     /// The release the last check found (kept after a failed download, so Try Again works).
     candidate: Option<Release>,
     listener: Option<Listener>,
+    /// Set from outside while a download runs (Cancel in the window): the download's result is then dropped.
+    cancel: Arc<AtomicBool>,
 }
 
 impl Updater {
@@ -126,6 +139,7 @@ impl Updater {
             state: UpdateState::Idle,
             candidate: None,
             listener: None,
+            cancel: Arc::new(AtomicBool::new(false)),
             config,
         };
         updater.rebuild_backend();
@@ -139,6 +153,11 @@ impl Updater {
             updater.refresh_pending();
         }
         updater
+    }
+
+    /// The flag that cancels the download that is running (the client sets it without waiting for the updater's lock).
+    pub fn cancel_flag(&self) -> Arc<AtomicBool> {
+        self.cancel.clone()
     }
 
     /// Be told after every change of the status (called on the thread that changed it).
@@ -204,7 +223,15 @@ impl Updater {
     }
 
     pub fn status(&self) -> UpdateStatus {
+        let now = (self.config.clock)();
         UpdateStatus {
+            quiet: self
+                .state
+                .release()
+                .is_some_and(|r| self.settings.is_quiet(&r.version, now)),
+            skipped_version: self.settings.skipped_version.clone(),
+            remind_after: self.settings.remind_after,
+            needs_admin: false,
             can_update: self.backend.is_some(),
             reason: self.off_reason.clone(),
             automatic_checks: self.settings.automatic_checks && self.backend.is_some(),
@@ -250,6 +277,16 @@ impl Updater {
 
     /// Check for Updates… (updates-S01). Starts the download when automatic downloads are on and a release was found.
     pub fn check(&mut self) -> UpdateResult<UpdateStatus> {
+        self.run_check(false)
+    }
+
+    /// The automatic check (updates-S04): as [`Updater::check`], but a release that is skipped or reminded later (updates-S18) is not
+    /// downloaded ahead of time: the person said they do not want it now.
+    pub fn check_automatic(&mut self) -> UpdateResult<UpdateStatus> {
+        self.run_check(true)
+    }
+
+    fn run_check(&mut self, automatic: bool) -> UpdateResult<UpdateStatus> {
         if self.backend.is_none() {
             return Err(self.off_error());
         }
@@ -269,8 +306,12 @@ impl Updater {
                 self.save();
                 match found {
                     Some(release) => {
+                        let quiet = automatic
+                            && self
+                                .settings
+                                .is_quiet(&release.version, (self.config.clock)());
                         self.set_state(UpdateState::Available(release));
-                        if self.settings.automatic_downloads {
+                        if self.settings.automatic_downloads && !quiet {
                             self.download()?;
                         }
                     }
@@ -294,6 +335,7 @@ impl Updater {
             _ => return Err(UpdateError::not_ready()),
         };
         self.candidate = Some(release.clone());
+        self.cancel.store(false, Ordering::SeqCst);
         self.state = UpdateState::Downloading {
             release: release.clone(),
             percent: 0,
@@ -301,7 +343,11 @@ impl Updater {
         self.notify();
         let snapshot = std::sync::Mutex::new(self.status());
         let listener = self.listener.clone();
+        let cancelled = self.cancel.clone();
         let report = move |percent: u8| {
+            if cancelled.load(Ordering::SeqCst) {
+                return;
+            }
             let mut snapshot = snapshot.lock().unwrap();
             if let (Some(listener), UpdateState::Downloading { percent: p, .. }) =
                 (&listener, &mut snapshot.state)
@@ -315,6 +361,11 @@ impl Updater {
             .as_ref()
             .expect("checked above")
             .download(&release, &report);
+        // Cancel (updates-S19): whatever the engine ended with, the person gave up on it; the update is offered again.
+        if self.cancel.swap(false, Ordering::SeqCst) {
+            self.set_state(UpdateState::Available(release));
+            return Ok(self.status());
+        }
         match result {
             Ok(()) => {
                 self.set_state(UpdateState::Ready(release));
@@ -368,6 +419,18 @@ impl Updater {
     }
 
     // ---- settings (each is one change; a change writes updates.json, the same value writes nothing) ----
+
+    /// Skip This Version (updates-S18): automatic checks stay quiet about `version`; a manual check still shows it.
+    pub fn skip_version(&mut self, version: &str) -> UpdateResult<UpdateStatus> {
+        let version = version.to_string();
+        self.change(move |s| s.skipped_version = Some(version))
+    }
+
+    /// Remind Me Later (updates-S18): automatic checks stay quiet for a day.
+    pub fn remind_later(&mut self) -> UpdateResult<UpdateStatus> {
+        let until = (self.config.clock)() + REMIND_AFTER_SECS;
+        self.change(move |s| s.remind_after = Some(until))
+    }
 
     pub fn set_automatic_checks(&mut self, on: bool) -> UpdateResult<UpdateStatus> {
         self.change(|s| s.automatic_checks = on)

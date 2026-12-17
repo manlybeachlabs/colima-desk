@@ -30,7 +30,7 @@ pub use client::{LiveUpdates, Updates};
 pub use error::{UpdateError, UpdateErrorCode, UpdateResult};
 pub use fake::FakeUpdates;
 pub use feed::{Channel, FeedKey, FeedLocation, DEFAULT_FEED_URL, FEED_PUBLIC_KEY_BASE64};
-pub use settings::{SettingsStore, UpdateSettings, CHECK_INTERVAL_SECS};
+pub use settings::{SettingsStore, UpdateSettings, CHECK_INTERVAL_SECS, REMIND_AFTER_SECS};
 pub use source::SignedFeedSource;
 pub use updater::{BackendFactory, UpdateState, UpdateStatus, Updater, UpdaterConfig};
 
