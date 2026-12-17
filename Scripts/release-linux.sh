@@ -89,8 +89,11 @@ stamp "source: the committed files of the checkout, synced into /work/src (uncha
 mkdir -p /work/src /work/target /tools/bin
 rsync -a --checksum --from0 --files-from=/ctl/files /src/ /work/src/
 ( cd /work/src
-  comm -23 <(find . \( -type f -o -type l \) -print0 | tr '\0' '\n' | sed 's|^\./||' | sort) <(tr '\0' '\n' < /ctl/files | sort) \
-    | while IFS= read -r stale; do rm -f -- "$stale"; done )
+  comm -23 <(find . -path ./.git -prune -o \( -type f -o -type l \) -print0 | tr '\0' '\n' | sed 's|^\./||' | sort) <(tr '\0' '\n' < /ctl/files | sort) \
+    | while IFS= read -r stale; do rm -f -- "$stale"; done
+  # Scripts/notices.py asks `git ls-files` which sources there are: an index with exactly the committed files (no commit is needed).
+  [[ -d .git ]] || git init -q
+  git read-tree --empty && git update-index --add -z --stdin < /ctl/files )
 
 stamp "rustup and the toolchain of rust-toolchain.toml ($TOOLCHAIN)"
 if [[ ! -x /cargo/bin/rustup ]]; then
