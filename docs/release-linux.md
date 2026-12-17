@@ -53,8 +53,11 @@ To release: set `VERSION` (and the workspace version), merge, check out the comm
 
 ### Timings
 
-qnix1 (8 cores, shared with other jobs): cold, with empty volumes, TIMING_COLD; warm, after a small change to the app, TIMING_WARM; the install
-tests add TIMING_TESTS.
+qnix1 (8 cores, shared with other jobs, so these vary): cold, with empty volumes, about 30 minutes (apt, rustup, cargo-deb, cargo-generate-rpm,
+.NET and vpk about 8 minutes, then the release build of GPUI and the app about 20 minutes); warm, about 6 minutes of build (the app and the
+crates that read the version and the commit are rebuilt and linked; with the fixed file times the fontconfig, GPUI and platform crates are
+not rebuilt, which should bring it to about 3 minutes). The install tests, three containers side by side, add about 10 minutes (a package
+mirror that stalls fails the package after 20 minutes).
 
 ## Velopack and the AppImage
 
