@@ -6,12 +6,14 @@ use castle_tokens::Appearance;
 use desk_ui::{parse_appearance, parse_size, PageId};
 use std::path::PathBuf;
 
-const HELP: &str = "castle_render --page <id|menubar|all> --world <name|path|all> --appearance light|dark|both [--size 1280x800] [--scale 2] [--out tmp/snaps] [--state <name>] [--target <id>]";
+const HELP: &str = "castle_render --page <id|menubar|update|all> --world <name|path|all> --appearance light|dark|both [--size 1280x800] [--scale 2] [--out tmp/snaps] [--state <name>] [--target <id>]";
 
 struct Args {
     pages: Vec<PageId>,
     /// The tray's launcher panel too (`--page menubar`, and `--page all`): a window of its own size.
     panel: bool,
+    /// The Software Update window (`--page update`).
+    update: bool,
     worlds: Vec<String>,
     appearances: Vec<Appearance>,
     size: (u32, u32),
@@ -53,8 +55,11 @@ fn parse() -> Result<Args, String> {
             other => return Err(format!("Unknown argument {other}\n{HELP}")),
         }
     }
+    let update = page == castle_render::UPDATE_PAGE;
     let panel = page == "all" || page == castle_render::PANEL_PAGE;
-    let pages = if page == "all" {
+    let pages = if update {
+        vec![]
+    } else if page == "all" {
         PageId::ALL.to_vec()
     } else if page == castle_render::PANEL_PAGE {
         vec![]
@@ -82,6 +87,7 @@ fn parse() -> Result<Args, String> {
     Ok(Args {
         pages,
         panel,
+        update,
         worlds,
         appearances,
         size: parse_size(&size)?,
@@ -107,15 +113,21 @@ fn main() {
     if args.panel {
         jobs.push((PageId::Containers, true));
     }
+    if args.update {
+        jobs.push((PageId::Containers, false));
+    }
     for (page, panel) in &jobs {
         for world in &args.worlds {
             for appearance in &args.appearances {
                 let spec = Spec {
                     panel: *panel,
+                    update: args.update,
                     page: *page,
                     world: world.clone(),
                     appearance: *appearance,
-                    size: if *panel {
+                    size: if args.update {
+                        castle_render::update_size()
+                    } else if *panel {
                         castle_render::panel_size()
                     } else {
                         args.size

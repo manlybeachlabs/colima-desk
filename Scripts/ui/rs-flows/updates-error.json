@@ -1,0 +1,20 @@
+{
+ "name": "updates-error",
+ "tags": ["updates"],
+ "env": {"COLIMA_DESK_FAKE_UPDATE_FAIL": "check"},
+ "steps": [
+  {"launch": {"world": "busy-20", "page": "settings", "appearance": "light", "size": "1280x800"}},
+  {"waitFor": "settings.updates-check"},
+  {"pause": 2.5},
+  {"expectAbsent": "update.window"},
+  {"press": "settings.updates-check"},
+  {"waitFor": "update.screen.error"},
+  {"expectText": {"id": "update.title", "text": "Could not reach the update server"}},
+  {"expectText": {"id": "update.message", "text": "Check your connection and try again"}},
+  {"expectText": {"id": "update.ok", "text": "OK"}},
+  {"screenshot": "tmp/flow-shots/updates-error.png"},
+  {"press": "update.ok"},
+  {"expectAbsent": "update.window"},
+  {"quit": true}
+]
+}

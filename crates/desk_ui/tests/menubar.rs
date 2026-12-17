@@ -184,3 +184,96 @@ fn linux_s31_the_panel_opens_near_the_pointer_and_stays_on_screen() {
         assert_eq!(f32::from(o.y), PANEL_MARGIN);
     }
 }
+
+/// A port that says one status and does nothing else.
+struct Still(desk_ui::updates::Snapshot);
+
+#[async_trait::async_trait]
+impl desk_ui::updates::UpdatesPort for Still {
+    async fn status(&self) -> desk_ui::updates::Snapshot {
+        self.0.clone()
+    }
+    async fn check(&self) -> Result<desk_ui::updates::Snapshot, desk_ui::updates::Problem> {
+        Ok(self.0.clone())
+    }
+    async fn download(&self) -> Result<desk_ui::updates::Snapshot, desk_ui::updates::Problem> {
+        Ok(self.0.clone())
+    }
+    async fn install_and_restart(&self) -> Result<(), desk_ui::updates::Problem> {
+        Ok(())
+    }
+    async fn cancel_download(
+        &self,
+    ) -> Result<desk_ui::updates::Snapshot, desk_ui::updates::Problem> {
+        Ok(self.0.clone())
+    }
+    async fn skip_version(
+        &self,
+        _: &str,
+    ) -> Result<desk_ui::updates::Snapshot, desk_ui::updates::Problem> {
+        Ok(self.0.clone())
+    }
+    async fn remind_later(&self) -> Result<desk_ui::updates::Snapshot, desk_ui::updates::Problem> {
+        Ok(self.0.clone())
+    }
+    async fn set_automatic_downloads(
+        &self,
+        _: bool,
+    ) -> Result<desk_ui::updates::Snapshot, desk_ui::updates::Problem> {
+        Ok(self.0.clone())
+    }
+    fn changes(&self) -> async_channel::Receiver<desk_ui::updates::Snapshot> {
+        async_channel::unbounded().1
+    }
+}
+
+fn install_updater(cx: &mut TestAppContext, state: &str) {
+    let snap = desk_ui::updates::sample_snapshot(state).unwrap();
+    cx.update(|cx| {
+        desk_ui::updates::install(
+            std::sync::Arc::new(Still(snap)),
+            Rc::new(|_| {}),
+            Rc::new(|_, _, _| {}),
+            cx,
+        )
+    });
+}
+
+#[gpui::test]
+fn case_updr_31_check_for_updates_in_the_panel_asks_the_app_to_open_the_window(
+    cx: &mut TestAppContext,
+) {
+    let (_v, vcx, log) = open(cx, "busy-20");
+    press(vcx, "menubar.updates");
+    let commands = log.borrow().clone();
+    assert!(
+        commands.contains(&HostCommand::CheckForUpdates),
+        "{commands:?}"
+    );
+}
+
+#[gpui::test]
+fn case_updr_31_no_row_while_the_update_is_only_found(cx: &mut TestAppContext) {
+    install_updater(cx, "found");
+    let (_v, vcx, _) = open(cx, "busy-20");
+    assert!(text_of(vcx, "menubar.update-ready").is_none());
+}
+
+#[gpui::test]
+fn case_updr_31_an_update_that_is_ready_is_the_first_row_of_the_panel(cx: &mut TestAppContext) {
+    install_updater(cx, "ready");
+    let (_v, vcx, log) = open(cx, "busy-20");
+    let t = table(vcx);
+    let y = |id: &str| t.iter().find(|e| e.id == id).unwrap().y;
+    assert!(y("menubar.update-ready") < y("menubar.header"));
+    assert_eq!(
+        text_of(vcx, "menubar.update-ready").unwrap(),
+        "Update Ready: Install and Relaunch…"
+    );
+    press(vcx, "menubar.update-ready");
+    assert!(
+        log.borrow().contains(&HostCommand::OpenUpdate),
+        "{:?}",
+        log.borrow()
+    );
+}

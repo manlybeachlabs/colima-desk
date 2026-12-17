@@ -1,0 +1,17 @@
+{
+ "name": "updates-error-download",
+ "tags": ["updates"],
+ "env": {"COLIMA_DESK_FAKE_UPDATE": "0.3.2", "COLIMA_DESK_FAKE_UPDATE_FAIL": "download", "COLIMA_DESK_FAKE_UPDATE_PACE_MS": "1000"},
+ "steps": [
+  {"launch": {"world": "busy-20", "page": "settings", "appearance": "dark", "size": "1280x800"}},
+  {"waitFor": {"id": "update.screen.found", "timeout": 20}},
+  {"press": "update.install"},
+  {"waitFor": {"id": "update.screen.error", "timeout": 20}},
+  {"expectText": {"id": "update.title", "text": "The downloaded update is damaged"}},
+  {"expectText": {"id": "update.message", "contains": "It was deleted and not installed"}},
+  {"screenshot": "tmp/flow-shots/updates-error-download.png"},
+  {"press": "update.ok"},
+  {"expectAbsent": "update.window"},
+  {"quit": true}
+]
+}

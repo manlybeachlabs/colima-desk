@@ -43,6 +43,7 @@ fn shoot(args: &args::Args, file: &std::path::Path) {
         state: args.state.clone(),
         target: args.target.clone(),
         panel,
+        update: false,
     };
     match castle_render::picture(&spec).and_then(|img| castle_render::save(&img, file).map(|_| img))
     {

@@ -1,0 +1,19 @@
+{
+ "name": "updates-skip",
+ "tags": ["updates"],
+ "env": {"COLIMA_DESK_FAKE_UPDATE": "0.3.2"},
+ "steps": [
+  {"launch": {"world": "busy-20", "page": "settings", "appearance": "light", "size": "1280x800"}},
+  {"waitFor": {"id": "update.screen.found", "timeout": 20}},
+  {"press": "update.skip"},
+  {"expectAbsent": "update.window"},
+  {"expectPage": "settings"},
+  {"waitFor": "settings.updates-check"},
+  {"press": "settings.updates-check"},
+  {"waitFor": "update.screen.found"},
+  {"expectText": {"id": "update.message", "contains": "Colima Desk 0.3.2 is now available"}},
+  {"press": "update.remind"},
+  {"expectAbsent": "update.window"},
+  {"quit": true}
+]
+}

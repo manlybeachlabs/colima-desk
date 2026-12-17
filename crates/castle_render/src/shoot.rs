@@ -33,7 +33,14 @@ pub fn save(img: &RgbaImage, path: &Path) -> Result<()> {
 /// Draws one picture of `spec`. Fails when the world or state is unknown, or when the picture is one flat colour.
 pub fn picture(spec: &Spec) -> Result<RgbaImage> {
     if let Some(state) = &spec.state {
-        if spec.panel {
+        if spec.update {
+            if !desk_ui::updates::STATES.contains(&state.as_str()) {
+                return Err(anyhow!(
+                    "The update window has no state \"{state}\"; its states are {}",
+                    desk_ui::updates::STATES.join(", ")
+                ));
+            }
+        } else if spec.panel {
             if !desk_ui::menubar::STATES.contains(&state.as_str()) {
                 return Err(anyhow!(
                     "The tray panel has no state \"{state}\"; its states are {}",
@@ -79,7 +86,15 @@ pub fn picture(spec: &Spec) -> Result<RgbaImage> {
     })?;
     let page = spec.page;
     let window_size = size(px(spec.size.0 as f32), px(spec.size.1 as f32));
-    let any: AnyWindowHandle = if spec.panel {
+    let any: AnyWindowHandle = if spec.update {
+        // The Software Update window, alone: its content at its own fixed size.
+        let state = spec.state.clone().unwrap_or_else(|| "found".into());
+        cx.open_window(window_size, move |window, app| {
+            desk_ui::updates::picture_view(&state, window, app).expect("a state of the window")
+        })
+        .map_err(|e| anyhow!("{e:#}"))?
+        .into()
+    } else if spec.panel {
         // The tray's launcher panel, alone in a window of its own size (it has no sidebar and no toolbar).
         let clients = env.clients.clone();
         let state = spec.state.clone();

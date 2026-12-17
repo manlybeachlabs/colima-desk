@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 const PAD: f32 = 24.0;
 const ICON: f32 = 64.0;
-const NOTES_HEIGHT: f32 = 132.0;
+const NOTES_MIN_HEIGHT: f32 = 96.0;
 
 pub struct UpdateView {
     port: Arc<dyn UpdatesPort>,
@@ -181,6 +181,11 @@ impl UpdateView {
         .detach();
     }
 
+    /// The checkbox pressed, for a test (the press itself needs a mouse).
+    pub fn set_auto_download_for_test(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.set_auto_download(on, cx);
+    }
+
     fn set_auto_download(&mut self, on: bool, cx: &mut Context<Self>) {
         // The box answers at once; the updater's own answer follows on the status stream.
         self.snap.automatic_downloads = on;
@@ -324,8 +329,8 @@ fn notes_box(
     let fill = theme.color(&color::CARD);
     div()
         .w_full()
-        .h(px(NOTES_HEIGHT))
-        .flex_none()
+        .flex_1()
+        .min_h(px(NOTES_MIN_HEIGHT))
         .rounded(px(metrics::RADIUS_CONTROL))
         .border(px(castle_tokens::metrics::size::HAIRLINE))
         .border_color(theme.color(&color::SEP))
@@ -473,9 +478,13 @@ impl Render for UpdateView {
                 .on_click(press(&me, b.act))
                 .build(window, cx);
             if b.act == Act::Skip {
-                foot = foot.child(div().flex_1().child(div().child(
-                    button.test_id(b.id).text(b.label),
-                )));
+                foot = foot.child(
+                    div()
+                        .flex_1()
+                        .flex()
+                        .flex_row()
+                        .child(div().child(button.test_id(b.id).text(b.label))),
+                );
             } else {
                 if i == 0 {
                     foot = foot.child(div().flex_1());
@@ -484,16 +493,8 @@ impl Render for UpdateView {
             }
         }
         let icon = crate::settings::ui::app_icon(ICON);
-        let centred = matches!(
-            screen,
-            Screen::Checking
-                | Screen::Downloading { .. }
-                | Screen::Ready { .. }
-                | Screen::Installing { .. }
-                | Screen::UpToDate { .. }
-                | Screen::Error(_)
-                | Screen::Off { .. }
-        );
+        // The found screen is full height (its notes grow); the short ones sit in the middle with the icon beside their words.
+        let centred = !matches!(screen, Screen::Found { .. });
         let body = div()
             .flex()
             .flex_row()
@@ -501,7 +502,7 @@ impl Render for UpdateView {
             .min_h_0()
             .gap(px(16.0))
             .when(centred, |d| d.items_center())
-            .child(div().flex_none().self_start().child(icon))
+            .child(div().flex_none().when(!centred, |d| d.self_start()).child(icon))
             .child(column);
         let focus = self.focus.clone();
         let screen_id = screen.id();

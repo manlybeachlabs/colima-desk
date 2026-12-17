@@ -1,0 +1,23 @@
+{
+ "name": "updates-cancel",
+ "tags": ["updates"],
+ "env": {"COLIMA_DESK_FAKE_UPDATE": "0.3.2", "COLIMA_DESK_FAKE_UPDATE_PACE_MS": "20000"},
+ "steps": [
+  {"launch": {"world": "busy-20", "page": "settings", "appearance": "dark", "size": "1280x800"}},
+  {"waitFor": {"id": "update.screen.found", "timeout": 20}},
+  {"press": "update.auto-download"},
+  {"expectText": {"id": "update.auto-download", "text": "on"}},
+  {"press": "update.auto-download"},
+  {"expectText": {"id": "update.auto-download", "text": "off"}},
+  {"press": "update.install"},
+  {"waitFor": "update.screen.downloading"},
+  {"press": "update.cancel"},
+  {"waitFor": "update.screen.found"},
+  {"expectAbsent": "update.progress"},
+  {"expectText": {"id": "update.install", "text": "Install Update"}},
+  {"screenshot": "tmp/flow-shots/updates-cancel-back-to-found.png"},
+  {"press": "update.remind"},
+  {"expectAbsent": "update.window"},
+  {"quit": true}
+]
+}

@@ -277,7 +277,8 @@ pub fn sample_snapshot(state: &str) -> Option<Snapshot> {
         },
         "found-long-notes" => {
             let mut r = release;
-            r.notes_markdown = (1..=3)
+            r.notes_markdown = (0..=2)
+                .rev()
                 .map(|n| {
                     format!(
                         "## Colima Desk 0.3.{n}\n\n- A faster Containers page\n- Updates through Velopack\n- The tray menu works on GNOME again\n- Fixes the Images page filter\n"
