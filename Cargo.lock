@@ -848,7 +848,7 @@ checksum = "37b2a672a2cb129a2e41c10b1224bb368f9f37a2b16b612598138befd7b37eb5"
 
 [[package]]
 name = "castle_kit"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
@@ -868,7 +868,7 @@ dependencies = [
 
 [[package]]
 name = "castle_render"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "castle_kit",
@@ -884,11 +884,11 @@ dependencies = [
 
 [[package]]
 name = "castle_tokens"
-version = "0.3.0"
+version = "0.3.1"
 
 [[package]]
 name = "castle_xrun"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "serde_json",
 ]
@@ -934,7 +934,7 @@ dependencies = [
 
 [[package]]
 name = "cdesk"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -1107,7 +1107,7 @@ dependencies = [
 
 [[package]]
 name = "colima_desk"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "async-channel",
  "async-io",
@@ -1135,7 +1135,7 @@ dependencies = [
 
 [[package]]
 name = "colima_desk_demo"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "castle_kit",
  "castle_tokens",
@@ -1588,7 +1588,7 @@ dependencies = [
 
 [[package]]
 name = "desk_core"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -1617,7 +1617,7 @@ dependencies = [
 
 [[package]]
 name = "desk_fakes"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "async-channel",
  "async-io",
@@ -1632,7 +1632,7 @@ dependencies = [
 
 [[package]]
 name = "desk_model"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "async-channel",
  "async-trait",
@@ -1644,7 +1644,7 @@ dependencies = [
 
 [[package]]
 name = "desk_platform"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -1664,7 +1664,7 @@ dependencies = [
 
 [[package]]
 name = "desk_proto"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "async-channel",
  "async-trait",
@@ -1677,7 +1677,7 @@ dependencies = [
 
 [[package]]
 name = "desk_state"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "async-channel",
  "async-io",
@@ -1691,7 +1691,7 @@ dependencies = [
 
 [[package]]
 name = "desk_ui"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "async-channel",
  "async-trait",
@@ -1709,7 +1709,7 @@ dependencies = [
 
 [[package]]
 name = "desk_update"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -1732,7 +1732,7 @@ dependencies = [
 
 [[package]]
 name = "deskd"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "async-channel",
