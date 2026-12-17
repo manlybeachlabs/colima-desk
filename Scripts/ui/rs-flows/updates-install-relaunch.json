@@ -1,0 +1,16 @@
+{
+ "name": "updates-install-relaunch",
+ "tags": ["updates"],
+ "env": {"COLIMA_DESK_FAKE_UPDATE": "0.3.2", "COLIMA_DESK_FAKE_UPDATE_DOWNLOADS": "1"},
+ "steps": [
+  {"launch": {"world": "busy-20", "page": "settings", "appearance": "dark", "size": "1280x800"}},
+  {"waitFor": {"id": "update.screen.ready", "timeout": 20}},
+  {"press": "update.install-relaunch"},
+  {"waitFor": "update.screen.installing"},
+  {"expectText": {"id": "update.title", "text": "Installing…"}},
+  {"expectText": {"id": "update.message", "text": "Colima Desk will reopen as 0.3.2"}},
+  {"expectAbsent": "update.install-relaunch"},
+  {"screenshot": "tmp/flow-shots/updates-installing.png"},
+  {"quit": true}
+]
+}

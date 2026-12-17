@@ -205,7 +205,7 @@ pub fn fake_ctl(args: &Args, clients: DeskClients, world: WorldInfo, cx: &mut Ap
         desk_ui::about::app_version(),
         |name| std::env::var(name).ok(),
     ));
-    updates::wire(&ctl, updates, fake_tray, cx);
+    updates::wire(&ctl, updates, fake_tray, updates::FAKE_QUIT_AFTER, cx);
     ctl
 }
 
@@ -381,7 +381,13 @@ fn live_ctl(
 
     // Updates: the Software Update window, the tray's Update Ready item and the daily check (the updater says when one is due; asked at
     // the start and every hour).
-    updates::wire(&ctl, updates.clone(), Some(tray.clone()), cx);
+    updates::wire(
+        &ctl,
+        updates.clone(),
+        Some(tray.clone()),
+        std::time::Duration::ZERO,
+        cx,
+    );
 
     // Quit: the backend stops, and an update that was downloaded is handed to the applier.
     {

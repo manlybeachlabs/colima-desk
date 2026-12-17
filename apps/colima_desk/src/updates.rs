@@ -160,6 +160,9 @@ pub fn announces(s: &UpdateStatus) -> bool {
     matches!(s.state, UpdateState::Available(_) | UpdateState::Ready(_)) && !s.quiet
 }
 
+/// How long the fake world waits after Install and Relaunch before it quits (the real app quits at once).
+pub const FAKE_QUIT_AFTER: std::time::Duration = std::time::Duration::from_millis(2500);
+
 /// Starts the updater's part of the app: the Software Update window ([`desk_ui::updates::install`]), the tray's "Update Ready" item,
 /// and the automatic check (at the start and every hour; the updater decides when one is due). A found update opens the window without
 /// taking the keyboard.
@@ -167,6 +170,7 @@ pub fn wire(
     ctl: &std::rc::Rc<crate::app::Ctl>,
     updates: Arc<dyn Updates>,
     tray: Option<gpui::Entity<crate::tray_host::TrayHost>>,
+    quit_after: std::time::Duration,
     cx: &mut gpui::App,
 ) {
     use desk_state::menubar::MenuBarAction;
@@ -174,7 +178,18 @@ pub fn wire(
     let driven = ctl.driven.clone();
     desk_ui::updates::install(
         Arc::new(Port(updates.clone())),
-        std::rc::Rc::new(|cx| cx.quit()),
+        // After Install and Relaunch the app leaves; the fake world waits a moment so "Installing…" can be seen.
+        std::rc::Rc::new(move |cx| {
+            if quit_after.is_zero() {
+                cx.quit();
+            } else {
+                cx.spawn(async move |cx| {
+                    cx.background_executor().timer(quit_after).await;
+                    cx.update(|cx| cx.quit());
+                })
+                .detach();
+            }
+        }),
         std::rc::Rc::new(move |handle, focus, _| {
             *driven.borrow_mut() = Some(handle);
             if focus {

@@ -125,13 +125,16 @@ pub enum Show {
     Current,
 }
 
+/// What the app does when the window opens or comes forward: its handle, and whether it took the keyboard.
+pub type OnOpen = Rc<dyn Fn(AnyWindowHandle, bool, &mut App)>;
+
 struct HubInner {
     port: Arc<dyn UpdatesPort>,
     window: RefCell<Option<WindowHandle<UpdateView>>>,
     /// What leaves the app after Install and Relaunch started the installer (the app's quit).
     quit: Rc<dyn Fn(&mut App)>,
     /// Told whenever the window opens or is brought forward, and whether it took the keyboard (the app points its test driver at it).
-    on_open: Rc<dyn Fn(AnyWindowHandle, bool, &mut App)>,
+    on_open: OnOpen,
 }
 
 /// The app's one updater and its one window. Installed once by the app ([`install`]).
@@ -159,7 +162,7 @@ impl UpdateHub {
 pub fn install(
     port: Arc<dyn UpdatesPort>,
     quit: Rc<dyn Fn(&mut App)>,
-    on_open: Rc<dyn Fn(AnyWindowHandle, bool, &mut App)>,
+    on_open: OnOpen,
     cx: &mut App,
 ) {
     cx.set_global(UpdateHub(Rc::new(HubInner {

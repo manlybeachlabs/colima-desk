@@ -46,6 +46,14 @@ impl UpdateView {
         let snap = futures_lite::future::block_on(port.status());
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
+        // The window's own close button answers as Esc does: Remind Me Later on a found or ready update (updates-S18).
+        {
+            let this = cx.entity().downgrade();
+            window.on_window_should_close(cx, move |_, cx| {
+                let _ = this.update(cx, |view, cx| view.closed_by_the_title_bar(cx));
+                true
+            });
+        }
         let rx = port.changes();
         cx.spawn(async move |this, cx| {
             while let Ok(next) = rx.recv().await {
@@ -74,6 +82,16 @@ impl UpdateView {
             view.start_check(cx);
         }
         view
+    }
+
+    fn closed_by_the_title_bar(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.screen(), Screen::Found { .. } | Screen::Ready { .. }) {
+            let port = self.port.clone();
+            cx.spawn(async move |_, _| {
+                let _ = port.remind_later().await;
+            })
+            .detach();
+        }
     }
 
     pub fn screen(&self) -> Screen {
@@ -147,7 +165,7 @@ impl UpdateView {
                 cx.spawn(
                     async move |this, cx| match port.install_and_restart().await {
                         Ok(()) => {
-                            let _ = cx.update(|cx| quit(cx));
+                            cx.update(|cx| quit(cx));
                         }
                         Err(p) => {
                             let _ = this.update(cx, |view, cx| {
