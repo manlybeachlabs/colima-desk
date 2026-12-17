@@ -129,6 +129,8 @@ fi
 
 stamp "build the packages: Scripts/package-linux.sh --version $VERSION"
 cd /work/src
+# Scripts/notices.py --check reads the licence files of the crates of all four shipped targets (Linux and macOS): fetch them all.
+cargo fetch --locked 2>&1 | tail -1
 rm -rf /work/dist
 export COLIMA_DESK_BUILD="$COMMIT"
 Scripts/package-linux.sh --version "$VERSION" --out /work/dist

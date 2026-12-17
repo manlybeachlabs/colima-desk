@@ -153,6 +153,22 @@ checks the package (two test versions, the app starts); it does not run an updat
 `--rust` is accepted and does the same as no flag. On Linux the UI tests need a display and a session bus:
 `COLIMA_DESK_REQUIRE_DISPLAY=1 COLIMA_DESK_REQUIRE_DBUS=1 dbus-run-session -- xvfb-run -a -s "-screen 0 2560x1600x24" Scripts/gate.sh`.
 
+### CI and releases run locally
+
+There is no GitHub Actions on this repository (D-058): CI and the Linux release run on a Linux machine with Docker, in two scripts.
+
+| Script | What it does | Needs | Time |
+|---|---|---|---|
+| `Scripts/ci-local.sh [--no-flows]` | What CI was, in one command: `Scripts/gate.sh --cli` (fmt, clippy, tests, deny, the checks, the `cdesk` flows) and every UI flow in `Scripts/ui/rs-flows` through `castle_xrun`, under `xvfb-run` and `dbus-run-session` with `COLIMA_DESK_REQUIRE_DISPLAY=1` and `COLIMA_DESK_REQUIRE_DBUS=1`. Prints a pass/fail table and ends with `CI LOCAL OK`. Only `skeleton-planted-missing-id` may fail (on purpose). | rustup, xvfb, dbus, the GPUI `-dev` packages | see the note below |
+| `Scripts/release-linux.sh [--version X] [--out DIR] [--skip-tests] [--no-vpk]` | Builds `.deb`, `.rpm`, AppImage (and the Velopack feed) from a clean checkout in one throw-away `ubuntu:22.04` container (glibc 2.35: the packages install on Ubuntu 22.04+, Debian 12+, Fedora 38+), with `Scripts/package-linux.sh` as it is; checks that the binary needs glibc 2.35 or less; copies the files to `--out` (default `dist/release/<version>/linux`); then installs, starts and removes each package in containers (`packaging/test/run.sh`): `.deb` and AppImage on `ubuntu:22.04` then `ubuntu:24.04`, `.rpm` on `fedora:42` then `fedora:latest`. One `RESULT` line per package and image, `RELEASE LINUX OK` at the end. | docker, git, network, about 10 GB of disk; a clean tree (it refuses uncommitted or untracked files) | cold and warm: see the note below |
+
+The release script uses only `docker run --rm` containers of public images and three named volumes that make the second run incremental
+(`colima-desk-release-cargo`, `colima-desk-release-target`, `colima-desk-release-tools`); everything is labelled `colima-desk-release=1`, and nothing
+else on the machine's Docker is touched. `docker volume rm` of the three starts cold again. The release itself is not published by a
+script: the owner uploads the files of `--out` to a GitHub release by hand ([release-linux.md](release-linux.md)).
+
+Timings (qnix1, 8 cores shared with other jobs; `ci-local.sh` and `release-linux.sh` are run with `nice`): see [release-linux.md](release-linux.md#timings).
+
 ### Fakes and private homes
 
 - **`fake-colima`, `fake-dockerd` and `fake-kubectl`** are binaries of `desk_fakes` (`cargo build -p desk_fakes`). `fake-dockerd` serves
