@@ -10,7 +10,7 @@ import os, subprocess, sys, shutil, glob
 
 ROOT = subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip()
 os.chdir(ROOT)
-CRATES = ["gpui-pre", "gpui-pre-wgpu", "gpui-pre-windows", "gpui-pre-apple"]
+CRATES = ["gpui-pre", "gpui-pre-wgpu", "gpui-pre-windows", "gpui-pre-apple", "gpui-pre-linux"]
 # (number, name, [commits oldest first])  Windows patches 01..03 are cut from the registry copy by hand (see below).
 CHANGES = [
     ("04", "windows-dpi-relayout-and-clipboard-followups", ["961e1ce"]),
