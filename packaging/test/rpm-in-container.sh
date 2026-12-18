@@ -2,7 +2,7 @@
 # Runs INSIDE a throw-away Fedora container (RPM_IMAGE, default fedora:40): dnf install the .rpm, start under Xvfb, rpm -e, check no file is left.
 set -eu
 dnf -y -q install xorg-x11-server-Xvfb xwininfo ImageMagick dbus-daemon desktop-file-utils 2>&1 | grep -i "error\|no match" || true
-dnf -y -q install /pkgs/colima-desk-*.rpm 2>&1 | tail -5
+dnf -y -q install /pkgs/Colima-Desk-*.rpm 2>&1 | tail -5
 rpm -q colima-desk; echo "--- requires"; rpm -q --requires colima-desk | grep -v "^rpmlib" | head -12
 rpm -ql colima-desk > /tmp/files.txt; echo "files: $(wc -l < /tmp/files.txt)"
 desktop-file-validate /usr/share/applications/cx.castle.colima-desk.desktop && echo "desktop file valid"; command -v colima-desk && echo "Exec resolves: colima-desk is on PATH"; test -f /usr/share/icons/hicolor/256x256/apps/cx.castle.colima-desk.png && echo "icon installed"

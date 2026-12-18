@@ -756,7 +756,7 @@ fn case_updr_43_cancel_stops_a_folder_copy_and_leaves_nothing() {
 /// A signed package list for a .deb of 4000 bytes in `feed`; returns the list.
 fn publish_deb(feed: &Path, version: &str) -> PackageList {
     let bytes: Vec<u8> = (0..4000u32).map(|i| (i % 251) as u8).collect();
-    let file = format!("colima-desk_{version}_amd64.deb");
+    let file = format!("Colima-Desk-{version}-Ubuntu-Debian-x86_64.deb");
     fs::write(feed.join(&file), &bytes).unwrap();
     let list = PackageList {
         version: version.into(),
@@ -833,7 +833,7 @@ fn case_updr_44_cancel_stops_the_deb_download_and_the_next_one_works() {
     backend.download(&release, &|_| {}, &cancel).unwrap();
     assert_eq!(
         files_with_extension(&cache, ".deb"),
-        ["colima-desk_0.3.2_amd64.deb"]
+        ["Colima-Desk-0.3.2-Ubuntu-Debian-x86_64.deb"]
     );
     assert_eq!(backend.pending().unwrap().version, "0.3.2");
 }

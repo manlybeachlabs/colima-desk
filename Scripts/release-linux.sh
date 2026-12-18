@@ -139,7 +139,7 @@ cargo_secs=$((SECONDS - t0))
 
 stamp "glibc of the binary inside the .deb (must be at most $MAX_GLIBC)"
 chk="$(mktemp -d)"
-dpkg-deb -x /work/dist/colima-desk_*.deb "$chk"
+dpkg-deb -x /work/dist/Colima-Desk-*.deb "$chk"
 need="$(objdump -T "$chk/usr/bin/colima-desk" | grep -o 'GLIBC_[0-9][0-9.]*' | sed 's/GLIBC_//' | sort -uV | tail -1)"
 echo "GLIBC MAX NEEDED: $need (limit $MAX_GLIBC)"
 [[ "$(printf '%s\n%s\n' "$need" "$MAX_GLIBC" | sort -V | tail -1)" == "$MAX_GLIBC" ]] || { echo "the binary needs glibc $need, newer than $MAX_GLIBC: it would not run on Ubuntu 22.04" >&2; exit 1; }

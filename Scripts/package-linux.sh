@@ -14,7 +14,7 @@
 # Also written: linux-packages.<channel>.json (the .deb/.rpm update list, unsigned: Scripts/sign-feed.py signs it) and velopack/ (the
 # AppImage's Velopack feed releases.linux-<channel>.json and its packages; VPK_PACK_ID overrides the pack id, for tests).
 # The AppImage is made by vpk (needs `vpk` on PATH, the version of the velopack crate): it carries UpdateNix and sq.version, so it updates
-# itself. It is published as Colima-Desk-<version>-x86_64.AppImage; there is no second, plain AppImage (one that cannot update).
+# itself. It is published as Colima-Desk-<version>-Linux-x86_64.AppImage; there is no second, plain AppImage (one that cannot update).
 # Environment: CARGO_TARGET_DIR (where the build goes).
 # Nothing here installs anything on this machine or touches the owner's desktop: it only writes under --out and a temporary stage folder.
 set -euo pipefail
@@ -126,17 +126,17 @@ else
 fi
 
 mkdir -p "$OUT"
-rm -f "$OUT"/colima-desk_* "$OUT"/colima-desk-*.rpm "$OUT"/Colima-Desk-*.AppImage "$OUT"/SHA256SUMS "$OUT"/*.sha256 "$OUT"/linux-packages.*.json "$OUT"/linux-packages.*.json.sig
+rm -f "$OUT"/Colima-Desk-*.deb "$OUT"/Colima-Desk-*.rpm "$OUT"/Colima-Desk-*.AppImage "$OUT"/SHA256SUMS "$OUT"/*.sha256 "$OUT"/linux-packages.*.json "$OUT"/linux-packages.*.json.sig
 rm -rf "$OUT/velopack"
 
 if want deb; then
   echo "== .deb (cargo-deb)"
   # --no-build: the binary is already built (and stripped in the stage). $auto reads the binary's shared libraries (ldd) for Depends.
-  ( cd "$STAGE/pkg" && cargo deb --no-build --no-strip --deb-version "$DEB_VERSION" --output "$OUT/colima-desk_${DEB_VERSION}_amd64.deb" )
+  ( cd "$STAGE/pkg" && cargo deb --no-build --no-strip --deb-version "$DEB_VERSION" --output "$OUT/Colima-Desk-${VERSION}-Ubuntu-Debian-x86_64.deb" )
 fi
 if want rpm; then
   echo "== .rpm (cargo-generate-rpm)"
-  ( cd "$STAGE/pkg" && cargo generate-rpm --set-metadata "version = \"$RPM_VERSION\"" -o "$OUT/colima-desk-${RPM_VERSION}-${RPM_RELEASE}.x86_64.rpm" )
+  ( cd "$STAGE/pkg" && cargo generate-rpm --set-metadata "version = \"$RPM_VERSION\"" -o "$OUT/Colima-Desk-${VERSION}-Fedora-x86_64.rpm" )
 fi
 if want appimage; then
   echo "== AppImage (vpk pack: the AppImage that updates itself, channel linux-$CHANNEL)"
@@ -155,11 +155,11 @@ if want appimage; then
   # the feed and its packages).
   VPK_APPIMAGES=("$OUT"/velopack/*.AppImage)
   [[ ${#VPK_APPIMAGES[@]} == 1 && -f "${VPK_APPIMAGES[0]}" ]] || die "vpk made no single AppImage in $OUT/velopack"
-  mv "${VPK_APPIMAGES[0]}" "$OUT/Colima-Desk-${VERSION}-x86_64.AppImage"
-  chmod 755 "$OUT/Colima-Desk-${VERSION}-x86_64.AppImage"
+  mv "${VPK_APPIMAGES[0]}" "$OUT/Colima-Desk-${VERSION}-Linux-x86_64.AppImage"
+  chmod 755 "$OUT/Colima-Desk-${VERSION}-Linux-x86_64.AppImage"
   # It must be the one that updates itself: its filesystem carries UpdateNix and sq.version.
   CHECK="$(mktemp -d "$STAGE/appimage-check.XXXXXX")"
-  ( cd "$CHECK" && "$OUT/Colima-Desk-${VERSION}-x86_64.AppImage" --appimage-extract 'usr/bin/*' >/dev/null 2>&1 )
+  ( cd "$CHECK" && "$OUT/Colima-Desk-${VERSION}-Linux-x86_64.AppImage" --appimage-extract 'usr/bin/*' >/dev/null 2>&1 )
   [[ -x "$CHECK/squashfs-root/usr/bin/UpdateNix" && -f "$CHECK/squashfs-root/usr/bin/sq.version" ]] || die "the AppImage has no UpdateNix and sq.version: it would not update itself"
 fi
 
@@ -167,8 +167,8 @@ fi
 # Unsigned here; the release job signs it with Scripts/sign-feed.py (linux-packages.<channel>.json.sig).
 if want deb || want rpm; then
   DEB_FILE=""; RPM_FILE=""
-  want deb && DEB_FILE="colima-desk_${DEB_VERSION}_amd64.deb"
-  want rpm && RPM_FILE="colima-desk-${RPM_VERSION}-${RPM_RELEASE}.x86_64.rpm"
+  want deb && DEB_FILE="Colima-Desk-${VERSION}-Ubuntu-Debian-x86_64.deb"
+  want rpm && RPM_FILE="Colima-Desk-${VERSION}-Fedora-x86_64.rpm"
   python3 -I - "$OUT" "$CHANNEL" "$VERSION" "$NOTES" "$DEB_FILE" "$RPM_FILE" <<'PY'
 import hashlib, json, os, sys
 out, channel, version, notes, deb, rpm = sys.argv[1:7]
@@ -188,6 +188,6 @@ PY
   echo "== linux-packages.$CHANNEL.json (unsigned; Scripts/sign-feed.py signs it)"
 fi
 
-( cd "$OUT" && for f in colima-desk_* colima-desk-*.rpm Colima-Desk-*.AppImage; do [[ -f "$f" ]] && sha256sum "$f" > "$f.sha256"; done; cat ./*.sha256 > SHA256SUMS )
+( cd "$OUT" && for f in Colima-Desk-*.deb Colima-Desk-*.rpm Colima-Desk-*.AppImage; do [[ -f "$f" ]] && sha256sum "$f" > "$f.sha256"; done; cat ./*.sha256 > SHA256SUMS )
 echo "== done: $OUT"
 ls -l "$OUT"

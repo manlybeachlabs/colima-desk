@@ -366,7 +366,7 @@ All downloads are on the [Releases page](https://github.com/manlybeachlabs/colim
 
 ### Mac
 
-1. **Download** Colima Desk for Mac from [Releases](https://github.com/manlybeachlabs/colima-desk/releases/latest) and move
+1. **Download** `Colima-Desk-<version>-macOS-Apple-silicon.dmg` from [Releases](https://github.com/manlybeachlabs/colima-desk/releases/latest) and move
    **Colima Desk** to Applications.
 2. **Open it.** If Colima is missing, the app offers to install it. Prefer to do it yourself? `brew install colima docker`.
 
@@ -377,28 +377,28 @@ Coming from Colima Desk 0.2 (the earlier Swift app)? Download 0.3 once from the 
 
 ### Linux
 
-Colima Desk 0.3.1 ships three packages for x86_64, built on Ubuntu 22.04 so they install on that release and anything newer. Download
+Colima Desk 0.3.2 ships three Linux files for x86_64, built on Ubuntu 22.04 so they install on that release and anything newer. Download
 the one for your system from [Releases](https://github.com/manlybeachlabs/colima-desk/releases/latest), check it against `SHA256SUMS`,
 and install it.
 
 **Ubuntu 22.04 or later, Debian 12 or later** (.deb):
 
 ```bash
-curl -LO https://github.com/manlybeachlabs/colima-desk/releases/download/v0.3.1/colima-desk_0.3.1_amd64.deb
-sudo apt install ./colima-desk_0.3.1_amd64.deb
+curl -LO https://github.com/manlybeachlabs/colima-desk/releases/download/v0.3.2/Colima-Desk-0.3.2-Ubuntu-Debian-x86_64.deb
+sudo apt install ./Colima-Desk-0.3.2-Ubuntu-Debian-x86_64.deb
 ```
 
 **Fedora 38 or later, and other rpm systems** (.rpm):
 
 ```bash
-curl -LO https://github.com/manlybeachlabs/colima-desk/releases/download/v0.3.1/colima-desk-0.3.1-1.x86_64.rpm
-sudo dnf install ./colima-desk-0.3.1-1.x86_64.rpm
+curl -LO https://github.com/manlybeachlabs/colima-desk/releases/download/v0.3.2/Colima-Desk-0.3.2-Fedora-x86_64.rpm
+sudo dnf install ./Colima-Desk-0.3.2-Fedora-x86_64.rpm
 ```
 
 **Any other distribution** (AppImage, no install needed):
 
 ```bash
-chmod +x Colima-Desk-0.3.1-x86_64.AppImage && ./Colima-Desk-0.3.1-x86_64.AppImage
+chmod +x Colima-Desk-0.3.2-Linux-x86_64.AppImage && ./Colima-Desk-0.3.2-Linux-x86_64.AppImage
 ```
 
 To check a download: `sha256sum -c SHA256SUMS --ignore-missing` in the folder that holds both.

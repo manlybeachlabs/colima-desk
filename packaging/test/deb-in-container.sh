@@ -4,7 +4,7 @@ set -eu
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq >/dev/null
 apt-get install -y -qq xvfb x11-utils imagemagick dbus-x11 desktop-file-utils >/dev/null 2>&1
-apt-get install -y -qq /pkgs/colima-desk_*.deb 2>&1 | tail -3
+apt-get install -y -qq /pkgs/Colima-Desk-*.deb 2>&1 | tail -3
 dpkg -s colima-desk | grep -E "^(Status|Version)"
 echo "--- files of the package"; dpkg -L colima-desk | grep -v "/$" | head -30
 desktop-file-validate /usr/share/applications/cx.castle.colima-desk.desktop && echo "desktop file valid"; command -v colima-desk && echo "Exec resolves: colima-desk is on PATH"; test -f /usr/share/icons/hicolor/256x256/apps/cx.castle.colima-desk.png && echo "icon installed"

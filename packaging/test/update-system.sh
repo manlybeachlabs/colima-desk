@@ -22,7 +22,7 @@ IMAGE="${DEB_IMAGE:-ubuntu:24.04}"; [[ "$KIND" == rpm ]] && IMAGE="${RPM_IMAGE:-
 FEEDS="$WORK/feeds"; rm -rf "$FEEDS"; mkdir -p "$FEEDS/good" "$FEEDS/wrong-signature" "$FEEDS/damaged"
 P2="$WORK/pkg/test2"
 for d in good wrong-signature damaged; do
-  cp "$P2"/colima-desk_*.deb "$P2"/colima-desk-*.rpm "$P2/linux-packages.stable.json" "$FEEDS/$d/"
+  cp "$P2"/Colima-Desk-*.deb "$P2"/Colima-Desk-*.rpm "$P2/linux-packages.stable.json" "$FEEDS/$d/"
 done
 upd_sign good "$FEEDS/good/linux-packages.stable.json" "$FEEDS/damaged/linux-packages.stable.json"
 upd_sign other "$FEEDS/wrong-signature/linux-packages.stable.json"

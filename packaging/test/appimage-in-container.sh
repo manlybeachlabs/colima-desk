@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs INSIDE a throw-away ubuntu:24.04 container: run the AppImage with extract-and-run (no FUSE; vpk's runtime has it), under Xvfb.
-# The AppImage is the file the release publishes (Colima-Desk-<version>-x86_64.AppImage, made by vpk): it must be the one that updates itself.
+# The AppImage is the file the release publishes (Colima-Desk-<version>-Linux-x86_64.AppImage, made by vpk): it must be the one that updates itself.
 set -eu
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq >/dev/null; apt-get install -y -qq xvfb x11-utils imagemagick dbus-x11 libxkbcommon-x11-0 libfontconfig1 libvulkan1 mesa-vulkan-drivers >/dev/null 2>&1
