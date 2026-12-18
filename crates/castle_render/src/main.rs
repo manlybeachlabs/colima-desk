@@ -99,6 +99,14 @@ fn parse() -> Result<Args, String> {
 }
 
 fn main() {
+    // `COLIMA_DESK_MACOS_MAJOR=14` draws the chrome of macOS 14/15 (the flat path), as the app's own switch does.
+    if let Some(major) = std::env::var("COLIMA_DESK_MACOS_MAJOR")
+        .ok()
+        .and_then(|v| v.trim().parse::<u32>().ok())
+        .filter(|v| (11..=99).contains(v))
+    {
+        castle_kit::system_look::set_macos_major(major);
+    }
     let args = match parse() {
         Ok(a) => a,
         Err(e) => {

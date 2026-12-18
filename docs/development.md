@@ -199,7 +199,8 @@ Scripts/fake/down.sh m1
 
 `castle_xrun` drives the running app by test id (`.test_id(..)` on an element) through a test driver socket: no synthetic mouse or key
 events. A scenario is a JSON file in `Scripts/ui/rs-flows/`; `castle_render` draws any page in any fake world and appearance to a PNG with
-no window. The commands are in [docs/rust-page-contract.md](rust-page-contract.md).
+no window. The commands are in [docs/rust-page-contract.md](rust-page-contract.md). `COLIMA_DESK_MACOS_MAJOR=14 castle_render ...` draws
+the flat look of macOS 14/15 on any Mac (the app's own switch, read by the tool too).
 
 ### Testing on older macOS
 
