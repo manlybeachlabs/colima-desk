@@ -5,7 +5,9 @@
 
 use crate::{animate_to, hover_fade, motion, with_focus_ring, Theme};
 use castle_tokens::{color, Spring, DISABLED_OPACITY};
-use gpui::{div, prelude::*, px, App, ElementId, Hsla, Stateful, Window};
+use gpui::{
+    black, div, point, prelude::*, px, white, App, BoxShadow, ElementId, Hsla, Stateful, Window,
+};
 
 pub const TRACK_WIDTH: f32 = 40.0;
 pub const TRACK_HEIGHT: f32 = 24.0;
@@ -28,6 +30,29 @@ fn mix(a: Hsla, b: Hsla, t: f32) -> Hsla {
         l: a.l + (b.l - a.l) * t,
         a: a.a + (b.a - a.a) * t,
     }
+}
+
+/// The knob's fill. macOS 14 and 15 draw it white in both appearances (the dim `segmentChosen` grey of dark is the design's for 26+).
+pub fn knob_fill(theme: &Theme) -> Hsla {
+    if crate::system_look::before_tahoe() {
+        white()
+    } else {
+        theme.color(&color::SEGMENT_CHOSEN)
+    }
+}
+
+/// The system's soft shadow under the knob on macOS 14 and 15 (the flat path only; none elsewhere).
+pub fn knob_shadow() -> Vec<BoxShadow> {
+    if !crate::system_look::before_tahoe() {
+        return Vec::new();
+    }
+    vec![BoxShadow {
+        color: Hsla { a: 0.22, ..black() },
+        offset: point(px(0.0), px(1.0)),
+        blur_radius: px(2.0),
+        spread_radius: px(0.0),
+        inset: false,
+    }]
 }
 
 /// What a switch is told to show besides its value.
@@ -90,7 +115,8 @@ pub fn kit_switch(
         .left(px(inset + (track_w - 2.0 * inset - knob_d) * t))
         .size(px(knob_d))
         .rounded_full()
-        .bg(theme.color(&color::SEGMENT_CHOSEN));
+        .bg(knob_fill(theme))
+        .shadow(knob_shadow());
     let root = div()
         .id(id.clone())
         .relative()

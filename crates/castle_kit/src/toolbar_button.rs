@@ -30,11 +30,29 @@ fn raised_shadow(dark: bool) -> Vec<BoxShadow> {
     }]
 }
 
+/// Sonoma and Sequoia in dark (no glass): a quiet disc. The heavy grey fill and bright rim of the opaque glass look wrong next to the flat
+/// sidebar, so the fill is the translucent `fill` and the rim the `sep` hairline, as the system's own bordered controls (light and 26+ keep
+/// their look).
+fn quiet_dark(theme: &Theme) -> bool {
+    theme.is_dark() && crate::system_look::before_tahoe()
+}
+
+/// The fill of the flat disc: the opaque glass grey, or in [`quiet_dark`] the translucent `fill`.
+pub fn flat_fill(theme: &Theme) -> Hsla {
+    if quiet_dark(theme) {
+        theme.color(&color::FILL)
+    } else {
+        theme.color(&color::GLASS_OPAQUE)
+    }
+}
+
 /// The ring of the flat disc (what draws where there is no glass). Tahoe's flat disc keeps the glass rim, a white hairline. Before macOS 26
-/// (Sonoma, Sequoia: no glass at all) the disc is the bordered control of those systems: the rim of the opaque glass, a hairline of ink
-/// (black at 18 % in light, white at 20 % in dark) that shows against the grey fill and the page.
-fn flat_rim() -> &'static castle_tokens::ColorToken {
-    if crate::system_look::before_tahoe() {
+/// (Sonoma, Sequoia: no glass at all) the disc is the bordered control of those systems: in light a hairline of ink (black at 18 %) that
+/// shows against the grey fill and the page, in dark the quiet `sep` hairline ([`quiet_dark`]).
+pub fn flat_rim(theme: &Theme) -> &'static castle_tokens::ColorToken {
+    if quiet_dark(theme) {
+        &color::SEP
+    } else if crate::system_look::before_tahoe() {
         &color::GLASS_RIM_OPAQUE
     } else {
         &color::GLASS_RIM
@@ -54,8 +72,8 @@ fn body(
     shape: gpui::Div,
     backdrop: &castle_tokens::ColorToken,
 ) -> Stateful<gpui::Div> {
-    let top = theme.color(&color::GLASS_OPAQUE);
-    let bottom = theme.color(&color::GLASS_OPAQUE);
+    let top = flat_fill(theme);
+    let bottom = flat_fill(theme);
     // The overlay: selected holds the selected fill, hover fades in and out on `snappy`.
     let overlay_id = ElementId::from((id.clone(), "overlay"));
     let overlay = div()
@@ -132,7 +150,7 @@ fn body(
                 linear_color_stop(bottom, 1.0),
             ))
             .border(px(size::HAIRLINE))
-            .border_color(theme.color(flat_rim()))
+            .border_color(theme.color(flat_rim(theme)))
             .shadow(raised_shadow(theme.is_dark()))
     };
     shape
