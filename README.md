@@ -377,38 +377,84 @@ Coming from Colima Desk 0.2 (the earlier Swift app)? Download 0.3 once from the 
 
 ### Linux
 
-Colima Desk 0.3.2 ships three Linux files for x86_64, built on Ubuntu 22.04 so they install on that release and anything newer. Download
-the one for your system from [Releases](https://github.com/manlybeachlabs/colima-desk/releases/latest), check it against `SHA256SUMS`,
-and install it.
+Three files for x86_64 are on the [Releases page](https://github.com/manlybeachlabs/colima-desk/releases/latest). Pick the one for your
+system:
 
-**Ubuntu 22.04 or later, Debian 12 or later** (.deb):
+| Your system | The file | How it updates |
+|---|---|---|
+| Ubuntu 22.04 or later, Debian 12 or later, Linux Mint, Pop!_OS | `Colima-Desk-0.3.2-Ubuntu-Debian-x86_64.deb` | by itself, through `apt` (asks for your password) |
+| Fedora 42 or later | `Colima-Desk-0.3.2-Fedora-x86_64.rpm` | by itself, through `dnf` (asks for your password) |
+| Any other distribution, or no admin rights | `Colima-Desk-0.3.2-Linux-x86_64.AppImage` | by itself, in place |
 
+There is no apt or dnf repository yet: you install the file once, and the app keeps itself up to date from then on.
+
+#### Ubuntu and Debian (.deb)
+
+Paste this into a terminal. It downloads to `/tmp`, where apt can read the file, and installs it:
+
+<!-- install-test: deb -->
 ```bash
-curl -LO https://github.com/manlybeachlabs/colima-desk/releases/download/v0.3.2/Colima-Desk-0.3.2-Ubuntu-Debian-x86_64.deb
+cd /tmp
+curl -fLO https://github.com/manlybeachlabs/colima-desk/releases/download/v0.3.2/Colima-Desk-0.3.2-Ubuntu-Debian-x86_64.deb
 sudo apt install ./Colima-Desk-0.3.2-Ubuntu-Debian-x86_64.deb
 ```
 
-**Fedora 38 or later, and other rpm systems** (.rpm):
+Downloaded it with your browser instead? `sudo apt install ~/Downloads/Colima-Desk-0.3.2-Ubuntu-Debian-x86_64.deb` works too. apt then
+ends with *N: Download is performed unsandboxed as root … couldn't be accessed by user '_apt'*: that is a note, not an error (apt's own
+helper cannot read your home folder), and the install has worked when it says *Setting up colima-desk*.
 
+To remove it: `sudo apt remove colima-desk`.
+
+#### Fedora (.rpm)
+
+<!-- install-test: rpm -->
 ```bash
-curl -LO https://github.com/manlybeachlabs/colima-desk/releases/download/v0.3.2/Colima-Desk-0.3.2-Fedora-x86_64.rpm
+cd /tmp
+curl -fLO https://github.com/manlybeachlabs/colima-desk/releases/download/v0.3.2/Colima-Desk-0.3.2-Fedora-x86_64.rpm
 sudo dnf install ./Colima-Desk-0.3.2-Fedora-x86_64.rpm
 ```
 
-**Any other distribution** (AppImage, no install needed):
+To remove it: `sudo dnf remove colima-desk`.
 
+#### Any distribution (AppImage)
+
+Keep the AppImage in a folder of your own, such as `~/Applications`: updates replace the file in place, so it must stay where you put it.
+
+<!-- install-test: appimage -->
 ```bash
-chmod +x Colima-Desk-0.3.2-Linux-x86_64.AppImage && ./Colima-Desk-0.3.2-Linux-x86_64.AppImage
+mkdir -p ~/Applications && cd ~/Applications
+curl -fLO https://github.com/manlybeachlabs/colima-desk/releases/download/v0.3.2/Colima-Desk-0.3.2-Linux-x86_64.AppImage
+chmod +x Colima-Desk-0.3.2-Linux-x86_64.AppImage
+./Colima-Desk-0.3.2-Linux-x86_64.AppImage &
 ```
 
-To check a download: `sha256sum -c SHA256SUMS --ignore-missing` in the folder that holds both.
+If it stops with *Cannot mount AppImage, please check your FUSE setup*, install FUSE 3 (`sudo apt install fuse3`, or
+`sudo dnf install fuse3`) and run it again; without admin rights, start it with `--appimage-extract-and-run` instead. The AppImage adds no
+entry to the applications menu; tools such as [Gear Lever](https://flathub.org/apps/it.mijorus.gearlever) can add one. To remove it,
+delete the file.
 
-Then open **Colima Desk** from your applications menu (or run `colima-desk`).
+#### Check a download (optional)
+
+Every release has a `SHA256SUMS` file. In the folder that holds the download:
+
+<!-- install-test: checksum -->
+```bash
+curl -fLO https://github.com/manlybeachlabs/colima-desk/releases/download/v0.3.2/SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing
+```
+
+Each file you downloaded must say `OK`.
+
+#### Then
+
+Open **Colima Desk** from your applications menu (or run `colima-desk`; the AppImage by its file).
 
 Requirements: a Wayland or X11 desktop with Vulkan graphics (Mesa's drivers are enough), `openssh-client` for remote hosts, and, for
 Colima machines, KVM (your user in the `kvm` group). The tray icon needs a desktop with a system tray (on GNOME, the AppIndicator
 extension); without one, closing the window asks before it quits. To use the system's Docker Engine directly, your user must be in the
 `docker` group; the app shows the two commands when it is not.
+
+Removing the app keeps your settings in `~/.config/colima-desk` and leaves Colima, its machines and Docker as they are.
 
 ## Updates
 

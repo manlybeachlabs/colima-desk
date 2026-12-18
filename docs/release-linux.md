@@ -88,9 +88,30 @@ End-to-end proofs on a local feed (no public network), rerunnable: `packaging/te
 (each builds `0.3.1-test.1` and `0.3.1-test.2` when they are not built yet, makes a test key, signs a feed folder, and drives the
 program's own `--update-selftest check|install`). Cases `CASE-UPDR-39` to `CASE-UPDR-41` in [test-cases-updates.md](test-cases-updates.md).
 
+## The install instructions are tested
+
+The Linux part of the README (Install > Linux) is what people paste. Each command block there carries a marker
+(`<!-- install-test: deb -->`, `rpm`, `appimage`, `checksum`), and `packaging/test/install-docs.sh` pastes those blocks, as written, into
+the shell of a normal user with `sudo` and a private home (mode 750, as on Ubuntu) on clean images: the .deb on Ubuntu 22.04 and 24.04
+and Debian 12, the .rpm on Fedora 42 and the newest Fedora, the AppImage with FUSE 3 only (no `libfuse2`) on Ubuntu 22.04, 24.04 and
+Fedora, and once without FUSE through `--appimage-extract-and-run`. Then the app must start under Xvfb, the checksum block must say OK
+and the package must remove cleanly. One throw-away container each (`docker run --rm`, label `colima-desk-release=1`).
+
+```bash
+packaging/test/install-docs.sh                                  # the published release the README names
+packaging/test/install-docs.sh --local dist/linux               # the same commands on files not published yet
+packaging/test/install-docs.sh --site ../colima-desk-site/index.html   # and the website shows the same commands
+```
+
+Run it before a release (with `--local`) and after it is published; when the version in the README changes, the website's
+`data-v` spans and the release notes change with it.
+
 ## Known limits
 
-- The AppImage does not bundle the system libraries (GPUI loads libxkbcommon, Wayland, X11 and Vulkan from the host).
+- The AppImage does not bundle the system libraries (GPUI loads libxkbcommon, Wayland, X11 and Vulkan from the host): every desktop has
+  them, a bare server or container does not. Its runtime needs FUSE 3 (`fusermount3`, package `fuse3`), not `libfuse2`.
+- The .deb recommends `docker.io | docker-ce | podman`, so on a computer without Docker `apt install` also installs Ubuntu's Docker
+  Engine and starts its service (about 50 to 100 more packages); the .rpm does not.
 - Every window sets its X11 `WM_CLASS` and Wayland `app_id` to `cx.castle.colima-desk` (`desk_ui::APP_ID`, used by
   `desk_ui::main_window_options` and the menu-bar panel) so the desktop matches the window to its menu entry, icon and name.
   `packaging/test/check-app-id.sh` (run first by `Scripts/package-linux.sh`) fails when the id in code, the desktop file's
