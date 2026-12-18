@@ -6,6 +6,8 @@
 #   packaging/test/mac-vm.sh open <vm> <app>            open the app (a name like "Colima Desk" or a path in the VM) in the VM user's GUI session
 #   packaging/test/mac-vm.sh shot <vm> <out.png>        a picture of the VM screen (screencapture inside the VM)
 #   packaging/test/mac-vm.sh run <vm> -- <cmd...>       run a command in the VM as its user (admin)
+#   packaging/test/mac-vm.sh click <vm> <x> <y>         click at a point of the VM screen (the pixels of a shot picture)
+#   packaging/test/mac-vm.sh key <vm> <keycode> [cmd]   press a key (virtual key code; "cmd" holds Command), e.g. key sonoma 43 cmd = Cmd+,
 #   packaging/test/mac-vm.sh stop <vm>                  stop the VM (the image stays)
 # <vm> is "sonoma" (macOS 14) or "sequoia" (macOS 15), or the name of any VM that Tart already has. The VM is a clone named colima-desk-<vm>
 # of ghcr.io/cirruslabs/macos-<vm>-base:latest (user admin, password admin, ssh on, logs in to a desktop session by itself).
@@ -16,7 +18,7 @@
 set -euo pipefail
 TART="${TART:-tart}"
 die() { echo "mac-vm: $*" >&2; exit 1; }
-usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 command -v "$TART" >/dev/null 2>&1 || die "tart is not installed ($TART)"
 
 state_dir() { echo "${TART_HOME:-$HOME/.tart}/mac-vm"; }
@@ -66,8 +68,17 @@ cmd_push() {
   [[ -d "$app" && "$app" == *.app ]] || die "push <vm> <path.app>: $app is not an .app folder"
   app="${app%/}"
   in_vm "$name" sh -c 'mkdir -p "$HOME/Applications" && rm -rf "$HOME/Applications/$0"' "$(basename "$app")"
-  # tar keeps the symlinks, the mode bits and the extended attributes of the signature
-  COPYFILE_DISABLE=1 tar -C "$(dirname "$app")" -cf - "$(basename "$app")" | "$TART" exec -i "$name" sh -c 'tar -xf - -C "$HOME/Applications"'
+  # tar keeps the symlinks, the mode bits and the extended attributes of the signature. One long stream makes the guest agent drop
+  # the connection, so the archive goes over in 4 MB pieces.
+  local tmp piece; tmp="$(mktemp -d)"
+  COPYFILE_DISABLE=1 tar -C "$(dirname "$app")" -czf "$tmp/app.tgz" "$(basename "$app")"
+  split -b 4m "$tmp/app.tgz" "$tmp/piece."
+  in_vm "$name" sh -c ': > /tmp/mac-vm-app.tgz'
+  for piece in "$tmp"/piece.*; do
+    "$TART" exec -i "$name" sh -c 'cat >> /tmp/mac-vm-app.tgz' <"$piece" || { rm -r "$tmp"; die "copy to $name failed"; }
+  done
+  rm -r "$tmp"
+  in_vm "$name" sh -c 'tar -xzf /tmp/mac-vm-app.tgz -C "$HOME/Applications" && rm /tmp/mac-vm-app.tgz'
   echo "mac-vm: $(basename "$app") is in ~/Applications of $name"
 }
 
@@ -92,6 +103,56 @@ cmd_shot() {
   echo "mac-vm: $out"
 }
 
+# The input helper: a few lines of Swift compiled in the VM, with the Accessibility and PostEvent rights written into the VM user's
+# TCC database (the images have SIP off; the VM is ours to change). Installed the first time click or key is used.
+vmin_setup() {
+  local name="$1"
+  if in_vm "$name" sh -c 'test -x "$HOME/.mac-vm/vmin"' 2>/dev/null; then return 0; fi
+  "$TART" exec -i "$name" sh -c 'mkdir -p "$HOME/.mac-vm" && cat > "$HOME/.mac-vm/vmin.swift"' <<'SWIFT'
+import Foundation
+import CoreGraphics
+let a = CommandLine.arguments
+func post(_ e: CGEvent?) { e?.post(tap: .cghidEventTap); usleep(60000) }
+switch a.count > 1 ? a[1] : "" {
+case "click":
+  let p = CGPoint(x: Double(a[2])!, y: Double(a[3])!)
+  post(CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: p, mouseButton: .left))
+  usleep(400000)  // let the app see the pointer over the control before the press
+  post(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: p, mouseButton: .left))
+  post(CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: p, mouseButton: .left))
+case "key":
+  let c = CGKeyCode(UInt16(a[2])!)
+  for down in [true, false] {
+    let e = CGEvent(keyboardEventSource: nil, virtualKey: c, keyDown: down)
+    if a.count > 3 { e?.flags = .maskCommand }
+    post(e)
+  }
+default: exit(2)
+}
+SWIFT
+  in_vm "$name" sh -c '
+    d="$HOME/.mac-vm"; swiftc -O "$d/vmin.swift" -o "$d/vmin" || exit 1
+    db="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
+    for s in kTCCServiceAccessibility kTCCServicePostEvent; do
+      sqlite3 "$db" "insert or replace into access (service,client,client_type,auth_value,auth_reason,auth_version,flags) values (\"$s\",\"$d/vmin\",1,2,4,1,0)"
+    done
+    killall tccd 2>/dev/null; sleep 1; true' || die "could not set up the input helper in $name"
+}
+
+cmd_click() {
+  local name; name="$(vm_name "${1:-}")"
+  [[ -n "${2:-}" && -n "${3:-}" ]] || die "click <vm> <x> <y>"
+  vmin_setup "$name"
+  in_vm "$name" sh -c '"$HOME/.mac-vm/vmin" click "$0" "$1"' "$2" "$3"
+}
+
+cmd_key() {
+  local name; name="$(vm_name "${1:-}")"
+  [[ -n "${2:-}" ]] || die "key <vm> <keycode> [cmd]"
+  vmin_setup "$name"
+  in_vm "$name" sh -c '"$HOME/.mac-vm/vmin" key "$@"' sh "${@:2}"
+}
+
 cmd_run() {
   local name; name="$(vm_name "${1:-}")"; shift || true
   [[ "${1:-}" == "--" ]] && shift
@@ -113,6 +174,8 @@ case "$sub" in
   push) cmd_push "$@" ;;
   open) cmd_open "$@" ;;
   shot) cmd_shot "$@" ;;
+  click) cmd_click "$@" ;;
+  key) cmd_key "$@" ;;
   run) cmd_run "$@" ;;
   stop) cmd_stop "$@" ;;
   *) usage ;;

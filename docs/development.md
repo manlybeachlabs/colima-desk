@@ -212,9 +212,12 @@ packaging/test/mac-vm.sh push sonoma "dist/mac/Colima Desk.app"      # to ~/Appl
 packaging/test/mac-vm.sh open sonoma "Colima Desk"                   # in the VM user's desktop session
 packaging/test/mac-vm.sh shot sonoma /tmp/sonoma.png                 # the VM screen; nothing shows on your Mac
 packaging/test/mac-vm.sh run sonoma -- sh -c 'ls ~/Library/Logs/DiagnosticReports'   # crash reports; any command
+packaging/test/mac-vm.sh click sonoma 645 423    # click a point of the shot picture; key sonoma 43 cmd presses Cmd+, (key codes)
 packaging/test/mac-vm.sh stop sonoma             # the image stays for the next time
 ```
 
+The first `click` or `key` compiles a small input helper in the VM and gives it the Accessibility right (the images have SIP off). On 15 the
+first `shot` may show a "tart-guest-agent wants to record the screen" box: `click` Allow once. Mounting a .dmg is not done on the host; copy the .app.
 An app whose `LSMinimumSystemVersion` is above the VM's macOS is refused by the system; the picture shows the dialog.
 
 `Scripts/real` makes a private real environment in `/tmp/dk-real-<id>`, with its own `COLIMA_HOME`, `LIMA_HOME`, `DOCKER_CONFIG`,
