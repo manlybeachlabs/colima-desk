@@ -206,7 +206,7 @@ mod tests {
     /// macOS 26 and later (and a system that is not a Mac, or not said) keep the lights where they were; 14 and 15 move them in to 13 pt
     /// and the toggle after them by the same distance.
     #[test]
-    fn the_traffic_lights_move_in_only_before_macos_26() {
+    fn case_shell_121_the_traffic_lights_move_in_only_before_macos_26() {
         for major in [None, Some(26), Some(27)] {
             assert_eq!(traffic_lights_on(major), (20.0, 19.0), "{major:?}");
             assert_eq!(traffic_lights_shift(major), 0.0, "{major:?}");
