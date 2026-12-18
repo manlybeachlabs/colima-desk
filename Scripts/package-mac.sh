@@ -13,7 +13,7 @@
 #                                                   # (--test-id means the same); without it a version with a "-" part is refused there
 #   Scripts/package-mac.sh --velopack               # after the .app, run Velopack's `vpk pack` (osx) on it: the app gets Contents/MacOS/UpdateMac
 #                                                   # and sq.version (it can then update itself), and <out>/velopack holds the disk image
-#                                                   # Colima-Desk-<version>.dmg (made from that app), the full .nupkg, releases.<channel>.json (the
+#                                                   # Colima-Desk-<version>-macOS-Apple-silicon.dmg (made from that app), the full .nupkg, releases.<channel>.json (the
 #                                                   # feed), assets.<channel>.json, RELEASES-<channel>, the Portable zip and the Setup .pkg.
 #       --channel NAME           the Velopack channel (default osx-stable; osx-beta): the feed file is releases.NAME.json
 #       --previous DIR           a folder of an older --velopack output (its full .nupkg and feed): vpk makes delta packages against it
@@ -197,7 +197,7 @@ VAPP="$WORK/stage/Colima Desk.app"
 [[ -x "$VAPP/Contents/MacOS/UpdateMac" && -f "$VAPP/Contents/MacOS/sq.version" ]] || die "the app from vpk has no UpdateMac or sq.version"
 codesign --verify --deep --strict "$VAPP" || die "the signature of the app from vpk does not verify"
 ln -s /Applications "$WORK/stage/Applications"
-DMG="$VOUT/Colima-Desk-$VERSION.dmg"
+DMG="$VOUT/Colima-Desk-$VERSION-macOS-Apple-silicon.dmg"
 # No Finder window layout: it would need a Finder permission prompt, which nobody can answer in a headless run.
 hdiutil create -volname "Colima Desk" -srcfolder "$WORK/stage" -fs HFS+ -format UDZO -imagekey zlib-level=9 -ov "$DMG" 2> >(grep -v "is deprecated" >&2) >/dev/null \
   || die "hdiutil could not make the disk image"

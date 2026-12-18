@@ -5,7 +5,7 @@
 # another key and a package changed by one byte are refused, and test.1 keeps running.
 #   packaging/test/update-appimage.sh [WORKDIR]      default tmp/update-appimage (everything is written there: the app's packages go to its private
 #                                                     $XDG_CACHE_HOME/colima-desk/velopack/packages, never to /var/tmp/velopack)
-# The AppImage under test is the file the release publishes, Colima-Desk-<version>-x86_64.AppImage (made by vpk, Scripts/package-linux.sh).
+# The AppImage under test is the file the release publishes, Colima-Desk-<version>-Linux-x86_64.AppImage (made by vpk, Scripts/package-linux.sh).
 # Needs: vpk (dotnet tool, the version of the velopack crate: 1.3.39-g8d2844f; DOTNET_ROOT/PATH as in docs/release-linux.md),
 # cargo-deb, cargo-generate-rpm, Xvfb, dbus-launch. Takes about 10 minutes the first time (two release builds).
 # Prints "APPIMAGE UPDATE OK" and exits 0 when every check passed. Stops only the processes it started.
@@ -21,8 +21,8 @@ LOG="$WORK/update-appimage.log"; exec > >(tee "$LOG") 2>&1
 
 V1="$WORK/pkg/test1/velopack"; V2="$WORK/pkg/test2/velopack"
 ls "$V1" "$V2"
-# the published file: Colima-Desk-<version>-x86_64.AppImage next to the velopack/ folder (not an AppImage inside velopack/)
-PUBLISHED="$WORK/pkg/test1/Colima-Desk-0.3.1-test.1-x86_64.AppImage"
+# the published file: Colima-Desk-<version>-Linux-x86_64.AppImage next to the velopack/ folder (not an AppImage inside velopack/)
+PUBLISHED="$WORK/pkg/test1/Colima-Desk-0.3.1-test.1-Linux-x86_64.AppImage"
 [[ -f "$PUBLISHED" ]] || upd_die "the build made no $PUBLISHED"
 [[ -z "$(ls "$V1"/*.AppImage 2>/dev/null)" ]] || upd_die "an AppImage is left inside $V1: the published one is $PUBLISHED"
 

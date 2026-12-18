@@ -345,7 +345,7 @@ Feature: Updates
     And if no safe folder exists for an AppImage the start hook does nothing at all (it never falls back to Velopack's shared folder)
 
   Scenario: updates-S34 Where the AppImage that is published comes from
-    Then the AppImage a release publishes, Colima-Desk-<version>-x86_64.AppImage, is the one `vpk pack` makes (it carries
+    Then the AppImage a release publishes, Colima-Desk-<version>-Linux-x86_64.AppImage, is the one `vpk pack` makes (it carries
       usr/bin/UpdateNix and usr/bin/sq.version, so it updates itself); there is no second AppImage made by appimagetool, which could not
       update itself, and Scripts/package-linux.sh stops when vpk is missing
     And its Velopack feed and packages are in <out>/velopack (releases.linux-<channel>.json, the full .nupkg), the AppImage is beside the
@@ -379,7 +379,7 @@ Feature: Updates
 | channel | `osx-stable` (`--channel`; `osx-beta` for the beta): each system has its own Velopack channel, so the Mac and the AppImage feeds can sit in one GitHub release. The files carry it: `<id>-<version>-osx-stable-full.nupkg`, `releases.osx-stable.json`, `assets.osx-stable.json`, `RELEASES-osx-stable`, `<id>-osx-stable-Portable.zip` |
 | the app | the same `Info.plist`, bundle id, icon and minimum macOS (14.0) as the plain `.app`; vpk adds `Contents/MacOS/UpdateMac` and `sq.version` (in `Contents/MacOS` and `Contents/Resources`) |
 | signing | ad hoc by default; `--sign-identity` (Developer ID Application), `--install-identity` (for the Setup `.pkg`), `--notary-profile` and `--keychain` go to vpk. vpk signs the app and `UpdateMac` with the same identity, the hardened runtime and no entitlements (`packaging/mac/ColimaDesk.entitlements` is empty; vpk's default would add JIT and library validation off) |
-| outputs | in `<out>/velopack`: the disk image `Colima-Desk-<version>.dmg` (made from the app inside the Portable zip, with an Applications shortcut), the full `.nupkg`, the delta `.nupkg` when `--previous <older velopack folder>` is given, the feed, `assets.<channel>.json`, the Portable zip (the Sparkle hand-over enclosure, updates-S14) and the Setup `.pkg` (`--no-pkg` skips it) |
+| outputs | in `<out>/velopack`: the disk image `Colima-Desk-<version>-macOS-Apple-silicon.dmg` (made from the app inside the Portable zip, with an Applications shortcut), the full `.nupkg`, the delta `.nupkg` when `--previous <older velopack folder>` is given, the feed, `assets.<channel>.json`, the Portable zip (the Sparkle hand-over enclosure, updates-S14) and the Setup `.pkg` (`--no-pkg` skips it) |
 | the feed | `releases.<channel>.json` lists every package in the folder with `FileName`, `SHA1`, `SHA256` and `Size`; the release job signs its bytes with the update key (updates-S12) and uploads it with the packages |
 | not done by the script | signing, notarizing and stapling the disk image (the release script does that), signing the feed, uploading |
 

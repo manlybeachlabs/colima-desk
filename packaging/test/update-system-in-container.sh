@@ -9,14 +9,14 @@ field() { python3 -c 'import json,sys; d=json.loads(sys.stdin.read().strip().spl
 if [[ "$KIND" == deb ]]; then
   apt-get update -qq >/dev/null
   apt-get install -y -qq python3 xvfb x11-utils imagemagick dbus-x11 >/dev/null 2>&1
-  apt-get install -y -qq /pkg1/colima-desk_*.deb 2>&1 | tail -3
+  apt-get install -y -qq /pkg1/Colima-Desk-*.deb 2>&1 | tail -3
   installed_version() { dpkg-query -W -f='${Version}' colima-desk; }
   WANT_V1='0.3.1~test.1'; WANT_V2='0.3.1~test.2'
 else
   # --skip-unavailable: a name a release does not have is skipped (the picture tools are optional); python3, Xvfb and dbus-launch are not
   dnf install -y -q --skip-unavailable python3 xorg-x11-server-Xvfb dbus-x11 xorg-x11-utils ImageMagick 2>&1 | tail -3
   command -v python3 Xvfb dbus-launch >/dev/null || { echo "FAIL: the test tools did not install"; exit 1; }
-  dnf install -y -q /pkg1/colima-desk-*.rpm 2>&1 | tail -3
+  dnf install -y -q /pkg1/Colima-Desk-*.rpm 2>&1 | tail -3
   installed_version() { rpm -q --qf '%{VERSION}-%{RELEASE}' colima-desk; }
   WANT_V1='0.3.1-0.test.1'; WANT_V2='0.3.1-0.test.2'
 fi

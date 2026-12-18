@@ -55,8 +55,8 @@ P1="$WORK/out1/velopack"; P2="$WORK/out2/velopack"
 
 # --- 2. the outputs and the feed ---------------------------------------------------------------------------------------------------------------
 echo "== outputs"
-for f in "Colima-Desk-$V1.dmg" "$ID-$V1-osx-stable-full.nupkg" "releases.osx-stable.json" "$ID-osx-stable-Portable.zip"; do check "$P1/$f exists" test -s "$P1/$f"; done
-for f in "Colima-Desk-$V2.dmg" "$ID-$V2-osx-stable-full.nupkg" "$ID-$V2-osx-stable-delta.nupkg" "releases.osx-stable.json" "$ID-osx-stable-Portable.zip"; do check "$P2/$f exists" test -s "$P2/$f"; done
+for f in "Colima-Desk-$V1-macOS-Apple-silicon.dmg" "$ID-$V1-osx-stable-full.nupkg" "releases.osx-stable.json" "$ID-osx-stable-Portable.zip"; do check "$P1/$f exists" test -s "$P1/$f"; done
+for f in "Colima-Desk-$V2-macOS-Apple-silicon.dmg" "$ID-$V2-osx-stable-full.nupkg" "$ID-$V2-osx-stable-delta.nupkg" "releases.osx-stable.json" "$ID-osx-stable-Portable.zip"; do check "$P2/$f exists" test -s "$P2/$f"; done
 check "assets.osx-stable.json exists" test -s "$P2/assets.osx-stable.json"
 FEED_CHECK="$(python3 -I - "$P2" "$ID" "$V1" "$V2" <<'PY'
 import hashlib, json, os, sys
@@ -126,7 +126,7 @@ ENT="$(codesign -d --entitlements - "$APP" 2>&1 | grep -c 'com.apple.security' |
 # --- 4. the disk image holds that app -----------------------------------------------------------------------------------------------------------
 echo "== the disk image ($V2)"
 MNT="$WORK/mnt"; mkdir -p "$MNT"
-if hdiutil attach "$P2/Colima-Desk-$V2.dmg" -readonly -nobrowse -noverify -mountpoint "$MNT" >/dev/null 2>&1; then
+if hdiutil attach "$P2/Colima-Desk-$V2-macOS-Apple-silicon.dmg" -readonly -nobrowse -noverify -mountpoint "$MNT" >/dev/null 2>&1; then
   DAPP="$MNT/Colima Desk.app"
   check "the dmg holds Colima Desk.app and an Applications link" test -d "$DAPP" -a -L "$MNT/Applications"
   check "the dmg's app has UpdateMac" test -x "$DAPP/Contents/MacOS/UpdateMac"

@@ -265,9 +265,9 @@ container and install-tests the files in containers (there is no GitHub Actions,
 | App id (desktop file, icon, AppStream, window class) | `cx.castle.colima-desk` |
 | Command | `colima-desk` (the binary `colima_desk` is installed under this name) |
 | Version | one `VERSION` file; the tag is `v<VERSION>`; a pre-release is `0.3.0-beta.1` |
-| `.deb` | `colima-desk_<version>_amd64.deb` (`-` in a pre-release becomes `~`) |
-| `.rpm` | `colima-desk-<version>-<release>.x86_64.rpm` (release `1`; `0.<pre-release>` for a pre-release) |
-| AppImage | `Colima-Desk-<version>-x86_64.AppImage` |
+| `.deb` | `Colima-Desk-<version>-Ubuntu-Debian-x86_64.deb` (the package's own version inside is the version with `-` of a pre-release as `~`) |
+| `.rpm` | `Colima-Desk-<version>-Fedora-x86_64.rpm` (the package's own version-release inside is `<version>-1`; release `0.<pre-release>` for a pre-release) |
+| AppImage | `Colima-Desk-<version>-Linux-x86_64.AppImage` |
 | Checksums | one `<file>.sha256` per package and a `SHA256SUMS` file |
 
 ```gherkin

@@ -6,10 +6,15 @@ Spec: [spec-linux-platform.md](spec-linux-platform.md) (`linux-S60` to `linux-S7
 
 | file (in `dist/linux/`) | how it is built | how it updates |
 |---|---|---|
-| `colima-desk_<version>_amd64.deb` | `cargo-deb`, metadata in `packaging/pkg/Cargo.toml` | itself, through a signed package list and `pkexec apt-get` (a package repository comes later) |
-| `colima-desk-<version>-<release>.x86_64.rpm` | `cargo-generate-rpm`, same metadata file | itself, through a signed package list and `pkexec dnf` |
-| `Colima-Desk-<version>-x86_64.AppImage` | Velopack's `vpk pack` over the same stage folder (it adds `UpdateNix` and `sq.version`; its feed and packages are in `velopack/`) | itself, through Velopack |
+| `Colima-Desk-<version>-Ubuntu-Debian-x86_64.deb` | `cargo-deb`, metadata in `packaging/pkg/Cargo.toml` | itself, through a signed package list and `pkexec apt-get` (a package repository comes later) |
+| `Colima-Desk-<version>-Fedora-x86_64.rpm` | `cargo-generate-rpm`, same metadata file | itself, through a signed package list and `pkexec dnf` |
+| `Colima-Desk-<version>-Linux-x86_64.AppImage` | Velopack's `vpk pack` over the same stage folder (it adds `UpdateNix` and `sq.version`; its feed and packages are in `velopack/`) | itself, through Velopack |
 | `<file>.sha256`, `SHA256SUMS` | `sha256sum` | |
+
+The file names say the system (from 0.3.2; the Mac disk image is `Colima-Desk-<version>-macOS-Apple-silicon.dmg`). The names of the files the updaters
+find by name do not change: Velopack's `*.nupkg` and `releases.*.json(.sig)`, `linux-packages.<channel>.json(.sig)` and `SHA256SUMS`. The `.deb` and `.rpm`
+names inside `linux-packages.<channel>.json` are the new file names (the list is generated from them); an installed 0.3.0 or 0.3.1 downloads the
+file the list names (it only requires a plain file name ending `.deb` or `.rpm`).
 
 One stage folder (`usr/bin/colima-desk`, the desktop file, the icons at 16 to 512 pixels, the AppStream metainfo, the licence) feeds all
 three, so they cannot differ. The app id is `cx.castle.colima-desk` in the desktop file, the icons, the metainfo and the window class.
