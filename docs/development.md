@@ -201,7 +201,24 @@ Scripts/fake/down.sh m1
 events. A scenario is a JSON file in `Scripts/ui/rs-flows/`; `castle_render` draws any page in any fake world and appearance to a PNG with
 no window. The commands are in [docs/rust-page-contract.md](rust-page-contract.md).
 
-### On a real Colima
+### Testing on older macOS
+
+`packaging/test/mac-vm.sh` runs macOS 14 (Sonoma) and 15 (Sequoia) in headless [Tart](https://tart.run) VMs on an Apple silicon Mac.
+Set `TART_HOME` to a big drive first: each image is about 25 GB (`export TART_HOME=/Volumes/<drive>/tart`). Run one VM at a time.
+
+```bash
+packaging/test/mac-vm.sh start sonoma            # sequoia for 15; the first start clones ghcr.io/cirruslabs/macos-<name>-base
+packaging/test/mac-vm.sh push sonoma "dist/mac/Colima Desk.app"      # to ~/Applications of the VM user (admin/admin)
+packaging/test/mac-vm.sh open sonoma "Colima Desk"                   # in the VM user's desktop session
+packaging/test/mac-vm.sh shot sonoma /tmp/sonoma.png                 # the VM screen; nothing shows on your Mac
+packaging/test/mac-vm.sh run sonoma -- sh -c 'ls ~/Library/Logs/DiagnosticReports'   # crash reports; any command
+packaging/test/mac-vm.sh click sonoma 645 423    # click a point of the shot picture; key sonoma 43 cmd presses Cmd+, (key codes)
+packaging/test/mac-vm.sh stop sonoma             # the image stays for the next time
+```
+
+The first `click` or `key` compiles a small input helper in the VM and gives it the Accessibility right (the images have SIP off). On 15 the
+first `shot` may show a "tart-guest-agent wants to record the screen" box: `click` Allow once. Mounting a .dmg is not done on the host; copy the .app.
+An app whose `LSMinimumSystemVersion` is above the VM's macOS is refused by the system; the picture shows the dialog.
 
 `Scripts/real` makes a private real environment in `/tmp/dk-real-<id>`, with its own `COLIMA_HOME`, `LIMA_HOME`, `DOCKER_CONFIG`,
 `KUBECONFIG`, `HOME` and one profile `cdesk-m4r-<id>`. It refuses the profile `default`, a profile that already exists and your own
