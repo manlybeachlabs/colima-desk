@@ -265,6 +265,23 @@ fn segmented(
         // other sizes, the quiet track.
         .when_some(glass, |d, glass| d.child(glass))
         .when(!glassy, |d| d.bg(theme.color(&color::LIST_SELECTED)))
+        // Before macOS 26 the toolbar's tabs are the older system's bordered segmented control: the same track with a hairline of ink
+        // around it (a drawn layer over the track, so the layout does not move by half a point).
+        .when(
+            !glassy && regular && crate::system_look::before_tahoe(),
+            |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full()
+                        .rounded_full()
+                        .border(px(size::HAIRLINE))
+                        .border_color(theme.color(&color::GLASS_RIM_OPAQUE)),
+                )
+            },
+        )
         .child(lane);
     if disabled {
         track = track.opacity(DISABLED_OPACITY);

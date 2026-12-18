@@ -66,7 +66,28 @@ pub fn fixed_window_options(bounds: Bounds<Pixels>, title: &str) -> WindowOption
 
 /// Where the Mac's traffic lights stand in the 52 pt band that the sidebar and the toolbar share (the Swift window's unified toolbar): the
 /// first button's left edge, and the margin above and below the buttons (GPUI centres them in a bar of `2 * margin + button height`).
+/// This is macOS 26's: Tahoe's larger window corner pushes the lights in to 20 pt.
 pub const TRAFFIC_LIGHTS: (f32, f32) = (20.0, 19.0);
+
+/// The first traffic light's left edge on macOS 14 and 15: the window corner is 10 pt there, and the lights of a unified toolbar start 13 pt
+/// from the edge (Apple documents no number; this is where those systems put them, and it is what the Swift 0.2 window had on them). The band
+/// is the same 52 pt, so the margin above and below does not change.
+pub const TRAFFIC_LIGHTS_LEFT_BEFORE_26: f32 = 13.0;
+
+/// The traffic lights' position for a window of macOS `major` (`None`: not a Mac or not said, which is Tahoe's).
+pub fn traffic_lights_on(major: Option<u32>) -> (f32, f32) {
+    match major {
+        Some(m) if m < castle_kit::system_look::TAHOE => {
+            (TRAFFIC_LIGHTS_LEFT_BEFORE_26, TRAFFIC_LIGHTS.1)
+        }
+        _ => TRAFFIC_LIGHTS,
+    }
+}
+
+/// How far the lights moved in from Tahoe's place: what the round toggle that follows them moves by too (the gap between them stays).
+pub fn traffic_lights_shift(major: Option<u32>) -> f32 {
+    TRAFFIC_LIGHTS.0 - traffic_lights_on(major).0
+}
 
 /// The title bar. Linux and Windows keep the system's, with the title in it. The Mac draws no title bar of its own: the content runs up
 /// under a transparent one, the sidebar's and toolbar's band (52 pt) holds the three traffic-light buttons at the left, and the title
@@ -76,7 +97,10 @@ fn titlebar(title: &str) -> TitlebarOptions {
     TitlebarOptions {
         title: Some(title.to_string().into()),
         appears_transparent: mac,
-        traffic_light_position: mac.then(|| point(px(TRAFFIC_LIGHTS.0), px(TRAFFIC_LIGHTS.1))),
+        traffic_light_position: mac.then(|| {
+            let (x, y) = traffic_lights_on(castle_kit::system_look::macos_major());
+            point(px(x), px(y))
+        }),
     }
 }
 
@@ -177,5 +201,19 @@ mod tests {
             .any(|l| l == format!("StartupWMClass={APP_ID}")));
         assert!(desktop.lines().any(|l| l == format!("Icon={APP_ID}")));
         assert!(desktop.lines().any(|l| l == format!("Name={APP_NAME}")));
+    }
+
+    /// macOS 26 and later (and a system that is not a Mac, or not said) keep the lights where they were; 14 and 15 move them in to 13 pt
+    /// and the toggle after them by the same distance.
+    #[test]
+    fn the_traffic_lights_move_in_only_before_macos_26() {
+        for major in [None, Some(26), Some(27)] {
+            assert_eq!(traffic_lights_on(major), (20.0, 19.0), "{major:?}");
+            assert_eq!(traffic_lights_shift(major), 0.0, "{major:?}");
+        }
+        for major in [14, 15] {
+            assert_eq!(traffic_lights_on(Some(major)), (13.0, 19.0));
+            assert_eq!(traffic_lights_shift(Some(major)), 7.0);
+        }
     }
 }

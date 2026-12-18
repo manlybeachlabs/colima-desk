@@ -14,3 +14,16 @@ pub mod mac;
 pub mod secrets;
 pub mod symbols;
 pub mod tray;
+
+/// The major version of macOS the app draws for (14, 15, 26 ...), read once; `None` off the Mac. `COLIMA_DESK_MACOS_MAJOR=<n>` asks for
+/// the look of another one (see [`mac::version`]).
+pub fn macos_major() -> Option<u32> {
+    #[cfg(target_os = "macos")]
+    {
+        Some(mac::macos_major())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        None
+    }
+}

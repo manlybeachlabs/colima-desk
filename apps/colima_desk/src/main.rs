@@ -40,6 +40,7 @@ fn main() {
 #[cfg(feature = "pictures")]
 fn shoot(args: &args::Args, file: &std::path::Path) {
     colima_desk::symbols::install();
+    colima_desk::system_look::install();
     let panel = std::env::var_os("COLIMA_DESK_SHOOT_PANEL").is_some();
     let spec = castle_render::Spec {
         page: args.page,
