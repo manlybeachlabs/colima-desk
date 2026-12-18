@@ -23,7 +23,10 @@ Colima Desk shows the containers, images, volumes, networks, pods and services o
 start, stop, inspect and remove them, read their logs and open a terminal in them."""
 # $auto reads the binary's linked libraries; the three after it are loaded at run time (dlopen), which ldd cannot see.
 depends = "$auto, libwayland-client0, libvulkan1, libwayland-egl1"
-recommends = "docker.io | docker-ce | podman, openssh-client, mesa-vulkan-drivers"
+# Docker is only suggested: apt installs Recommends by default, and docker.io would bring Ubuntu's Docker Engine and its service (50 to 100
+# packages) onto a computer that may use Colima, Docker's own docker-ce, or a remote host. Install Colima adds the Docker command itself.
+recommends = "openssh-client, mesa-vulkan-drivers"
+suggests = "docker.io | docker-ce | podman"
 assets = [
   ["root/usr/bin/colima-desk", "usr/bin/", "755"],
   ["root/usr/share/applications/cx.castle.colima-desk.desktop", "usr/share/applications/", "644"],

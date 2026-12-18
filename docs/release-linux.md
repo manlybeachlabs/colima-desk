@@ -110,8 +110,9 @@ Run it before a release (with `--local`) and after it is published; when the ver
 
 - The AppImage does not bundle the system libraries (GPUI loads libxkbcommon, Wayland, X11 and Vulkan from the host): every desktop has
   them, a bare server or container does not. Its runtime needs FUSE 3 (`fusermount3`, package `fuse3`), not `libfuse2`.
-- The .deb recommends `docker.io | docker-ce | podman`, so on a computer without Docker `apt install` also installs Ubuntu's Docker
-  Engine and starts its service (about 50 to 100 more packages); the .rpm does not.
+- Neither package pulls in a Docker Engine: the .deb only suggests `docker.io | docker-ce | podman` (apt does not install suggestions),
+  and Install Colima adds the Docker command line when it is missing. Until 0.3.2 the .deb recommended them, so `apt install` also
+  installed Ubuntu's Docker Engine and its service on a computer without Docker.
 - Every window sets its X11 `WM_CLASS` and Wayland `app_id` to `cx.castle.colima-desk` (`desk_ui::APP_ID`, used by
   `desk_ui::main_window_options` and the menu-bar panel) so the desktop matches the window to its menu entry, icon and name.
   `packaging/test/check-app-id.sh` (run first by `Scripts/package-linux.sh`) fails when the id in code, the desktop file's

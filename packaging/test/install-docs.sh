@@ -58,7 +58,7 @@ case "$KIND" in
   deb|rpm)
     check "the $KIND commands run without an error" run_block "$KIND"
     grep -h "newly installed" /tmp/$KIND.out | sed 's/^/      apt: /'
-    grep -q "docker.io" /tmp/$KIND.out && echo "NOTE: apt also installed docker.io (the package recommends it)"
+    check "no Docker Engine is pulled in (docker.io, containerd, moby-engine)" bash -c "! grep -qE 'Setting up (docker\.io|containerd)|Installing *: *(moby-engine|containerd)' /tmp/$KIND.out"
     check "colima-desk is on PATH" test -x /usr/bin/colima-desk
     check "the menu entry is installed" test -f /usr/share/applications/cx.castle.colima-desk.desktop
     check "the checksum commands say OK (in /tmp, next to the download)" bash -c "cd /tmp && runuser -u tester -- bash -e /blocks/checksum.sh"
