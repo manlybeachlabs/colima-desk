@@ -1,6 +1,6 @@
 // Colima Desk's own: written for the v0.3 Rust app (MIT).
 //! Start at login on the Mac (settings-S70 to S72): the app's own login item through `SMAppService.mainAppService` (macOS 13 and
-//! later; the app needs macOS 26), as the Swift app's `LaunchAtLogin`. `SMAppService` is not in the `objc2` crates this build has, so its
+//! later; the app needs macOS 14), as the Swift app's `LaunchAtLogin`. `SMAppService` is not in the `objc2` crates this build has, so its
 //! three calls go through `msg_send!` on the class looked up by name; the ServiceManagement framework is linked below. A program that
 //! does not run from an `.app` bundle (a development build) says so instead of registering a bare binary.
 
