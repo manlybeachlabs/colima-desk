@@ -15,10 +15,13 @@ fn class() -> Option<&'static AnyClass> {
     AnyClass::get(c"NSGlassEffectView")
 }
 
-/// The system glass exists (macOS 26 or later) and the person has not asked for less transparency, which the Swift app answers with
+/// The system glass exists (macOS 26 or later: the class is looked up by name, so 14 and 15 have none and draw flat controls) and the person has not asked for less transparency, which the Swift app answers with
 /// its flat palette fill too (`p.glassOpaque`).
 pub fn available() -> bool {
-    class().is_some() && MainThreadMarker::new().is_some() && !reduce_transparency()
+    super::macos_major() >= 26
+        && class().is_some()
+        && MainThreadMarker::new().is_some()
+        && !reduce_transparency()
 }
 
 fn reduce_transparency() -> bool {

@@ -81,8 +81,10 @@ if [[ -z "$BINARY" ]]; then
   echo "== cargo build --release -p colima_desk"
   # The binary says the version it is packaged as (About, Settings, the updater): desk_ui reads COLIMA_DESK_VERSION when it is built.
   # About shows the build (the commit) beside the version (R07 old-3).
+  # MACOSX_DEPLOYMENT_TARGET: the app runs on macOS 14 and later (LSMinimumSystemVersion below); rustc's arm64 default is 11.0, 14.0 states the intent.
   COLIMA_DESK_BUILD="${COLIMA_DESK_BUILD:-$(git rev-parse --short HEAD 2>/dev/null || echo unknown)}" \
-    COLIMA_DESK_VERSION="$VERSION" nice -n 10 cargo build --release -p colima_desk -j "${JOBS:-4}"
+    COLIMA_DESK_VERSION="$VERSION" MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-14.0}" \
+    nice -n 10 cargo build --release -p colima_desk -j "${JOBS:-4}"
   TARGET="${CARGO_TARGET_DIR:-$ROOT/target}"
   BINARY="$TARGET/release/colima_desk"
 fi
@@ -122,7 +124,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>$BUILD</string>
   <key>DeskVersion</key><string>$VERSION</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
-  <key>LSMinimumSystemVersion</key><string>26.0</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>SUPublicEDKey</key><string>$FEED_KEY</string>

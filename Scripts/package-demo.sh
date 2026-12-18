@@ -23,7 +23,8 @@ done
 echo "== cargo build --release -p colima_desk_demo"
 # About shows the build (the commit) beside the version (R07 old-3).
 COLIMA_DESK_BUILD="${COLIMA_DESK_BUILD:-$(git rev-parse --short HEAD 2>/dev/null || echo unknown)}" \
-  COLIMA_DESK_VERSION="$VERSION" nice -n 10 cargo build --release -p colima_desk_demo -j "${JOBS:-4}"
+  COLIMA_DESK_VERSION="$VERSION" MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-14.0}" \
+  nice -n 10 cargo build --release -p colima_desk_demo -j "${JOBS:-4}"
 BINARY="${CARGO_TARGET_DIR:-$ROOT/target}/release/colima_desk_demo"
 [[ -x "$BINARY" ]] || die "the binary is not found: $BINARY"
 mkdir -p "$OUT"
@@ -54,7 +55,7 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
   <key>CFBundleShortVersionString</key><string>${VERSION%%-*}</string>
   <key>CFBundleVersion</key><string>$(git rev-list --count HEAD 2>/dev/null || echo 1)</string>
   <key>DeskVersion</key><string>$VERSION</string>
-  <key>LSMinimumSystemVersion</key><string>26.0</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict>

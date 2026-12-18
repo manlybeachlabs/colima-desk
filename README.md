@@ -26,12 +26,12 @@
 
 <p align="center">
   <b>Free and open source (MIT). No account, no telemetry.</b><br>
-  <sub>macOS 26 or later on Apple silicon · Ubuntu 22.04+, Debian 12+, Fedora 38+ and other Linux on x86_64 (.deb, .rpm, AppImage) · <a href="https://github.com/manlybeachlabs/colima-desk/releases/latest">Release notes</a></sub>
+  <sub>macOS 14 or later on Apple silicon · Ubuntu 22.04+, Debian 12+, Fedora 38+ and other Linux on x86_64 (.deb, .rpm, AppImage) · <a href="https://github.com/manlybeachlabs/colima-desk/releases/latest">Release notes</a></sub>
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/version-0.3.1-0E7C66" alt="Version 0.3.1">
-  <img src="https://img.shields.io/badge/macOS-26%2B-blue" alt="macOS 26 or later">
+  <img src="https://img.shields.io/badge/macOS-14%2B-blue" alt="macOS 14 or later">
   <img src="https://img.shields.io/badge/Linux-Ubuntu_·_Fedora_·_AppImage-blue" alt="Linux: Ubuntu, Fedora, AppImage">
   <img src="https://img.shields.io/badge/built_with-Rust-B7410E" alt="Built with Rust">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
@@ -305,7 +305,7 @@ feature is missing.
 | Kubernetes | Yes: k3s through Colima, and any cluster from your kubeconfig, local or remote, with pods, workloads, services, ingresses, config maps, secrets, nodes and events | Yes (kubeadm or kind) | Yes (single-node cluster) |
 | Account to use the app | No | Not required by default (an organization can enforce sign-in) | – |
 | Usage data sent by the app | None | "Send usage statistics", on by default, can be turned off | Collects usage data, per its privacy policy |
-| Platforms | macOS 26+ on Apple silicon; Linux x86_64 (.deb, .rpm, AppImage) | Mac, Windows and Linux | macOS 14+ |
+| Platforms | macOS 14+ on Apple silicon; Linux x86_64 (.deb, .rpm, AppImage) | Mac, Windows and Linux | macOS 14+ |
 
 What the others offer that Colima Desk does not:
 
@@ -370,7 +370,7 @@ All downloads are on the [Releases page](https://github.com/manlybeachlabs/colim
    **Colima Desk** to Applications.
 2. **Open it.** If Colima is missing, the app offers to install it. Prefer to do it yourself? `brew install colima docker`.
 
-Requirements: macOS 26 or later on a Mac with Apple silicon. Colima Desk is signed and notarized by Apple, and built and tested with
+Requirements: macOS 14 (Sonoma) or later on a Mac with Apple silicon. Colima Desk is signed and notarized by Apple, and built and tested with
 Colima 0.10.
 
 Coming from Colima Desk 0.2 (the earlier Swift app)? Download 0.3 once from the Releases page; see [Updates](#updates).
@@ -534,7 +534,7 @@ the login item and the same pages, and lists are faster than before. See
 <details>
 <summary><b>Does it run on Intel Macs, older macOS, Windows or ARM Linux?</b></summary>
 
-Not yet. Colima Desk 0.3 needs macOS 26 or later on Apple silicon, or Linux on x86_64.
+Not yet. Colima Desk 0.3 needs macOS 14 or later on Apple silicon, or Linux on x86_64.
 </details>
 
 <details>
