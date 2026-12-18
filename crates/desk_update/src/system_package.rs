@@ -648,7 +648,11 @@ mod tests {
         fs::create_dir_all(&feed).unwrap();
         let deb = b"pretend deb bytes".to_vec();
         let rpm = b"pretend rpm bytes, longer".to_vec();
-        fs::write(feed.join("Colima-Desk-0.3.2-Ubuntu-Debian-x86_64.deb"), &deb).unwrap();
+        fs::write(
+            feed.join("Colima-Desk-0.3.2-Ubuntu-Debian-x86_64.deb"),
+            &deb,
+        )
+        .unwrap();
         fs::write(feed.join("Colima-Desk-0.3.2-Fedora-x86_64.rpm"), &rpm).unwrap();
         let list = PackageList {
             version: "0.3.2".into(),
@@ -810,7 +814,11 @@ mod tests {
             .unwrap();
         assert_eq!(*seen.lock().unwrap().last().unwrap(), 100);
         assert_eq!(
-            fs::read(rig.cache().join("Colima-Desk-0.3.2-Ubuntu-Debian-x86_64.deb")).unwrap(),
+            fs::read(
+                rig.cache()
+                    .join("Colima-Desk-0.3.2-Ubuntu-Debian-x86_64.deb")
+            )
+            .unwrap(),
             b"pretend deb bytes"
         );
         assert!(!rig
@@ -824,7 +832,8 @@ mod tests {
         // one byte changed in the feed after the list was written: refused, nothing left in the cache
         let rig2 = self::rig(InstallOutcome::Installed);
         fs::write(
-            rig2.feed().join("Colima-Desk-0.3.2-Ubuntu-Debian-x86_64.deb"),
+            rig2.feed()
+                .join("Colima-Desk-0.3.2-Ubuntu-Debian-x86_64.deb"),
             b"pretend deb byteX",
         )
         .unwrap();
@@ -842,7 +851,12 @@ mod tests {
         assert!(left.is_empty(), "{left:?}");
         assert!(backend.pending().is_none());
         // a short file: size mismatch
-        fs::write(rig2.feed().join("Colima-Desk-0.3.2-Ubuntu-Debian-x86_64.deb"), b"short").unwrap();
+        fs::write(
+            rig2.feed()
+                .join("Colima-Desk-0.3.2-Ubuntu-Debian-x86_64.deb"),
+            b"short",
+        )
+        .unwrap();
         assert_eq!(
             backend.download(&release, &|_| {}, &no_cancel()),
             Err(BackendFailure::Damaged)
@@ -868,11 +882,15 @@ mod tests {
             installed,
             vec![(
                 PackageKind::Deb,
-                rig.cache().join("Colima-Desk-0.3.2-Ubuntu-Debian-x86_64.deb")
+                rig.cache()
+                    .join("Colima-Desk-0.3.2-Ubuntu-Debian-x86_64.deb")
             )]
         );
         assert_eq!(*rig.recorder.relaunched.lock().unwrap(), 1);
-        assert!(!rig.cache().join("Colima-Desk-0.3.2-Ubuntu-Debian-x86_64.deb").exists());
+        assert!(!rig
+            .cache()
+            .join("Colima-Desk-0.3.2-Ubuntu-Debian-x86_64.deb")
+            .exists());
         assert!(next_launch.pending().is_none());
     }
 
@@ -922,13 +940,17 @@ mod tests {
         let release = backend.check(Channel::Stable).unwrap().unwrap();
         backend.download(&release, &|_| {}, &no_cancel()).unwrap();
         fs::write(
-            rig.cache().join("Colima-Desk-0.3.2-Ubuntu-Debian-x86_64.deb"),
+            rig.cache()
+                .join("Colima-Desk-0.3.2-Ubuntu-Debian-x86_64.deb"),
             b"pretend deb byteX",
         )
         .unwrap();
         assert_eq!(backend.apply(&release, true), Err(BackendFailure::Damaged));
         assert!(rig.recorder.installed.lock().unwrap().is_empty());
-        assert!(!rig.cache().join("Colima-Desk-0.3.2-Ubuntu-Debian-x86_64.deb").exists());
+        assert!(!rig
+            .cache()
+            .join("Colima-Desk-0.3.2-Ubuntu-Debian-x86_64.deb")
+            .exists());
         // a forged saved list (no valid signature) is not a pending update
         let rig = self::rig(InstallOutcome::Installed);
         let backend = rig.backend(PackageKind::Deb, "0.3.1");
