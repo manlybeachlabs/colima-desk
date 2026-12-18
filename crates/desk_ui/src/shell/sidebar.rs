@@ -21,9 +21,11 @@ pub const WIDTH: f32 = 268.0;
 /// The height of the top band, shared with the toolbar so the hairlines meet (the Swift toolbar's 52).
 pub const BAND: f32 = 52.0;
 /// Where the round toggle starts: after the window's traffic lights on the Mac (measured on the Swift window at 1280 x 800: the toggle starts at x 100, 38 wide, centred on the traffic lights), 16 elsewhere.
+///
+/// Before macOS 26 the lights stand nearer the edge ([`crate::launch::traffic_lights_on`]) and the toggle follows them by the same distance.
 pub fn toggle_left() -> f32 {
     if castle_kit::key_chord::Platform::current().is_mac() {
-        101.0
+        101.0 - crate::launch::traffic_lights_shift(castle_kit::system_look::macos_major())
     } else {
         16.0
     }

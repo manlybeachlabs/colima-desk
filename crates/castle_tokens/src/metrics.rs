@@ -26,7 +26,16 @@ impl Radius {
         Radius::System,
     ];
 
-    /// The radius in points; `None` for the capsule.
+    /// The radius in points on macOS `major` (14, 15, 26 ...); `None` for the capsule. Pure: the caller says which system it draws for.
+    /// Only the system corner differs before 26 (Tahoe's larger window, sheet and alert corner); every other radius is the design's.
+    pub const fn points_on_macos(self, major: u32) -> Option<f32> {
+        match self {
+            Radius::System if major < 26 => Some(RADIUS_SYSTEM_BEFORE_26),
+            other => other.points(),
+        }
+    }
+
+    /// The radius in points on macOS 26 and later (and everywhere that is not a Mac); `None` for the capsule.
     pub const fn points(self) -> Option<f32> {
         match self {
             Radius::Square => Some(0.0),
@@ -54,6 +63,9 @@ pub const RADIUS_CONTROL: f32 = 8.0;
 pub const RADIUS_CARD: f32 = 14.0;
 pub const RADIUS_CONTAINER: f32 = 22.0;
 pub const RADIUS_SYSTEM: f32 = 26.0;
+/// The system corner before macOS 26: AppKit's window, sheet and alert corner of macOS 11 to 15 is 10 pt (Apple documents no number; this is
+/// the radius those systems draw). Tahoe (26) enlarged it to what [`RADIUS_SYSTEM`] says.
+pub const RADIUS_SYSTEM_BEFORE_26: f32 = 10.0;
 
 /// The corner of an OS icon tile: a quarter of its side (`CastleRadius.tile`, `CastleScale.swift:79`).
 pub const fn tile_radius(side: f32) -> f32 {
@@ -179,4 +191,30 @@ pub mod icon {
     pub const LIST_GLYPH: f32 = 13.0;
     /// Rust-side: a disclosure chevron box.
     pub const CHEVRON: f32 = 9.0;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_system_corner_changes_before_macos_26() {
+        for r in [
+            Radius::Square,
+            Radius::Control,
+            Radius::Card,
+            Radius::Container,
+            Radius::Capsule,
+        ] {
+            for major in [14, 15, 26, 27] {
+                assert_eq!(r.points_on_macos(major), r.points(), "{r:?} on {major}");
+            }
+        }
+        assert_eq!(Radius::System.points_on_macos(14), Some(10.0));
+        assert_eq!(Radius::System.points_on_macos(15), Some(10.0));
+        // 26 and later is the design's: nothing changes there.
+        assert_eq!(Radius::System.points_on_macos(26), Some(26.0));
+        assert_eq!(Radius::System.points_on_macos(27), Some(26.0));
+        assert_eq!(Radius::System.points(), Some(RADIUS_SYSTEM));
+    }
 }

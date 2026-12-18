@@ -9,3 +9,6 @@ pub mod login;
 pub mod notify;
 pub mod symbols;
 pub mod tray;
+pub mod version;
+
+pub use version::macos_major;

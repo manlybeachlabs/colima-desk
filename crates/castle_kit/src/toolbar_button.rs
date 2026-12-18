@@ -30,6 +30,17 @@ fn raised_shadow(dark: bool) -> Vec<BoxShadow> {
     }]
 }
 
+/// The ring of the flat disc (what draws where there is no glass). Tahoe's flat disc keeps the glass rim, a white hairline. Before macOS 26
+/// (Sonoma, Sequoia: no glass at all) the disc is the bordered control of those systems: the rim of the opaque glass, a hairline of ink
+/// (black at 18 % in light, white at 20 % in dark) that shows against the grey fill and the page.
+fn flat_rim() -> &'static castle_tokens::ColorToken {
+    if crate::system_look::before_tahoe() {
+        &color::GLASS_RIM_OPAQUE
+    } else {
+        &color::GLASS_RIM
+    }
+}
+
 /// The raised body shared by both shapes: fill, ring, shadow, a quiet hover/selected overlay, and the ink colour.
 #[allow(clippy::too_many_arguments)] // the look, the window and app a keyed hover state needs, and the two shapes of content
 fn body(
@@ -121,7 +132,7 @@ fn body(
                 linear_color_stop(bottom, 1.0),
             ))
             .border(px(size::HAIRLINE))
-            .border_color(theme.color(&color::GLASS_RIM))
+            .border_color(theme.color(flat_rim()))
             .shadow(raised_shadow(theme.is_dark()))
     };
     shape

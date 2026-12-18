@@ -25,7 +25,7 @@ pub fn shadows(level: SurfaceLevel, dark: bool) -> Vec<BoxShadow> {
 
 /// The radius in pixels (capsule: a very large one, which GPUI clamps to a half of the shorter side).
 pub fn radius_px(r: Radius) -> Pixels {
-    px(r.points().unwrap_or(10_000.0))
+    px(crate::system_look::radius_points(r).unwrap_or(10_000.0))
 }
 
 /// How far a corner of `radius` points is smoothed towards the Mac's continuous corner (RUI-KIT-SQ1). The Mac draws every radius
@@ -70,7 +70,9 @@ const CAPSULE_FROM: f32 = 1000.0;
 pub trait RoundedRadiusExt: Styled + Sized {
     fn rounded_radius(self, r: Radius) -> Self {
         self.rounded(radius_px(r))
-            .corner_smoothing(corner_smoothing_for(r.points().unwrap_or(10_000.0)))
+            .corner_smoothing(corner_smoothing_for(
+                crate::system_look::radius_points(r).unwrap_or(10_000.0),
+            ))
     }
 }
 

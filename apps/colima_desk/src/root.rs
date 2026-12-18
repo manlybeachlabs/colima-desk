@@ -143,6 +143,8 @@ pub fn prepare(appearance: castle_tokens::Appearance, cx: &mut App) -> bool {
         cx.quit();
         return false;
     }
+    // Which macOS the chrome is drawn for (the corners, the traffic lights, the controls without glass); nothing on Linux.
+    crate::system_look::install();
     // The Mac's Liquid Glass under the round buttons (nothing elsewhere).
     crate::glass::install(cx);
     // The Mac's own symbols for the icons (nothing elsewhere: Linux keeps Lucide).
